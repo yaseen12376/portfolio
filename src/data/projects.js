@@ -330,8 +330,6 @@ const allProjects = [
   // on real claims, fraud findings, savings, or an approved methodology.
   {
     id: 'claims-workbench',
-    // Off the site for now; delete this line to show it again.
-    hidden: true,
     tier: 'large',
     kind: 'Document AI',
     title: 'Property Claim Review & Settlement Workbench',

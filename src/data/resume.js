@@ -48,7 +48,7 @@ export const resume = {
     ],
     courier: [
       'Main developer on booking, billing and tracking software for a courier franchise: ASP.NET Core 8 and EF Core, 16 MVC controllers over 18 services.',
-      'Barcode receipts and Excel reports on the server, WhatsApp and SMS notifications, and a sync with the courier network four times a day.',
+      'Barcode receipts, Excel reports, WhatsApp and SMS notifications, and a sync with the courier network four times a day.',
     ],
     attendance: [
       'Co-built face recognition attendance on live CCTV with InsightFace and ArcFace (0.4 cosine threshold) and a 60 s cooldown, so each person is logged once.',
