@@ -15,7 +15,8 @@
  * caveat), ?3d=cal (as force, and on the dev server every diorama shows the
  * calibration scene), ?3d=off.
  */
-import { isCoarsePointer, prefersReducedMotion } from '../core/device.js';
+import { isCoarsePointer } from '../core/device.js';
+import { motionLevel } from '../core/motion-pref.js';
 import { icons } from '../core/util.js';
 
 const q = new URLSearchParams(location.search).get('3d');
@@ -32,13 +33,20 @@ function hasWebGL2() {
   }
 }
 
+/** Forget the answer: the motion level changed. */
+export const resetMode3d = () => (cached = null);
+
 export function mode3d(tier) {
   if (cached) return cached;
   if (q === 'off') return (cached = 'off');
   if (q === 'force' || q === 'cal') return (cached = 'auto');
   const conn = navigator.connection || {};
   const starved = conn.saveData === true || ['slow-2g', '2g'].includes(conn.effectiveType);
-  if (tier === 'low' || prefersReducedMotion() || starved || !hasWebGL2()) return (cached = 'off');
+  const level = motionLevel();
+  if (level === 'off' || starved || !hasWebGL2()) return (cached = 'off');
+  // Reduced: nothing plays by itself, but a diorama the visitor asks for may.
+  if (level === 'reduced') return (cached = 'tap');
+  if (tier === 'low') return (cached = 'off');
   const phoneLike = matchMedia('(max-width: 899.98px)').matches || isCoarsePointer();
   const lowMemory = (navigator.deviceMemory ?? 8) < 3;
   return (cached = phoneLike || lowMemory || tier !== 'high' ? 'tap' : 'auto');
@@ -79,7 +87,7 @@ export const sceneMeta = (project) => (cal ? null : project?.scene3d ?? null);
  * @param {HTMLElement} media
  * @param {object} project
  * @param {{ context: 'stage'|'card'|'case', tier: string, onOpen?: () => void, onLive?: (slot) => void, resume?: object,
- *           piece?: { id: string, v: string }, phase?: () => ({ t: number, d: number, playing: boolean } | null) }} opts
+ *           piece?: { id: string, v: string }, pull?: number, phase?: () => ({ t: number, d: number, playing: boolean } | null) }} opts
  */
 export function attach3d(media, project, opts) {
   const piece = opts.piece ?? null;

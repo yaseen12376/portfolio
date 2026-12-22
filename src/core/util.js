@@ -11,6 +11,11 @@ import download from '@phosphor-icons/core/assets/light/download-light.svg?raw';
 import cube from '@phosphor-icons/core/assets/light/cube-light.svg?raw';
 import caretDown from '@phosphor-icons/core/assets/light/caret-down-light.svg?raw';
 import pencil from '@phosphor-icons/core/assets/light/pencil-simple-light.svg?raw';
+import waveSine from '@phosphor-icons/core/assets/light/wave-sine-light.svg?raw';
+import pause from '@phosphor-icons/core/assets/light/pause-light.svg?raw';
+import play from '@phosphor-icons/core/assets/light/play-light.svg?raw';
+import again from '@phosphor-icons/core/assets/light/arrow-counter-clockwise-light.svg?raw';
+import x from '@phosphor-icons/core/assets/light/x-light.svg?raw';
 
 /**
  * Escape text for insertion into innerHTML. Every data string goes through
@@ -43,6 +48,11 @@ export const icons = {
   cube: prep(cube),
   caretDown: prep(caretDown),
   pencil: prep(pencil),
+  waveSine: prep(waveSine),
+  pause: prep(pause),
+  play: prep(play),
+  again: prep(again),
+  x: prep(x),
 };
 
 /** Brand marks for the two social links (single-path, from the brands' kits). */

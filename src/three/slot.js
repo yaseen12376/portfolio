@@ -108,7 +108,7 @@ export class Slot {
     // only tilts (a vertical drag, up to 10 degrees) and leans a little toward
     // the cursor.
     this.rig = piece
-      ? new CameraRig(stage.data.view, { fixed: true, maxYaw: 0, maxPitch: MathUtils.degToRad(10), parallax: 0.03 })
+      ? new CameraRig(stage.data.view, { fixed: true, maxYaw: 0, maxPitch: MathUtils.degToRad(10), parallax: 0.03, pull: this.opts.pull })
       : new CameraRig(stage.data.view, {
           ...(context === 'case' ? { maxYaw: 0.9, maxPitch: 0.25 } : {}),
           insets: this.opts.insets ?? (context === 'stage' ? INSETS.stage : context === 'case' || !hasChapters ? INSETS.case : INSETS.card),
@@ -264,13 +264,18 @@ export class Slot {
     this.media.dataset['3dFrames'] = String(this.frames);
   }
 
+  /** Over the backdrop: a drag turns the diorama, unless its view is held (a click still opens the case study). */
+  get restCursor() {
+    return this.rig?.held && this.opts.context !== 'case' ? 'pointer' : 'grab';
+  }
+
   /** A resting mouse's pick, once a frame at most (a model's thousands of triangles are not tested per event). */
   hoverPick() {
     const e = this.hoverAt;
     if (!e || !this.pick) return;
     this.hoverAt = null;
     const h = this.pick(e);
-    this.canvas.style.cursor = h ? (h.kind === 'drag' ? 'grab' : 'pointer') : 'grab';
+    this.canvas.style.cursor = h ? (h.kind === 'drag' ? 'grab' : 'pointer') : this.restCursor;
     this.controller?.onHover?.(h, e);
   }
 
@@ -368,7 +373,7 @@ export class Slot {
         p.own = p.hit?.kind === 'drag' || !!this.controller?.dragAll;
         if (p.own) this.controller?.onDrag?.('start', p.hit, e, ray);
         else this.rig.beginDrag();
-        c.style.cursor = 'grabbing';
+        if (p.own || !this.rig.held) c.style.cursor = 'grabbing';
       }
       if (p.dragging) {
         if (p.own) {
@@ -421,7 +426,7 @@ export class Slot {
         this.opts.onOpen?.(this.chapters?.current?.id);
       }
       p.dragging = false;
-      c.style.cursor = 'grab';
+      c.style.cursor = this.restCursor;
       this.engine.wake();
     };
     c.addEventListener('pointerup', up, sig);

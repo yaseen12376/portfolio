@@ -9,6 +9,7 @@ import { gsap, revealOnScroll } from '../core/motion.js';
 import { foldOnPhone } from '../core/fold.js';
 import { profile } from '../data/profile.js';
 import { esc, icons } from '../core/util.js';
+import { emit } from '../core/signals.js';
 
 export function initContact() {
   const section = document.querySelector('#contact');
@@ -106,6 +107,7 @@ function initForm(section) {
     const data = Object.fromEntries(new FormData(form));
     submit.disabled = true;
     if (label) label.textContent = 'Sending';
+    emit('form:sending');
 
     try {
       if (endpoint) {
@@ -115,6 +117,7 @@ function initForm(section) {
           body: new FormData(form),
         });
         if (!res.ok) throw new Error(res.statusText);
+        emit('form:sent'); // only now: a reaction to the click could celebrate a failure
         say('Message sent. I’ll get back to you within a couple of days.');
         form.reset();
         gsap.fromTo(submit, { scale: 0.96 }, { scale: 1, duration: 0.7, ease: 'back.out(2.2)' });
@@ -126,6 +129,7 @@ function initForm(section) {
         say('Opening your mail app with the message filled in.');
       }
     } catch {
+      emit('form:failed');
       say(
         `That didn’t send. Email me directly at <a href="mailto:${esc(profile.email)}">${esc(profile.email)}</a>.`,
         false

@@ -8,29 +8,51 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
+import { CustomEase } from 'gsap/CustomEase';
+import { isReducedMotion } from './motion-pref.js';
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
+gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
 
 // Mobile browsers fire resize on every URL-bar collapse. Without this the pin
 // spacers get recomputed mid-scroll and sections visibly jump.
 ScrollTrigger.config({ ignoreMobileResize: true });
+
+/*
+ * Two tones (IBM Carbon's split). Productive motion is UI feedback: hover,
+ * press, filters, form fields, copy-email. It is fast, calm and never
+ * overshoots. Expressive motion belongs to the character and a few moments
+ * (the hero intro, contact success, the résumé throw); it may take its time
+ * and overshoot. Most UI animation should sit at 100–500 ms (NN/g calls
+ * 400 ms "very slow"), so the two fast tiers are where feedback lives.
+ *
+ * The same values are CSS custom properties in style.css (--dur-*, --ease-*),
+ * so CSS transitions and GSAP agree.
+ */
+CustomEase.create('standard', '0.2, 0, 0, 1'); // in-place state changes
+CustomEase.create('enter', '0.05, 0.7, 0.1, 1'); // arrivals decelerate (M3 emphasized)
+CustomEase.create('exit', '0.3, 0, 0.8, 0.15'); // departures accelerate, and go quicker than arrivals
 
 export const EASE = {
   out: 'power3.out',
   in: 'power2.in',
   inOut: 'power3.inOut',
   expo: 'expo.out',
+  standard: 'standard',
+  enter: 'enter',
+  exit: 'exit',
 };
 
 export const DUR = {
-  fast: 0.4,
-  base: 0.7,
-  slow: 1.1,
+  micro: 0.12, // hover, press, toggle, focus (productive)
+  short: 0.22, // chips, tooltips, inline validation, exits (productive)
+  fast: 0.4, // cards, menus, an overlay's entrance
+  base: 0.7, // section reveals, hero choreography
+  slow: 1.1, // one-off moments only (expressive)
 };
 
 gsap.defaults({ ease: EASE.out, duration: DUR.base });
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = isReducedMotion;
 
 /**
  * Split an element into masked lines and reveal them on scroll.
@@ -41,7 +63,7 @@ export function revealLines(el, { trigger, start = 'top 80%', stagger = 0.06, de
   if (!el) return null;
   const split = new SplitText(el, { type: 'lines', mask: 'lines', linesClass: 'line' });
   gsap.from(split.lines, {
-    yPercent: 110,
+    yPercent: 130, // (as below)
     duration: DUR.slow,
     ease: EASE.expo,
     stagger,
@@ -144,17 +166,26 @@ export function revealSectionHeadings() {
   const splits = [];
   gsap.utils.toArray('.section-head, .about-copy').forEach((header) => {
     const title = header.querySelector('.section-title');
+    title?.classList.remove('is-risen');
     const sub = header.querySelector('.section-lede, .about-bio');
 
     if (title) {
       const split = new SplitText(title, { type: 'lines', mask: 'lines', linesClass: 'line' });
       splits.push(split);
       gsap.from(split.lines, {
-        yPercent: 112,
+        yPercent: 130, // the mask is a little taller than the line (.line-mask in style.css)
         duration: DUR.slow,
         ease: EASE.expo,
         stagger: 0.08,
         scrollTrigger: { trigger: header, start: 'top 85%', once: true },
+        onComplete: () => {
+          // About's "system," turns on its line, so the masks have to go and
+          // the heading is its own markup again. (Not everywhere: Contact's
+          // heading has had his figure put in it since it was split.)
+          if (title.closest('.ab-head')) split.revert();
+          title.classList.add('is-risen');
+          title.dispatchEvent(new Event('risen'));
+        },
       });
     }
     if (sub) {

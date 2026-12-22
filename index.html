@@ -25,8 +25,10 @@
   <link rel="preload" as="image" href="/hero/poster.webp" fetchpriority="high" />
   <link rel="stylesheet" href="/style.css" />
 
-  <!-- Reveal initial-states are scoped to .js so nothing is invisible without JS. -->
-  <script>document.documentElement.classList.add('js');</script>
+  <!-- Reveal initial-states are scoped to .js so nothing is invisible without JS.
+       data-motion is the visitor's motion level (src/core/motion-pref.js), set
+       before first paint so CSS never shows a frame of the wrong one. -->
+  <script>(function(d){d.classList.add('js');var m;try{m=localStorage.getItem('motion')}catch(e){}d.dataset.motion=/^(full|reduced|off)$/.test(m)?m:matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'})(document.documentElement);</script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -53,12 +55,38 @@
         <li><a href="#experience" data-nav>Experience</a></li>
         <li><a href="#contact" data-nav>Contact</a></li>
       </ul>
+      <button class="nav-motion" id="nav-motion" type="button" popovertarget="motion-panel" aria-label="Motion settings: full">
+        <span class="nav-motion-icon" aria-hidden="true"></span>
+      </button>
       <a class="nav-cta" href="/resume.pdf" download="Sheik-Ahmed-Yaseen-Resume.pdf" data-resume>Résumé</a>
       <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-overlay">
         <span></span><span></span>
       </button>
     </nav>
   </header>
+
+  <!-- Motion level (src/ui/motion-switch.js). A native popover: Esc and an
+       outside click close it, and Tab from the button walks into it. -->
+  <div class="motion-panel" id="motion-panel" popover>
+    <fieldset class="motion-options">
+      <legend class="motion-title">Motion</legend>
+      <label class="motion-option">
+        <input type="radio" name="motion-level" value="full" />
+        <span class="motion-name">Full</span>
+        <span class="motion-note">Everything plays</span>
+      </label>
+      <label class="motion-option">
+        <input type="radio" name="motion-level" value="reduced" />
+        <span class="motion-name">Reduced</span>
+        <span class="motion-note">Nothing plays by itself</span>
+      </label>
+      <label class="motion-option">
+        <input type="radio" name="motion-level" value="off" />
+        <span class="motion-name">Off</span>
+        <span class="motion-note">Everything holds still</span>
+      </label>
+    </fieldset>
+  </div>
 
   <div class="nav-overlay" id="nav-overlay" hidden>
     <ul class="nav-overlay-links">
@@ -76,7 +104,7 @@
     <!-- HERO: pinned canvas frame sequence with copy scrubbed over it. -->
     <section id="hero" aria-label="Introduction">
       <div class="hero-stage">
-        <img class="hero-poster" src="/hero/poster.webp" alt="Stylised 3D avatar of Sheik Ahmed Yaseen presented as a boxed collectible figurine" fetchpriority="high" decoding="async" />
+        <img class="hero-poster" src="/hero/poster.webp" alt="Stylised 3D cartoon avatar of Sheik Ahmed Yaseen in a red sweater" fetchpriority="high" decoding="async" />
         <canvas id="hero-canvas" aria-hidden="true"></canvas>
         <div class="hero-vignette" aria-hidden="true"></div>
 
@@ -116,12 +144,6 @@
               </ul>
             </aside>
           </div>
-        </div>
-
-        <!-- Mid-sequence: the avatar gets "detected". Pure decoration. -->
-        <div class="hero-lock" aria-hidden="true">
-          <span class="lock-c lock-tl"></span><span class="lock-c lock-tr"></span>
-          <span class="lock-c lock-bl"></span><span class="lock-c lock-br"></span>
         </div>
 
         <div class="hero-statements" aria-hidden="true">
@@ -171,7 +193,10 @@
       <div class="container about-grid">
         <div class="about-copy">
           <p class="eyebrow" aria-hidden="true"><span class="eyebrow-n">II</span><span class="eyebrow-t">About</span></p>
-          <h2 class="section-title" id="about-title">I build the whole system, not just the model.</h2>
+          <!-- He stands at the end of its second line and sets "system," straight (src/sections/about-cameo.js). -->
+          <div class="ab-head">
+            <h2 class="section-title" id="about-title">I build the <br>whole <span class="ab-word">system,</span> <br>not just <br>the model.</h2>
+          </div>
           <p class="about-bio">I’m a final-year AI and Data Science student in Chennai and an intern at Ethical Intelligence Technologies. Most of my work is computer vision that has to survive contact with real cameras: detection, tracking, face recognition, and the APIs, dashboards and video plumbing around them. I measure before I optimise, and I write down what didn’t work.</p>
           <dl class="facts" id="about-facts"></dl>
         </div>
@@ -207,7 +232,8 @@
       <div class="container contact-grid">
         <div class="contact-copy">
           <p class="eyebrow" aria-hidden="true"><span class="eyebrow-n">V</span><span class="eyebrow-t">Contact</span></p>
-          <h2 class="section-title contact-title" id="contact-title">Get in touch</h2>
+          <!-- He stands in this heading (src/sections/contact-stage.js): "Get in" behind his head, "touch" in front of him. -->
+          <h2 class="section-title contact-title" id="contact-title"><span class="cs-back">Get in</span> <span class="cs-front">touch</span></h2>
           <p class="section-lede">Hiring for computer vision or ML engineering, or have cameras that should understand what they see? Email is fastest.</p>
           <div class="email-pill">
             <a class="email-link" href="mailto:yaseen12376@gmail.com">yaseen12376@gmail.com</a>
@@ -262,6 +288,8 @@
   <div id="project-detail" class="project-detail hidden" aria-hidden="true"></div>
 
   <footer id="footer">
+    <!-- The credits and the outtakes (src/sections/footer-credits.js). -->
+    <section class="container credits" id="credits" aria-labelledby="credits-title"></section>
     <div class="container footer-inner">
       <p>© 2026 Sheik Ahmed Yaseen</p>
       <ul class="footer-links">

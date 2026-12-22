@@ -1,0 +1,92 @@
+{
+ "tiled_smooth_concrete_floor_100": [
+  1.0216,
+  1.0235,
+  1.0205
+ ],
+ "tiled_herringbone_parquet_100": [
+  1.0121,
+  1.0149,
+  1.0085
+ ],
+ "tiled_white_plaster_02_60": [
+  1.0068,
+  1.0088,
+  1.0074
+ ],
+ "tiled_painted_plaster_wall_60": [
+  1.0028,
+  1.0044,
+  1.002
+ ],
+ "tiled_rubber_tiles_100": [
+  0.9965,
+  0.9959,
+  0.9917
+ ],
+ "tiled_patterned_paving_02_100": [
+  1.057,
+  1.0475,
+  1.039
+ ],
+ "tiled_asphalt_02_100": [
+  1.0576,
+  1.0611,
+  1.0567
+ ],
+ "tiled_oak_veneer_01_100": [
+  1.0092,
+  1.0127,
+  1.017
+ ],
+ "tiled_red_brick_03_100": [
+  1.0526,
+  1.0338,
+  1.0208
+ ],
+ "tiled_terrazzo_tiles_100": [
+  1.0333,
+  1.042,
+  1.0435
+ ],
+ "tiled_black_walnut_veneer_01_100": [
+  1.0052,
+  1.0064,
+  1.0038
+ ],
+ "tiled_marble_01_100": [
+  1.0067,
+  1.0049,
+  1.0067
+ ],
+ "tiled_wool_boucle_100": [
+  1.0738,
+  1.0673,
+  1.0313
+ ],
+ "tiled_denim_fabric_04_100": [
+  1.021,
+  1.0166,
+  1.0122
+ ],
+ "tiled_cotton_jersey_100": [
+  1.001,
+  0.9994,
+  0.9989
+ ],
+ "tiled_rough_linen_100": [
+  1.0088,
+  1.0097,
+  1.0074
+ ],
+ "tiled_white_plaster_02_50": [
+  1.0051,
+  1.0078,
+  1.006
+ ],
+ "tiled_wood_floor_100": [
+  1.011,
+  1.0119,
+  1.0104
+ ]
+}

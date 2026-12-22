@@ -1,53 +1,85 @@
 /**
  * Re-encode the hero image sequence for the web.
  *
- * Source: _source-frames/frames_lossless_webp/ — 276 frames, lossless 3840x2160.
- *   (Pixel-identical to frames_png/ but 13x smaller on disk, so it reads faster.)
+ * Two sources (pick with `--source`, default `blender`):
  *
- * The source clip is not uniformly interesting. Measured mean absolute greyscale
- * delta between consecutive frames:
+ *   blender   _source-frames/blender/hero_hero/ - 180 PNG frames, 2560x1440,
+ *             rendered by scripts/blender/hero/build_hero.py (--clip hero).
+ *             The clip was authored one frame per shipped desktop frame, so
+ *             the desktop tier takes every frame and the text choreography in
+ *             hero.js (keyed to scroll progress) lines up as before. Unlike the
+ *             original, its tail is NOT static: the camera pushes in and he
+ *             smiles over frames 133-180, so only the phone tier thins, and
+ *             only the slow opening on his face.
  *
- *     frames   1- 48   0.67 - 0.85   slow drift
- *     frames  49-132   1.00 - 2.35   the action (box opens, camera move)
- *     frames 133-276   0.17 - 0.37   effectively static, grain only
+ *   original  _source-frames/frames_lossless_webp/ - the original video's 276
+ *             lossless 3840x2160 frames. Measured mean absolute greyscale delta
+ *             between consecutive frames:
+ *                 frames   1- 48   0.67 - 0.85   slow drift
+ *                 frames  49-132   1.00 - 2.35   the action (box opens, camera move)
+ *                 frames 133-276   0.17 - 0.37   effectively static, grain only
+ *             so it keeps every frame through the action and thins the tail 3x.
  *
- * So we decimate non-uniformly — keep every frame through the action, thin the
- * drift 2x and the static tail 3x. That drops 276 -> 156 frames with no visible
- * change, and because playback is linear over the decimated set, the dead tail
- * automatically stops eating half the scroll distance.
- *
- * Outputs three resolution tiers plus a ladder. Only ONE tier is downloaded,
+ * Outputs two resolution tiers plus a ladder. Only ONE tier is downloaded,
  * chosen at runtime from innerWidth * devicePixelRatio so the canvas is never
  * upscaled (upscaling was the cause of the visible softness in the first cut):
- *   desktop  1920x1080  — the ceiling; 1:1 on a maximised window
- *   mobile   1280x720   — phones and tablets
- *   ladder    960x540   — every 4th frame, decoded once and kept, so a fast
+ *   desktop  1920x1080  - the ceiling; 1:1 on a maximised window
+ *   mobile   1280x720   - phones and tablets
+ *   ladder    960x540   - every 4th frame, decoded once and kept, so a fast
  *                         scroll always has *something* sharp enough to draw
+ * manifest.json lists, per tier, which source frame each file came from
+ * (`frames`, 1-based), so anything drawn over a hero frame (hero-alive.js)
+ * can find the matching frame on any tier.
  *
- * Run: npm run encode:frames
+ * Run: npm run encode:frames [-- --source original]
  */
 import sharp from 'sharp';
 import { readdir, mkdir, writeFile, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const SRC = '_source-frames/frames_lossless_webp';
 const OUT = 'public/hero';
 const CONCURRENCY = 8;
 
 /** Keep-every-Nth, by source frame range (1-indexed, inclusive). */
-const DECIMATION = {
-  // Every frame through the drift AND the action — thinning the head made the
-  // opening feel stepped. Only the genuinely static tail is decimated.
-  full: [
-    { from: 1, to: 132, every: 1 },
-    { from: 133, to: 276, every: 3 },
-  ],
-  phone: [
-    { from: 1, to: 48, every: 2 },
-    { from: 49, to: 132, every: 1 },
-    { from: 133, to: 276, every: 4 },
-  ],
+const SOURCES = {
+  blender: {
+    dir: '_source-frames/blender/hero_hero',
+    ext: '.png',
+    // A partial render must never replace the shipped hero.
+    expect: 180,
+    plans: {
+      full: [{ from: 1, to: 180, every: 1 }],
+      phone: [
+        { from: 1, to: 48, every: 2 },
+        { from: 49, to: 180, every: 1 },
+      ],
+    },
+  },
+  original: {
+    dir: '_source-frames/frames_lossless_webp',
+    ext: '.webp',
+    expect: 276,
+    plans: {
+      // Every frame through the drift AND the action - thinning the head made
+      // the opening feel stepped. Only the genuinely static tail is decimated.
+      full: [
+        { from: 1, to: 132, every: 1 },
+        { from: 133, to: 276, every: 3 },
+      ],
+      phone: [
+        { from: 1, to: 48, every: 2 },
+        { from: 49, to: 132, every: 1 },
+        { from: 133, to: 276, every: 4 },
+      ],
+    },
+  },
 };
+
+const argSource = process.argv.indexOf('--source');
+const SOURCE_NAME = argSource > 0 ? process.argv[argSource + 1] : 'blender';
+const SOURCE = SOURCES[SOURCE_NAME];
+if (!SOURCE) throw new Error(`Unknown --source ${SOURCE_NAME} (have: ${Object.keys(SOURCES).join(', ')})`);
+const SRC = SOURCE.dir;
 
 /**
  * Two resolution tiers; only ONE is ever downloaded.
@@ -56,11 +88,12 @@ const DECIMATION = {
  * per decode against 15 ms at 1080p, and 180 frames of it can never stay in the
  * browser's decode cache, so every pass through the hero re-decodes and the
  * scrub drops to ~20fps. 1080p is 1:1 on a maximised window on most displays
- * and comfortably decodable.
+ * and comfortably decodable. (The Blender source is rendered at 1440p anyway:
+ * downscaling it is a free supersample, which keeps hair strands clean.)
  */
 const TIERS = [
-  { name: 'desktop', width: 1920, height: 1080, quality: 85, plan: DECIMATION.full },
-  { name: 'mobile', width: 1280, height: 720, quality: 78, plan: DECIMATION.phone },
+  { name: 'desktop', width: 1920, height: 1080, quality: 85, plan: SOURCE.plans.full },
+  { name: 'mobile', width: 1280, height: 720, quality: 78, plan: SOURCE.plans.phone },
 ];
 
 // The ladder is what a fast scroll actually looks at, so it can't be tiny.
@@ -68,10 +101,11 @@ const TIERS = [
 // not, and that was a real part of the "quality dropped" complaint.
 const LADDER = { name: 'ladder', width: 960, height: 540, quality: 72, every: 4 };
 
+/** Returns [{ file, n }] with n the 1-based source frame number. */
 function selectFrames(all, plan) {
   const picked = [];
   for (const { from, to, every } of plan) {
-    for (let i = from; i <= Math.min(to, all.length); i += every) picked.push(all[i - 1]);
+    for (let i = from; i <= Math.min(to, all.length); i += every) picked.push({ file: all[i - 1], n: i });
   }
   return picked;
 }
@@ -103,7 +137,7 @@ async function encodeSet(sources, { name, width, height, quality }) {
 
   const t0 = Date.now();
   let done = 0;
-  await mapLimit(sources, CONCURRENCY, async (file, i) => {
+  await mapLimit(sources, CONCURRENCY, async ({ file }, i) => {
     await sharp(join(SRC, file))
       .resize(width, height, { fit: 'cover' })
       .webp({ quality, effort: 5, smartSubsample: true, alphaQuality: 100 })
@@ -123,11 +157,13 @@ async function encodeSet(sources, { name, width, height, quality }) {
 }
 
 async function main() {
-  const all = (await readdir(SRC)).filter((f) => f.endsWith('.webp')).sort();
-  if (!all.length) throw new Error(`No frames found in ${SRC}`);
-  console.log(`Source: ${all.length} frames in ${SRC}\n`);
+  const all = (await readdir(SRC)).filter((f) => f.endsWith(SOURCE.ext)).sort();
+  if (all.length !== SOURCE.expect) {
+    throw new Error(`Expected ${SOURCE.expect} frames in ${SRC}, found ${all.length}: is the render finished?`);
+  }
+  console.log(`Source (${SOURCE_NAME}): ${all.length} frames in ${SRC}\n`);
 
-  const manifest = { tiers: {} };
+  const manifest = { source: SOURCE_NAME, tiers: {} };
   let total = 0;
   let desktopSources = [];
 
@@ -142,6 +178,7 @@ async function main() {
       width: tier.width,
       height: tier.height,
       bytes,
+      frames: sources.map((x) => x.n),
     };
   }
 
@@ -158,6 +195,7 @@ async function main() {
     width: LADDER.width,
     height: LADDER.height,
     bytes: lBytes,
+    frames: ladderSources.map((x) => x.n),
   };
 
   const poster = await sharp(join(SRC, all[0]))

@@ -1,0 +1,155 @@
+/* The page on paper: src/ui/print.js has what is added for it. */
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm 15mm 16mm; }
+
+  :root {
+    --bg: #fff;
+    --bg-deep: #fff;
+    --surface: #fff;
+    --surface-2: #fff;
+    --surface-3: #fff;
+    --line: #d4d4d8;
+    --line-strong: #a1a1aa;
+    --text: #111;
+    --text-2: #3f3f46;
+    --text-3: #52525b;
+    --accent: #5b21b6;
+    --accent-soft: transparent;
+    --accent-line: #a1a1aa;
+    --section-y: 0px;
+    --gutter: 0px;
+  }
+  html, body { background: #fff !important; color: var(--text); font-size: 9.6pt; line-height: 1.42; }
+  html, body, main, section { height: auto !important; overflow: visible !important; }
+
+  /* Nothing waits to be scrolled to. */
+  *, *::before, *::after {
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    filter: none !important;
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  :is(main, .project-detail) :is(h1, h2, h3, h4, p, dl, dt, dd, ul, ol, li, div, span, a, button, article, section, aside) { visibility: visible !important; }
+
+  /* What paper can't do. */
+  #preloader, #hero, #contact, #footer, .nav, .nav-overlay, .skip-link, .skip-list, .stage-media, .proj-actions, .tour,
+  .shelf-head, .shelf, .shelf-title, .hint-hover, .hint-touch, .proof-link, .tl-link, .tl-line, .cat-go, .fold-sum, .eyebrow,
+  .tool .count, .tool-where, .tk, .xp, .xp-room, canvas, video, iframe, .cameo-bubble, .pd-bar, .pd-hero-media, .pd-explorer, .pd-next, .fold-more, .btn { display: none !important; }
+
+  .timeline.has-him { border-top-color: var(--line) !important; } /* (his line is drawn for the screen) */
+
+  .container, .stage, .stage-inner, .stage-text { width: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .section { margin: 0 !important; padding: 4mm 0 0 !important; border: 0 !important; background: none !important; }
+  .section-head { margin: 0 0 2.5mm !important; padding: 0 !important; }
+  .line-mask, .line { display: inline !important; overflow: visible !important; }
+  .section-title { margin: 0 !important; font-size: 17pt !important; line-height: 1.1; break-after: avoid; }
+  .section-lede { margin: 1mm 0 0 !important; font-size: 9.6pt !important; }
+  p, li, dd { orphans: 3; widows: 3; }
+  a { color: inherit !important; text-decoration: none !important; }
+
+  /* Him, and the card he leans on. The frame is 986 x 928; its card's left
+     edge is at 87.1 %, from 0.5 % to 91 % down. */
+  .print-only { display: block; }
+  .print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; padding-bottom: 3mm; border-bottom: 0.3mm solid var(--line-strong); }
+  .print-who { flex: 1; padding-top: 3mm; }
+  .print-head p { margin: 0; }
+  .print-name { font: 800 30pt/0.95 var(--font-display); }
+  .print-role { margin: 1.5mm 0 2.5mm !important; color: var(--accent); font-size: 11pt; font-weight: 600; }
+  .print-lean { position: relative; flex: none; width: 103mm; height: 50mm; }
+  /* (his shadow on the floor runs out under the text: faded before it) */
+  .print-lean img { position: absolute; left: -14mm; top: 0; z-index: 1; height: 50mm; width: auto; mask-image: linear-gradient(90deg, transparent 26%, #000 48%); }
+  .print-card {
+    position: absolute;
+    left: calc(-14mm + 50mm * 986 / 928 * 0.871);
+    right: 0;
+    top: 0.25mm;
+    height: 45.25mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.6mm;
+    padding-left: 11mm;
+    border: 0.35mm solid #27272a;
+    border-radius: 3mm;
+    font-size: 8.4pt;
+  }
+  .print-card-title { font: 800 15pt/1 var(--font-display); }
+  .print-foot { margin: 6mm 0 0; padding-top: 2mm; border-top: 0.3mm solid var(--line-strong); color: var(--text-3); font-size: 8.4pt; break-inside: avoid; }
+
+  /* Work: the three stages, then the list of everything. */
+  .stages { display: grid !important; gap: 3.5mm !important; }
+  .stage { break-inside: avoid; }
+  .stage-inner { display: block !important; }
+  .stage-title { margin: 0.5mm 0 1mm !important; font-size: 13.5pt !important; line-height: 1.1; }
+  .stage-text .proj-blurb { max-width: none; margin: 0 0 1.5mm !important; font-size: 9.6pt !important; }
+  .metrics { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 4mm !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+  .metric { display: block !important; padding: 1mm 0 0 !important; border: 0 !important; border-top: 0.25mm solid var(--line) !important; }
+  .metric-value { font-size: 12pt !important; line-height: 1.2 !important; }
+  .metric-label { margin: 0 !important; font-size: 8.4pt !important; line-height: 1.35 !important; }
+  .catalogue { margin: 4mm 0 0 !important; padding: 0 !important; break-inside: avoid; }
+  .cat-link { grid-template-columns: 8mm minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.2fr) 10mm !important; gap: 0 3mm !important; padding: 0.75mm 0 !important; min-height: 0 !important; }
+  .cat-link > * { grid-row: 1 !important; grid-column: auto !important; font-size: 8.6pt !important; }
+  .cat-title { font-size: 9pt !important; font-weight: 600; }
+  .cat-role { display: block !important; }
+  .cat-year { order: 9; text-align: right; }
+
+  .about-grid, .proof-grid { display: grid !important; }
+  .about-grid { grid-template-columns: 1fr !important; gap: 3mm !important; }
+  .about-bio { max-width: none !important; margin: 1.5mm 0 !important; font-size: 9.6pt !important; }
+  .proof-grid { grid-template-columns: 1fr 1fr !important; gap: 2.5mm 7mm !important; }
+  .proof { min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; break-inside: avoid; }
+  .proof-value, .proof-word { font-size: 12pt !important; line-height: 1.2 !important; }
+  .proof-label { margin: 0 !important; font-size: 9pt !important; }
+  .facts { display: grid !important; grid-template-columns: repeat(4, auto) !important; justify-content: space-between; gap: 1mm 6mm !important; margin: 0 !important; padding: 2mm 0 0 !important; }
+  .facts dt, .facts dd { margin: 0 !important; font-size: 8.6pt !important; }
+
+  .toolkit { display: block !important; }
+  .tool-group { display: flex; gap: 4mm; padding: 0.9mm 0 !important; border: 0 !important; break-inside: avoid; }
+  .tool-group h3 { flex: none; width: 34mm; margin: 0 !important; font-size: 9pt !important; }
+  .tool-list { display: block !important; }
+  .tool { display: inline !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; color: var(--text-2) !important; font-size: 9pt !important; }
+  .tool::before, .tool::after { content: none !important; }
+  .tool:not(:last-child) > span:first-child::after { content: ','; }
+  .tool:not(:last-child) { margin-right: 0.8ch !important; }
+
+  .tl-row { display: block !important; break-inside: avoid; padding: 0 0 2mm !important; margin: 0 !important; border: 0 !important; }
+  .tl-side { position: static !important; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4mm; margin: 0 0 1mm !important; break-after: avoid; }
+  .tl-side > * { margin: 0 !important; }
+  .tl-points { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 2mm 7mm !important; padding: 0 !important; }
+  .tl-point { padding: 0 !important; margin: 0 !important; border: 0 !important; break-inside: avoid; }
+  .tl-point h4 { margin: 0 !important; font-size: 9.6pt !important; }
+  .tl-point p { margin: 0 !important; font-size: 9pt !important; }
+
+  /* A case study, when that is what's open. */
+  .project-detail { position: static !important; inset: auto !important; overflow: visible !important; background: none !important; }
+  .project-detail.hidden { display: none !important; }
+  .pd-inner { width: auto !important; max-width: none !important; margin: 0 !important; padding: 5mm 0 0 !important; }
+  .pd-head { display: block !important; margin: 0 0 3mm !important; padding: 0 !important; }
+  .pd-title { margin: 1mm 0 !important; font-size: 22pt !important; line-height: 1.05 !important; }
+  .pd-short { max-width: none !important; margin: 0 !important; font-size: 10.5pt !important; }
+  .pd-layout { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+  .pd-rail { position: static !important; margin: 0 0 3mm !important; padding: 2mm 0 !important; border: 0 !important; border-block: 0.25mm solid var(--line) !important; }
+  .pd-rail dl { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 1.5mm 6mm !important; margin: 0 !important; }
+  .pd-rail dl > div { margin: 0 !important; padding: 0 !important; border: 0 !important; }
+  .pd-rail :is(dt, dd) { margin: 0 !important; font-size: 8.6pt !important; }
+  .pd-main { display: block !important; }
+  .pd-rail dl > div:has(.chip + .chip, li + li) { grid-column: 1 / -1; order: 9; }
+  .pd-rail :is(.chip, li) { padding: 0 !important; border: 0 !important; font-size: 8.6pt !important; }
+  .pd-rail :is(ul, dd):has(> .chip, > li) { display: flex !important; flex-wrap: wrap; gap: 0 3.5mm !important; margin: 0 !important; }
+  .pd-block { margin: 0 0 3.5mm !important; padding: 0 !important; border: 0 !important; }
+  .pd-block h2 { margin: 0 0 1mm !important; font-size: 13.5pt !important; break-after: avoid; }
+  .pd-split { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 7mm !important; }
+  .pd-block :is(p, li) { max-width: none !important; font-size: 9.4pt !important; line-height: 1.42 !important; }
+  .pd-block p { margin: 0 0 1.5mm !important; }
+  .pd-list, .pd-limits { gap: 0.8mm 7mm !important; margin: 1.5mm 0 0 !important; }
+  .pd-list li { margin: 0 !important; padding-block: 0.6mm !important; border: 0 !important; break-inside: avoid; }
+  .pd-limits { padding: 0 !important; border: 0 !important; background: none !important; }
+}

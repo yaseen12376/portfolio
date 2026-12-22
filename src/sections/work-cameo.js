@@ -1,0 +1,399 @@
+/**
+ * Work: he leans on the Retail store, forearms crossed on the roof of its
+ * brick entrance, and watches it run.
+ *
+ * ── How he is drawn ─────────────────────────────────────────────────────
+ * Pre-rendered on a transparent film from the diorama's own home view
+ * (scripts/blender/hero/clips.py WORK_CAM), the store standing in the render
+ * as a shadow catcher: what the building hides of him is already cut away,
+ * and his shadow on its roof is in the picture. So he only lines up while the
+ * diorama stays on that view: while he is here its camera is held
+ * (camera-rig.js setHeld). The chapters still play their overlays; the close-ups and
+ * turning it by hand are in the case study.
+ *
+ * ── What he does ────────────────────────────────────────────────────────
+ * Five short moves that all start and end on one frame (anim/solve_work_idle.py),
+ * chained by the shared player (src/character/clip-player.js `bouts`), so the
+ * idle never comes round as a loop:
+ *   floor   his eyes hop between the shoppers; what he does between the rest
+ *   door    he follows someone in over the counting line: "Line counting"
+ *   scan    his eyes sweep the floor: "Heatmap and journeys"
+ *   settle  his weight goes onto one elbow
+ *   you     he glances up at you: a while after the store appears, now and
+ *           then after that, and when the pointer comes to him
+ * A chapter's own move cuts in as the store turns to it; the others only
+ * where they fit before the next one.
+ *
+ * ── The act: counted by his own system ──────────────────────────────────
+ * Two of his fingers walk into the store as a tiny person and dance on the
+ * counting line. A line with no hysteresis counts them again and again; the
+ * store's counts them once. Once a visit by itself, when the store turns to
+ * "Line counting": he waits for a shopper to cross, so what he notices has
+ * just happened. Any time he is clicked (a real button over him).
+ * The frames his fingers cross on are in the manifest (`events`); each is
+ * passed to the store as it plays (scenes/retail-giant.js), which does the
+ * counting and shows it. The tour waits until he is done.
+ *
+ * Desktop only, and only over the live diorama (never its still picture).
+ * Reduced motion: he leans there without moving, and the act is told in five
+ * stills. Motion off: he isn't here, and the diorama isn't either.
+ */
+import { isCoarsePointer } from '../core/device.js';
+import { motionLevel, onMotionChange } from '../core/motion-pref.js';
+import { brain } from '../character/brain.js';
+import { addSpot } from '../character/spots.js';
+import { ClipPlayer } from '../character/clip-player.js';
+
+const BASE = '/work-cameo/';
+const WIDE = '(min-width: 900px)';
+
+// What he does when the store turns to a chapter.
+const FOR_CHAPTER = { line: 'door', heat: 'scan' };
+
+// Seconds before a move may come again by itself.
+const REST = { you: 20, settle: 13, door: 16, scan: 16 };
+const GREET = 5; // the first glance up: not before he has been here this long
+const SPILL = 1.1; // a move may run this far into the next chapter
+const CROSS = 6; // the act waits this long for a shopper to cross the line, then starts anyway
+const STILL = 1500; // ms each still of the act is held (reduced motion)
+
+/** @returns {{ live(slot), pause(on), destroy() } | null} */
+export function initWorkCameo(stage, media) {
+  if (isCoarsePointer() || motionLevel() === 'off') return null;
+  const cameo = new WorkCameo(stage, media);
+  cameo.ready = cameo.load().catch((err) => {
+    console.warn('[work-cameo]', err);
+    cameo.destroy();
+  });
+  return cameo;
+}
+
+class WorkCameo {
+  constructor(stage, media) {
+    this.stage = stage;
+    this.media = media;
+    this.abort = new AbortController();
+    this.mq = matchMedia(WIDE);
+    this.did = {}; // when each move was last done (s)
+  }
+
+  async load() {
+    const M = await fetch(`${BASE}manifest.json`, { signal: this.abort.signal }).then((r) => {
+      if (!r.ok) throw new Error(`manifest: ${r.status}`);
+      return r.json();
+    });
+    this.M = M;
+    this.fig = document.createElement('div');
+    this.fig.className = 'wk-fig';
+    this.fig.setAttribute('aria-hidden', 'true');
+    // His box on the diorama's square, in fractions of it: it scales with it.
+    // The act's is bigger (he reaches over the store): the canvas holds both.
+    const parts = [M, M.act].filter(Boolean);
+    const side = M.size[0] / M.box[2]; // the square, in the frames' pixels
+    const low = (i) => Math.min(...parts.map((p) => p.box[i]));
+    const high = (i) => Math.max(...parts.map((p) => p.box[i] + p.box[i + 2]));
+    const box = [low(0), low(1), high(0) - low(0), high(1) - low(1)];
+    const at = (p) => [Math.round((p.box[0] - box[0]) * side), Math.round((p.box[1] - box[1]) * side)];
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(box[2] * side);
+    canvas.height = Math.round(box[3] * side);
+    this.fig.append(canvas);
+    place(this.fig, box);
+    // Inside the diorama's box, between its picture and its labels (a label
+    // beside the building is read over his leg). He rises above the box, so
+    // it stops clipping while he is here (style.css).
+    this.media.append(this.fig);
+
+    const clips = Object.fromEntries(Object.entries(M.bouts).map(([b, { n }]) => [b, { n, at: at(M) }]));
+    if (M.act) clips.act = { n: M.act.n, at: at(M.act), events: M.act.events };
+    this.him = M.act ? this.button(M.box) : null;
+    this.player = new ClipPlayer({
+      base: BASE,
+      canvas,
+      fps: M.fps,
+      clips,
+      // in the order he's likely to need them
+      fetch: ['floor', 'you', 'door', 'act', 'scan', 'settle'].filter((b) => clips[b]).map((b) => [b, 0]),
+      pin: M.act ? [['act', 0, 8]] : [],
+      onEvent: (name, clip) => {
+        if (clip !== 'act') return;
+        if (name === 'end') this.ended();
+        else this.store?.cue(name === 'cut' ? 'start' : name);
+      },
+    });
+    if (import.meta.env.DEV) (window.__cameos ||= {}).work = this.player;
+    this.player.bouts('floor', {
+      pick: (b) => this.pick(b),
+      entry: Object.fromEntries(Object.entries(M.bouts).map(([b, { entry }]) => [b, entry])),
+    });
+    const sig = { signal: this.abort.signal };
+    this.media.parentElement.addEventListener('pointermove', (e) => this.near(e), sig);
+    this.mq.addEventListener('change', () => this.apply(), sig);
+    this.offMotion = onMotionChange(() => this.apply());
+    // (a frame of the act took two minutes; its idle, one)
+    this.offSpot = addSpot('work', { frame: 'two minutes', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
+  }
+
+  /** The store is live (again, after a lost context): he takes his place on it. */
+  async live(slot) {
+    this.leave();
+    this.slot = slot;
+    await this.ready;
+    if (!this.player || this.slot !== slot || this.abort.signal.aborted) return;
+    this.offChapters = slot.chapters?.on((type, data) => {
+      if (type === 'chapter') this.chapter(data.id, data.picked);
+    });
+    this.offCross = this.store?.onCross(() => this.waiting && this.begin());
+    // Nothing is fetched for a visitor who never gets this far: his first
+    // frame comes now, the rest behind it.
+    if (!this.watching) {
+      this.watching = true;
+      this.player.watch(this.stage);
+      await this.player.poster();
+    }
+    this.apply();
+  }
+
+  get welcome() {
+    return !!this.slot?.rig && this.mq.matches && motionLevel() !== 'off';
+  }
+
+  // In his place or not; moving, still or paused.
+  apply() {
+    const P = this.player;
+    if (!P || !this.slot) return;
+    const here = this.welcome;
+    if (!here || (this.acting && this.player.hold !== (motionLevel() === 'reduced'))) this.quit();
+    this.slot.rig?.setHeld(here);
+    P.hold = motionLevel() === 'reduced';
+    P.off = !here || !!this.paused;
+    if (P.hold && !this.acting) P.seek('floor', 0);
+    if (P.off) P.stop();
+    else P.play();
+    if (!here) this.shown(false);
+    else this.settle();
+  }
+
+  // He comes in once the camera is on the view he was drawn for.
+  settle() {
+    cancelAnimationFrame(this.wait);
+    const look = () => {
+      if (!this.welcome) return;
+      if (!this.slot.live || !this.slot.rig.atHome) {
+        this.wait = requestAnimationFrame(look);
+        return;
+      }
+      if (!this.stage.classList.contains('has-cameo')) {
+        this.since = now();
+        this.shown(true);
+      }
+    };
+    look();
+  }
+
+  shown(on) {
+    this.stage.classList.toggle('has-cameo', on);
+    if (this.him) this.him.hidden = !on;
+  }
+
+  /** The stage's Pause button: the store stops, and so does he. */
+  pause(on) {
+    this.paused = on;
+    if (on) this.awaitCross(false);
+    this.apply();
+  }
+
+  // ------------------------------------------------------- what he does next
+  can(b) {
+    return now() - (this.did[b] ?? -Infinity) > REST[b];
+  }
+
+  take(b) {
+    this.did[b] = now();
+    return b;
+  }
+
+  // The store turned to a chapter: its move, from the next frame that allows it.
+  chapter(id, picked) {
+    this.due = FOR_CHAPTER[id];
+    if (this.acting) return;
+    this.awaitCross(false);
+    if (id === 'line' && this.mayAct && this.inSight && brain.mayDelight('work-act', { asked: picked })) {
+      this.picked = picked;
+      this.awaitCross(true);
+      return;
+    }
+    if (this.due && this.here) this.player.swap(this.take(this.due));
+  }
+
+  // --------------------------------------------------- for what he says
+  /** The air to the left of his head, while he only leans. */
+  spot() {
+    if (!this.him || this.him.hidden || this.acting || !this.stage.classList.contains('has-cameo')) return null;
+    const b = this.him.getBoundingClientRect();
+    const m = this.media.getBoundingClientRect();
+    if (b.bottom < 0 || b.top > innerHeight) return null;
+    return { host: this.media, x: b.left - m.left + 0.18 * b.width, y: b.top - m.top + 0.34 * b.height, side: 'left' };
+  }
+
+  hit(x, y) {
+    const b = this.him?.getBoundingClientRect();
+    return !!b && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+  }
+
+  // ------------------------------------------------------- the act
+  get store() {
+    return this.slot?.controller?.giant;
+  }
+
+  get mayAct() {
+    return !!this.him && this.here && !this.acting && !!this.store && this.player.loaded('act');
+  }
+
+  /** All of him on the screen, and the door he reaches to. */
+  get inSight() {
+    const r = this.fig.getBoundingClientRect();
+    return !document.hidden && r.top >= -0.1 * r.height && r.top + r.height * 0.75 <= innerHeight;
+  }
+
+  // The button over him: his head and arms as he leans, not the building under them.
+  button([x, y, w, h]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'wk-him';
+    b.hidden = true;
+    b.setAttribute('aria-label', 'Watch him test the counter');
+    place(b, [x + w * 0.1, y + h * 0.08, w * 0.82, h * 0.52]);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation(); // the diorama around him opens the case study
+      if (this.acting || !this.store || this.paused || !this.stage.classList.contains('has-cameo')) return;
+      brain.delight('work-act', { asked: true, repeat: true });
+      this.act();
+    });
+    this.media.append(b);
+    return b;
+  }
+
+  // "Line counting" opened: he starts when someone crosses, or soon.
+  awaitCross(on) {
+    clearTimeout(this.waiting);
+    this.waiting = on ? setTimeout(() => this.begin(), CROSS * 1000) : 0;
+    if (on) {
+      this.slot.chapters?.holdTour(true);
+      this.store.expect();
+    } else if (!this.acting) this.slot?.chapters?.holdTour(false);
+  }
+
+  begin() {
+    if (this.mayAct && this.inSight && brain.delight('work-act', { asked: this.picked })) this.act();
+    else this.awaitCross(false);
+  }
+
+  act() {
+    if (this.acting) return;
+    this.acting = true;
+    this.awaitCross(false);
+    const ch = this.slot.chapters;
+    ch?.holdTour(true);
+    if (ch?.current?.id !== 'line') ch?.go('line');
+    this.him.setAttribute('aria-disabled', 'true');
+    if (this.player.hold) this.stills();
+    else this.player.swap('act', { then: { clip: 'floor', k: 0 } });
+  }
+
+  ended() {
+    this.store?.cue('end');
+    this.rest();
+    this.did.you = this.did.door = now(); // he has just done both
+  }
+
+  // Cut short: the page was resized, motion turned down, the store reloaded.
+  quit() {
+    this.awaitCross(false);
+    if (!this.acting) return;
+    this.store?.cue('cancel');
+    this.rest();
+    this.player?.seek('floor', 0);
+  }
+
+  rest() {
+    this.acting = false;
+    this.slot?.chapters?.holdTour(false);
+    this.him?.removeAttribute('aria-disabled');
+  }
+
+  // Reduced motion: five frames of it, the counts changing with each.
+  async stills() {
+    const { events, stills } = this.M.act;
+    const run = (this.telling = {});
+    const on = () => this.telling === run && this.acting && this.player;
+    this.store?.cue('start');
+    let k0 = 0;
+    for (const k of stills) {
+      await this.player.pose('act', k);
+      if (!on()) return;
+      for (const [f, name] of Object.entries(events)) if (f >= k0 && f <= k) this.store?.cue(name);
+      k0 = k + 1;
+      await new Promise((r) => setTimeout(r, STILL));
+      if (!on()) return;
+    }
+    this.player.seek('floor', 0);
+    this.ended();
+  }
+
+  get here() {
+    return this.stage.classList.contains('has-cameo') && !this.player.hold && !this.player.off;
+  }
+
+  // Asked by the player about a second before the move that's on ends.
+  pick(b) {
+    if (!this.here) return 'floor';
+    const { fps, bouts } = this.M;
+    const { clip, k } = this.player.cur;
+    const ends = clip === b ? (bouts[b].n - k) / fps : 0;
+    const room = (this.slot?.chapters?.left ?? Infinity) - ends + SPILL;
+    const fits = (m) => bouts[m].n / fps <= room;
+    if (now() - this.since + ends > GREET && this.can('you') && fits('you')) return this.take('you');
+    if (b !== 'floor') return 'floor'; // a quiet one between any two
+    // The store stays on a chapter (someone is looking at it): its move again.
+    if (this.due && this.can(this.due) && fits(this.due)) return this.take(this.due);
+    if (this.can('settle') && fits('settle')) return this.take('settle');
+    return 'floor';
+  }
+
+  // The pointer comes to him: he looks up.
+  near(e) {
+    if (e.pointerType !== 'mouse' || !this.here || !this.can('you')) return;
+    const r = (this.him ?? this.fig).getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    this.player.swap(this.take('you'));
+  }
+
+  leave() {
+    cancelAnimationFrame(this.wait);
+    this.quit();
+    this.offChapters?.();
+    this.offCross?.();
+    this.offChapters = this.offCross = null;
+    this.shown(false);
+  }
+
+  destroy() {
+    this.abort.abort();
+    this.leave();
+    this.slot?.rig?.setHeld(false);
+    this.offMotion?.();
+    this.offSpot?.();
+    this.player?.destroy();
+    this.player = null;
+    this.fig?.remove();
+    this.him?.remove();
+  }
+}
+
+const place = (el, box) => {
+  const [left, top, width, height] = box.map((v) => `${(v * 100).toFixed(4)}%`);
+  Object.assign(el.style, { left, top, width, height });
+};
+
+const now = () => performance.now() / 1000;

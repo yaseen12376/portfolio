@@ -43,6 +43,17 @@
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --t: 0.5s var(--ease);
+  /* Motion tokens, mirrored in src/core/motion.js (DUR, EASE). Productive
+     feedback (hover, press, fields) lives in micro/short; the slower tiers are
+     for arrivals and one-off moments. Exits are quicker than entrances. */
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-medium: 400ms;
+  --dur-long: 700ms;
+  --dur-xl: 1100ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
 
   --r-shell: 28px;
   --r-core: 22px;
@@ -282,6 +293,80 @@ html.js #preloader {
   transition: background var(--t);
 }
 .nav-cta:hover { background: rgba(167, 139, 250, 0.2); }
+
+/* Motion switch: an icon button in the island, and its panel. Productive
+   tone: quick, calm, no overshoot. */
+.nav-motion {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 2px;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 1.125rem;
+  transition: color var(--dur-micro) var(--ease-standard), background var(--dur-micro) var(--ease-standard);
+}
+.nav-motion:hover,
+.nav-motion[aria-expanded='true'] { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.nav-motion[data-level='reduced'] .nav-motion-icon { opacity: 0.55; }
+.nav-motion-icon { display: grid; place-items: center; }
+
+.motion-panel {
+  position: fixed;
+  inset: auto; /* the popover default centres it; motion-switch.js places it */
+  margin: 0;
+  width: 248px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-core);
+  color: var(--text);
+  background: rgba(17, 17, 20, 0.86);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity var(--dur-short) var(--ease-exit),
+    transform var(--dur-short) var(--ease-exit),
+    display var(--dur-short) allow-discrete,
+    overlay var(--dur-short) allow-discrete;
+}
+.motion-panel:popover-open {
+  opacity: 1;
+  transform: none;
+  transition-timing-function: var(--ease-enter);
+}
+@starting-style {
+  .motion-panel:popover-open { opacity: 0; transform: translateY(-6px); }
+}
+.motion-options { border: 0; display: grid; gap: 2px; }
+.motion-title {
+  padding: 6px 10px 8px;
+  font: 500 0.6875rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.motion-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background var(--dur-micro) var(--ease-standard);
+}
+.motion-option:hover { background: rgba(255, 255, 255, 0.05); }
+.motion-option input { position: absolute; opacity: 0; pointer-events: none; }
+.motion-name { font-size: 0.875rem; font-weight: 500; }
+.motion-note { font-size: 0.75rem; color: var(--text-3); text-align: right; }
+.motion-option:has(input:checked) { background: var(--accent-soft); }
+.motion-option:has(input:checked) .motion-name { color: var(--accent); }
+.motion-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .nav-toggle {
   display: none;
@@ -874,7 +959,8 @@ html.js #preloader {
    is drawn stretched to its own box and cropped by object-fit, exactly like the
    poster, so both take the same focal point. */
 .hero-poster,
-#hero-canvas {
+#hero-canvas,
+.hero-live {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -884,13 +970,18 @@ html.js #preloader {
 }
 @media (min-width: 900px) {
   .hero-poster,
-  #hero-canvas { object-position: 68% center; }
+  #hero-canvas,
+  .hero-live { object-position: 68% center; }
 }
 @media (min-width: 1400px) {
   .hero-poster,
-  #hero-canvas { object-position: 62% center; }
+  #hero-canvas,
+  .hero-live { object-position: 62% center; }
 }
 #hero-canvas { z-index: 1; }
+/* The live face (src/hero-live/face.js): laid exactly over the frame it
+   replaces, after it in the stage, faded in and out by script. */
+.hero-live { z-index: 1; pointer-events: none; }
 .hero-poster { z-index: 2; }
 
 /* A left-side scrim for the copy plus a soft radial close for the edges. */
@@ -1045,25 +1136,98 @@ html.js #preloader {
   .hero-figures dd { font-size: 0.75rem; }
 }
 
-.hero-lock {
+/* The hero's detection box (src/sections/hero-track.js): viewfinder corners
+   and a small frosted tag that track him, placed by script every frame with
+   transforms only. Above the vignette, under the copy. */
+.hero-track { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; contain: strict; }
+.trk-c,
+.trk-tag {
   position: absolute;
-  left: 50%;
-  top: 44%;
-  z-index: 5;
-  width: min(40vmin, 440px);
-  aspect-ratio: 0.82;
-  /* The individual `translate` property, not `transform`: GSAP animates this
-     element's transform (scale) and would otherwise parse the centring into
-     pixel offsets and double it. */
-  translate: -50% -50%;
+  left: 0;
+  top: 0;
   opacity: 0;
-  pointer-events: none;
+  will-change: transform, opacity;
 }
-.lock-c { position: absolute; width: 36px; height: 36px; border: 0 solid var(--accent); }
-.lock-tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
-.lock-tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
-.lock-bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
-.lock-br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
+.trk-c {
+  width: var(--L, 14px);
+  height: var(--L, 14px);
+  border: 0 solid rgb(205 192 255 / 0.95);
+  /* A soft violet bloom, so a hairline reads on the dark set without weight. */
+  filter: drop-shadow(0 0 3px rgb(167 139 250 / 0.6));
+}
+.trk-c[data-c='tl'] { border-width: 1.5px 0 0 1.5px; border-top-left-radius: 3px; }
+.trk-c[data-c='tr'] { border-width: 1.5px 1.5px 0 0; border-top-right-radius: 3px; }
+.trk-c[data-c='bl'] { border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 3px; }
+.trk-c[data-c='br'] { border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 3px; }
+.trk-sub .trk-c { --L: 7px; border-color: rgb(205 192 255 / 0.8); filter: none; }
+.trk-sub .trk-c[data-c] { border-radius: 0; }
+.trk-sub .trk-c[data-c='tl'] { border-width: 1px 0 0 1px; }
+.trk-sub .trk-c[data-c='tr'] { border-width: 1px 1px 0 0; }
+.trk-sub .trk-c[data-c='bl'] { border-width: 0 0 1px 1px; }
+.trk-sub .trk-c[data-c='br'] { border-width: 0 1px 1px 0; }
+.trk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px 5px 8px;
+  border-radius: 7px;
+  font: 500 10.5px/1 var(--mono);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  color: rgb(237 237 238 / 0.92);
+  background: rgb(14 12 22 / 0.38);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+/* A live dot, as on a camera that is recording. */
+.trk-tag b {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: trk-live 2.4s var(--ease-standard) infinite;
+}
+@keyframes trk-live {
+  0% { box-shadow: 0 0 0 0 rgb(167 139 250 / 0.55); }
+  70%, 100% { box-shadow: 0 0 0 6px rgb(167 139 250 / 0); }
+}
+/* A lost track: the dot goes hollow and stops. */
+.hero-track[data-mode='l'] .trk-tag b { animation: none; background: transparent; box-shadow: inset 0 0 0 1px var(--accent); }
+@media (max-width: 599.98px) {
+  .trk-tag { font-size: 9.5px; padding: 4px 7px 4px 6px; gap: 6px; }
+}
+
+/* The detector's view of him (src/sections/hero-seen.js): over the frame,
+   under the vignette. With the live face the canvas draws it all; else his
+   outline on the frame, as CSS masks laid and cropped like the frame (by
+   script: --at, and .seen-view's box). */
+.hero-track[data-seen] .trk-c { border-color: rgb(136 255 225 / 0.95); filter: drop-shadow(0 0 3px rgb(6 214 160 / 0.6)); }
+.hero-track[data-seen] .trk-tag b { background: #06d6a0; }
+.hero-seen { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.hero-seen[hidden] { display: none; }
+.hero-seen.is-live > * { display: none; }
+.seen-view, .seen-view i { position: absolute; inset: 0; }
+/* Each layer clipped itself: a clip on their parent would cut the grey off
+   from the frame behind it (backdrop-filter sees only to a clipped parent). */
+.seen-view i { clip-path: var(--clip, none); }
+.seen-dim { -webkit-backdrop-filter: grayscale(1) brightness(0.62); backdrop-filter: grayscale(1) brightness(0.62); }
+.seen-fill, .seen-line { -webkit-mask: var(--m) var(--at, 50% 50%) / cover no-repeat; mask: var(--m) var(--at, 50% 50%) / cover no-repeat; }
+.seen-fill { background: rgb(6 200 150 / 0.5); }
+.seen-line { background: rgb(136 255 225 / 0.95); }
+.hero-seen[data-at='top'] .seen-fill { --m: url('/hero/seen/top_fill.webp'); }
+.hero-seen[data-at='top'] .seen-line { --m: url('/hero/seen/top_line.webp'); }
+.hero-seen[data-at='end'] .seen-fill { --m: url('/hero/seen/end_fill.webp'); }
+.hero-seen[data-at='end'] .seen-line { --m: url('/hero/seen/end_line.webp'); }
+.seen-scan {
+  position: absolute;
+  inset: -90px 0 auto;
+  height: 90px;
+  border-bottom: 1.5px solid rgb(136 255 225 / 0.95);
+  background: linear-gradient(0deg, rgb(6 214 160 / 0.28), transparent);
+}
 
 .hero-statements {
   position: absolute;
@@ -1124,6 +1288,12 @@ html.js #preloader {
   font-size: clamp(1rem, 1.2vw, 1.125rem);
   color: var(--text-2);
 }
+
+/* A heading's lines rise out of masks (src/core/motion.js). The lines are set
+   tighter than the letters' tails, so each mask reaches a little below its own:
+   without it the "y" and the "j" came up cut off. */
+.section-title .line-mask,
+.pd-title .line-mask { padding-bottom: 0.14em; margin-bottom: -0.14em; }
 
 /* Scroll reveal. JS adds .is-in; reduced motion adds it immediately. */
 html.js .reveal {
@@ -1227,6 +1397,18 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
   padding-inline: var(--gutter);
 }
 .stage-media { position: relative; min-width: 0; cursor: pointer; }
+/* He leans on the Retail store (src/sections/work-cameo.js): a canvas over the
+   diorama's square, placed in fractions of it, and a little taller. */
+.stage.has-cameo { overflow-x: clip; }
+.stage.has-cameo .media { overflow: visible; }
+.stage.has-cameo .d3-labels { z-index: 3; }
+.wk-fig { position: absolute; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.6s var(--ease); }
+.wk-fig canvas { display: block; width: 100%; height: 100%; }
+.stage.has-cameo .media.is-3d-live > .wk-fig { opacity: 1; }
+/* He is a button: click him and he tests the store's counter. */
+.wk-him { position: absolute; z-index: 4; padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wk-him[aria-disabled='true'] { cursor: default; }
+.wk-him:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .stage-text { min-width: 0; }
 .stage-title { margin-top: 14px; font-size: clamp(2.5rem, 4.4vw, 4.25rem); font-weight: 800; line-height: 0.94; }
 .stage .proj-blurb { max-width: 44ch; font-size: 1.0625rem; }
@@ -1339,6 +1521,12 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .piece:hover .plate { border-top-color: var(--accent-line); }
 .piece:hover .plate-title { color: var(--accent); }
 
+/* He goes round the jars (src/sections/shelf-cameo.js). As wide as the window:
+   he comes in and goes out by its edges. */
+.shelf { position: relative; }
+.sh-him { position: absolute; top: 0; bottom: 0; z-index: 3; overflow-x: clip; pointer-events: none; }
+.sh-him canvas { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+
 /* ─── the catalogue: every project, one line each ─── */
 .catalogue { margin-top: clamp(96px, 14vh, 168px); scroll-margin-top: 96px; }
 .catalogue .shelf-title { margin-bottom: 28px; }
@@ -1360,7 +1548,27 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 /* ────────────────────────────── about ────────────────────────────── */
 
 .about-grid { display: grid; grid-template-columns: 1fr; gap: 56px; }
-.about-copy .section-title { font-size: clamp(2.5rem, 5vw, 4.5rem); }
+/* The headline always breaks in the same four lines: "system," hangs free at
+   the end of the second, with room for him beside it. He is placed in em of
+   the headline from that word's origin (its left edge, on the baseline), so he
+   stays on it at every width and zoom: --word-x, --word-y are where it lies. */
+/* He is taller than the headline: --ab-top leaves room for his hair under the header. */
+#about { --ab-size: clamp(2.5rem, 5vw, 4.5rem); --ab-top: calc(42px + 1.405 * var(--ab-size)); padding-top: max(var(--section-y), var(--ab-top)); }
+.ab-head { position: relative; isolation: isolate; font-size: var(--ab-size); --word-x: 2.3824em; --word-y: 1.785em; --nail-x: 0.2em; --nail-y: 0.545em; }
+/* (smaller type: the font's ascent rounds to a whole px) */
+@media (max-width: 899.98px) { .ab-head { --word-y: 1.765em; } }
+.ab-head .section-title { position: relative; z-index: 1; font-size: 1em; white-space: nowrap; text-wrap: initial; }
+.ab-word { display: inline-block; }
+/* It turns about the nail it still hangs on, inside the "s". */
+.ab-head.is-tilted .ab-word { transform: rotate(var(--tilt, 0deg)); transform-origin: var(--nail-x) var(--nail-y); }
+.ab-fig { position: absolute; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s var(--ease); }
+.ab-fig.is-over { z-index: 2; }
+.ab-fig canvas { display: block; width: 100%; height: 100%; }
+.ab-head.has-him .ab-fig { opacity: 1; }
+.ab-head.has-him.is-live .ab-word { cursor: pointer; }
+.ab-him { position: absolute; z-index: 3; font-size: inherit; padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ab-him[aria-disabled='true'] { cursor: default; }
+.ab-him:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .about-bio { margin-top: 24px; max-width: 58ch; font-size: 1.0625rem; color: var(--text-2); }
 .facts {
   display: grid;
@@ -1433,6 +1641,31 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .tool-where a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .tool-where a:hover { color: var(--accent); }
 
+/* Him at it (src/sections/toolkit-cameo.js): the line over the lists is his
+   bench, one piece from the first list to the screen's edge while he is there. */
+#skills { overflow-x: clip; }
+.toolkit { position: relative; }
+.toolkit::before { content: ''; position: absolute; top: 0; left: 0; right: calc(-1 * var(--tk-right, 0px)); height: 1px; background: var(--line); opacity: 0; transition: opacity 0.6s var(--ease); }
+.toolkit.has-him::before { opacity: 1; }
+.tk { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; }
+.tk-him, .tk-lens, .tk-rod { position: absolute; left: 0; top: 0; will-change: transform; }
+.tk-rod { width: 0; height: 0; transform-origin: 0 0; }
+/* Six tubes, one in the other: the thinnest carries the glass. */
+.tk-rod i { position: absolute; left: 0; top: 0; border-radius: 1px; background: linear-gradient(90deg, #45464f, #dcdde4 34%, #8f909b 62%, #3a3b44); box-shadow: inset 0 -3px 0 -1px rgba(20, 20, 26, 0.55), 0 1px 0 rgba(0, 0, 0, 0.6); }
+.tk-rod i:nth-child(1) { width: calc(0.120 * var(--tk-u)); }
+.tk-rod i:nth-child(2) { width: calc(0.106 * var(--tk-u)); }
+.tk-rod i:nth-child(3) { width: calc(0.092 * var(--tk-u)); }
+.tk-rod i:nth-child(4) { width: calc(0.078 * var(--tk-u)); }
+.tk-rod i:nth-child(5) { width: calc(0.064 * var(--tk-u)); }
+.tk-rod i:nth-child(6) { width: calc(0.050 * var(--tk-u)); }
+.tk-lens { width: calc(3.12 * var(--tk-u)); height: calc(1.3 * var(--tk-u)); border-radius: calc(0.56 * var(--tk-u)); background: linear-gradient(158deg, #ecedf3, #a3a5b1 16%, #6d6f7b 38%, #8f919d 58%, #5f616c 78%, #c3c5cf); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+.tk-lens b { position: absolute; left: 50%; top: calc(-0.13 * var(--tk-u)); width: calc(0.2 * var(--tk-u)); height: calc(0.17 * var(--tk-u)); translate: -50% 0; border-radius: 3px 3px 1px 1px; background: linear-gradient(90deg, #3b3c45, #c9cad3 34%, #7d7e89 62%, #33343c); }
+.tk-glass { position: absolute; inset: calc(0.085 * var(--tk-u)); border-radius: calc(0.475 * var(--tk-u)); overflow: hidden; background: var(--bg); }
+.tk-glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(112deg, transparent 8%, rgba(222, 219, 255, 0.24) 9%, rgba(214, 210, 255, 0.09) 24%, transparent 24.5%, transparent 28%, rgba(214, 210, 255, 0.13) 28.5%, transparent 34%), radial-gradient(120% 130% at 88% 96%, rgba(196, 188, 255, 0.17), transparent 46%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(190, 180, 255, 0.14), inset 0 10px 20px -10px rgba(0, 0, 0, 0.5); }
+.tk-copy { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.tk-copy::before { display: none; }
+.tk-copy :is(.reveal, .tool) { transition: none; opacity: 1; transform: none; filter: none; }
+
 /* ────────────────────────────── experience ────────────────────────────── */
 
 /* Folds (src/core/fold.js): open, with no summary, everywhere but a phone. */
@@ -1469,6 +1702,27 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
   transition: color var(--t);
 }
 .tl-link:hover { color: var(--accent); }
+
+/* Him on it (src/sections/experience-cameo.js): the first line is drawn as it
+   hangs and swings under him, and runs on off the right of the screen. */
+#experience { overflow-x: clip; }
+.timeline { position: relative; }
+.timeline.has-him { border-top-color: transparent; }
+/* (the heading's rule stops short of him) */
+#experience:has(.has-him) .section-head { max-width: min(50rem, calc(100% - clamp(150px, 23vw, 262px))); }
+.xp { position: absolute; left: 0; top: -1px; width: 0; height: 0; z-index: 2; pointer-events: none; user-select: none; }
+.xp-him, .xp-line { position: absolute; left: 0; top: 0; max-width: none; }
+.xp-him { z-index: 1; will-change: transform; }
+.xp-line { width: var(--xp-w); height: 1px; overflow: visible; }
+.xp-line path { stroke-width: 1.5; stroke-linejoin: round; }
+.xp-line stop { stop-color: #9a9aa8; stop-opacity: 0.34; }
+.xp-line stop:nth-child(2) { stop-opacity: 0.62; }
+.xp-line stop:nth-child(3) { stop-opacity: 0.8; }
+.xp-line stop:nth-child(4) { stop-opacity: 0.3; }
+.xp-place { position: absolute; left: 0; top: calc(-4.5 * var(--xp-u)); width: 1px; height: calc(5.6 * var(--xp-u)); }
+.xp-me { position: absolute; z-index: 2; left: calc(var(--xp-seat) - 1.15 * var(--xp-u)); top: calc(-4.3 * var(--xp-u)); width: calc(2.1 * var(--xp-u)); height: calc(4.35 * var(--xp-u)); padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.xp-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.xp-room { float: right; }
 
 /* ────────────────────────────── contact ────────────────────────────── */
 
@@ -1521,6 +1775,188 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .social a:hover { color: var(--text); border-color: var(--line-strong); }
 
 .contact-resume { margin-top: 28px; }
+
+/* The stage (src/sections/contact-stage.js): he stands in the heading, lit by
+   a soft wash against a back wall, on a floor that meets it at a horizon level
+   with his chest (where the render's camera looks). Front to back: "touch",
+   the copy and its buttons, him, "Get in". The script sets where he is. */
+#contact.has-stage { isolation: isolate; overflow-x: clip; }
+#contact.has-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 34rem 30rem at var(--cs-x, 36%) var(--cs-y, 36%), rgb(124 98 220 / 0.36), rgb(124 98 220 / 0.1) 55%, transparent 75%),
+    linear-gradient(180deg, var(--bg) 0, #120f1d 9%, #19142d var(--cs-horizon, 58%), #0e0c16 var(--cs-horizon, 58%), #0b0a10 calc(var(--cs-horizon, 58%) + 18%), var(--bg) 100%);
+}
+#contact.has-stage::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--cs-horizon, 58%);
+  z-index: -1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(205 192 255 / 0.16) 12%, rgb(205 192 255 / 0.16) 88%, transparent);
+}
+.has-stage .contact-title { position: relative; font-size: clamp(4.25rem, 24vw, 7rem); line-height: 0.86; }
+.has-stage .cs-back { position: relative; z-index: 0; }
+.has-stage .cs-front { position: relative; z-index: 3; text-shadow: 0 0.05em 0.14em rgb(10 6 24 / 0.55); }
+.has-stage .contact-copy > :is(.section-lede, .email-pill, .social, .contact-resume) { position: relative; z-index: 2; }
+.has-stage .contact-copy > .section-lede { text-shadow: 0 1px 14px rgb(10 8 20 / 0.85); }
+.cs-fig {
+  position: absolute;
+  z-index: 1;
+  left: var(--cs-left, 1.98em);
+  top: var(--cs-top, -0.18em);
+  width: var(--cs-w, 1.69em);
+  pointer-events: none;
+}
+/* .cs-fig is his body's box; the render, margins and all, hangs around it. */
+.cs-fig canvas { position: absolute; display: block; max-width: none; height: auto; }
+/* His contact shadow: the render's own is faint under a soft wash. */
+.cs-fig::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--cs-feet-x, 50%) - 38%);
+  width: 76%;
+  top: calc(var(--cs-feet-y, 100%) - 1.7%);
+  height: 3.4%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(4 2 10 / 0.7), rgb(4 2 10 / 0.25) 60%, transparent);
+  filter: blur(4px);
+}
+:is(html[data-motion='off']) .cs-fig { display: none; }
+
+/* The lean (src/sections/contact-lean.js): he leans on the form card, on a
+   stage whose floor line runs through the card's foot, and the résumé lies on
+   the floor two steps to his left. The script sets --ln-floor, --ln-glow-x
+   and --ln-lane (the room he takes beside the card) and places him, the
+   sheet and its tag. Front to back: him, the copy and the sheet, the card. */
+#contact.has-lean { position: relative; isolation: isolate; overflow-x: clip; }
+#contact.has-lean::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 36rem 30rem at var(--ln-glow-x, 52%) 46%, rgb(124 98 220 / 0.3), rgb(124 98 220 / 0.08) 55%, transparent 75%),
+    linear-gradient(180deg, var(--bg) 0, #120f1e 10%, #18132c var(--ln-floor, 70%), #0e0c16 var(--ln-floor, 70%), #0a0a0c calc(var(--ln-floor, 70%) + 16%), var(--bg) 100%);
+}
+#contact.has-lean::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--ln-floor, 70%);
+  z-index: -1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(205 192 255 / 0.18) 14%, rgb(205 192 255 / 0.18) 86%, transparent);
+}
+.has-lean .contact-copy { position: relative; z-index: 2; }
+.ln-fig { position: absolute; z-index: 3; pointer-events: none; }
+.ln-fig canvas { display: block; width: 100%; height: 100%; }
+.ln-paper {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform var(--dur-short) var(--ease-standard), filter var(--dur-short) var(--ease-standard);
+}
+.ln-paper img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.ln-paper:hover { transform: translateY(-3px); filter: drop-shadow(0 0 10px rgb(167 139 250 / 0.5)); }
+.ln-paper:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.ln-paper.is-back { animation: ln-back 0.6s var(--ease-out); }
+@keyframes ln-back { from { opacity: 0; transform: translateY(-12px); } }
+.ln-tag {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: rgb(236 232 255 / 0.86);
+  pointer-events: none;
+  transition: opacity var(--dur-medium) var(--ease-standard);
+}
+.ln-tag span { color: rgb(236 232 255 / 0.5); }
+:is(.ln-paper, .ln-tag).is-taken { opacity: 0; pointer-events: none; transition: none; }
+html[data-motion='off'] :is(.ln-fig, .ln-paper, .ln-tag) { display: none; }
+
+/* His bubbles (src/ui/bubble.js): small frosted chips by his head. The
+   corner nearest him is the tail (a tight radius), not a cartoon point; the
+   UI stays calm, so it eases in without overshoot. */
+.cameo-bubble {
+  position: absolute;
+  z-index: 6;
+  max-width: 17rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 14px 14px 14px 4px;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  background: rgb(17 17 20 / 0.78);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px) scale(0.94);
+  transform-origin: 0 100%;
+  transition: opacity var(--dur-short) var(--ease-exit), transform var(--dur-short) var(--ease-exit);
+}
+.cameo-bubble[data-side='left'] { border-radius: 14px 14px 4px 14px; transform-origin: 100% 100%; }
+.cameo-bubble[data-side='above'] { border-radius: 14px; transform-origin: 50% 100%; }
+.cameo-bubble[role='status'] { pointer-events: auto; padding-right: 2.6rem; }
+.cameo-bubble-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--text-3);
+  font-size: 0.85rem;
+  transition: color var(--dur-micro) var(--ease-standard);
+}
+.cameo-bubble-x:hover { color: var(--text); }
+.cameo-bubble-x:focus-visible { outline-offset: -6px; border-radius: 14px; }
+.cameo-bubble p { margin: 0; text-wrap: balance; }
+.cameo-bubble a { display: inline-block; margin-top: 0.3rem; color: var(--accent); font-weight: 500; text-underline-offset: 3px; }
+.cameo-bubble.is-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--dur-short) var(--ease-enter), transform var(--dur-medium) var(--ease-enter);
+}
+html:is([data-motion='reduced'], [data-motion='off']) .cameo-bubble { transform: none; }
+
+/* The preview the thrown sheet lands as: the résumé page itself, framed. */
+/* margin: auto puts a modal dialog in the middle; the reset's margin: 0 undoes it */
+.ln-preview { width: min(720px, 92vw); max-width: none; max-height: 94vh; margin: auto; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; }
+/* Warm: laid out at its open size but unseen, while he fetches the sheet, so
+   showModal() at the hand-off finds the résumé's layout already done. */
+.ln-preview.is-warm:not([open]) { display: block; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; }
+.ln-preview::backdrop { background: rgb(6 5 12 / 0.74); backdrop-filter: blur(6px); }
+html[data-motion='full'] .ln-preview[open]::backdrop { animation: ln-veil 0.6s var(--ease-standard); }
+@keyframes ln-veil { from { opacity: 0; } }
+.ln-preview-sheet {
+  height: min(80vh, 1000px);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #09090b;
+  box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.ln-preview-sheet iframe { display: block; width: 100%; height: 100%; border: 0; }
+.ln-preview-bar { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.ln-preview-title { margin-right: auto; font: 500 0.75rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
 .form-wrap { padding-top: 22px; border-top: 1px solid var(--line-strong); }
 .form-title { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
 .contact-form { display: flex; flex-direction: column; gap: 20px; margin-top: 24px; }
@@ -1597,6 +2033,25 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .pd-head-split { display: grid; gap: 28px; align-items: center; max-width: none; }
 .pd-head-split .pd-title { font-size: clamp(2.75rem, 5.2vw, 5.25rem); }
 .pd-piece { position: relative; margin: 0; min-width: 0; }
+/* With him beside it (src/sections/case-cameo.js) the jar is seen from 1.3255
+   times as far, live; its still and its loop are drawn as much smaller, so the
+   live one still fades in exactly over them. */
+.pd-piece.has-him .media-piece > img,
+.pd-piece.has-him .media-piece > video { transform: scale(0.75443); }
+.pd-piece.has-him { z-index: 0; }
+.pd-head:has(.has-him) ~ .pd-explorer { position: relative; z-index: 1; }
+/* (Beside his shoulder, not at his cheek.) */
+.pd-piece.has-him .piece-back { top: 13%; left: 57.5%; }
+/* (What is under the explorer's bar is out of sight: the picture melts away above it.) */
+.pd-piece.has-him .media-piece::after {
+  background:
+    linear-gradient(90deg, var(--bg), transparent var(--feather, 5%), transparent calc(100% - var(--feather, 5%)), var(--bg)),
+    linear-gradient(180deg, var(--bg), transparent var(--feather, 5%), transparent calc(100% - var(--feather, 5%) - var(--foot, 0px)), var(--bg) calc(100% - var(--foot, 0px)));
+}
+.pd-piece.has-him .piece-hint { left: 42%; bottom: calc(var(--foot, 0px) + 12px); }
+.pd-piece.has-him .pd-hold { right: var(--end, 10px); bottom: calc(var(--foot, 0px) + 8px); }
+.cc-him { position: absolute; z-index: 1; pointer-events: none; transform-origin: 0 0; }
+.cc-him canvas { display: block; width: 100%; height: 100%; visibility: hidden; }
 .pd-hold { position: absolute; right: 10px; bottom: 10px; z-index: 3; background: rgba(9, 9, 11, 0.6); }
 
 .pd-layout { display: grid; grid-template-columns: 1fr; gap: 48px; margin-top: 56px; }
@@ -1649,6 +2104,7 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
   border: 1px solid var(--line);
   transition: border-color var(--t), background var(--t);
 }
+.pd-next:has(> .cc-him) { position: relative; }
 .pd-next:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .pd-next-label { font-size: 0.875rem; color: var(--text-3); }
 .pd-next-title {
@@ -1665,7 +2121,93 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 
 /* ────────────────────────────── footer ────────────────────────────── */
 
-#footer { border-top: 1px solid var(--line); padding-block: 32px 40px; color: var(--text-3); font-size: 0.875rem; }
+#footer { border-top: 1px solid var(--line); padding-block: clamp(64px, 9vh, 104px) 40px; color: var(--text-3); font-size: 0.875rem; }
+.cr-title { font-family: var(--font-display); font-size: clamp(2.25rem, 3.6vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -0.015em; color: var(--text); margin-bottom: clamp(22px, 3.2vh, 34px); }
+.cr-take { margin-top: 16px; font-size: 1rem; color: var(--text-2); }
+.cr-grid { display: grid; gap: 32px clamp(32px, 4.5vw, 72px); }
+.credits + .footer-inner { margin-top: clamp(48px, 7vh, 80px); padding-top: 28px; }
+.credits + .footer-inner::before { content: ''; flex: 0 0 100%; height: 1px; margin-bottom: 12px; background: var(--line); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The reel: the picture is the button. */
+.reel { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-core); overflow: hidden; background: var(--bg-deep, #060509); isolation: isolate; }
+.reel-still, .reel-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.reel[data-state='still'] .reel-video { visibility: hidden; }
+.reel::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); pointer-events: none; }
+.reel-btn { position: absolute; inset: 0; display: flex; align-items: flex-end; width: 100%; padding: clamp(12px, 2.4%, 18px); border-radius: inherit; text-align: left; cursor: pointer; }
+.reel-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.reel-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  background: rgb(14 12 22 / 0.62);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  transition: background var(--dur-short) var(--ease-standard), opacity var(--dur-short) var(--ease-standard), transform var(--dur-short) var(--ease-standard);
+}
+.reel-go i { display: none; font-size: 1.125rem; line-height: 0; }
+.reel:is([data-state='still'], [data-state='paused']) [data-go='play'],
+.reel[data-state='playing'] [data-go='pause'],
+.reel[data-state='ended'] [data-go='again'] { display: block; }
+.reel[data-state='still'] .reel-go { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+.reel-btn:active .reel-go { transform: scale(0.97); }
+@media (hover: hover) {
+  .reel-btn:hover .reel-go { background: rgb(30 26 46 / 0.78); }
+  .reel[data-state='still'] .reel-btn:hover .reel-go { background: #b9a2fb; }
+}
+/* Out of the picture's way while it plays. */
+.reel[data-state='playing'] .reel-btn:not(:focus-visible) .reel-go { opacity: 0; }
+@media (hover: hover) { .reel[data-state='playing'] .reel-btn:hover .reel-go { opacity: 1; } }
+.reel-cap {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  width: max-content;
+  max-width: 84%;
+  margin: 0;
+  padding: 3px 11px 4px;
+  border-radius: 8px;
+  background: rgb(8 7 14 / 0.74);
+  translate: -50% 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(0.9375rem, 1.5vw, 1.1875rem);
+  font-weight: 500;
+  line-height: 1.35;
+  color: #fff;
+  pointer-events: none;
+}
+.reel-cap:empty { display: none; }
+.reel-line { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none; opacity: 0; transition: opacity var(--dur-short); }
+.reel-line i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+.reel:is([data-state='playing'], [data-state='paused']) .reel-line { opacity: 1; }
+
+.cr-list { display: grid; gap: 9px; }
+.cr-row { display: grid; grid-template-columns: 9.25rem minmax(0, 1fr); gap: 16px; line-height: 1.45; }
+.cr-row dt { color: var(--text-3); }
+.cr-row dd { color: var(--text); }
+.cr-row a { text-decoration: underline; text-decoration-color: rgb(167 139 250 / 0.5); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: color var(--t); }
+.cr-row a:hover { color: var(--accent); }
+.cr-keys kbd { padding: 1px 6px 2px; border: 1px solid var(--line-strong); border-radius: 5px; font: 500 0.8125rem/1.4 var(--mono); }
+@media (hover: none) { .cr-keys { display: none; } }
+/* A thumb's worth of link, without moving the lines apart. */
+@media (max-width: 599.98px) { .cr-row a { display: inline-block; padding-block: 13px; margin-block: -10px; } }
+@media (min-width: 900px) {
+  .cr-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  .no-reel .cr-grid { grid-template-columns: minmax(0, 720px); }
+  .no-reel .cr-screen { display: contents; }
+  .cr-row dt { text-align: right; }
+  .cr-window.is-rolling { overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+}
+@media (min-width: 900px) and (max-width: 1199.98px) { .cr-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); } }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .footer-links a { transition: color var(--t); }
@@ -1784,8 +2326,9 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   .pd-head-split { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(40px, 5vw, 80px); }
   .pd-piece { justify-self: end; width: min(100%, calc(100svh - 200px)); }
 
-  .about-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(48px, 6vw, 96px); align-items: start; }
-  .about-copy { position: sticky; top: 120px; }
+  /* Equal halves: the headline's has to hold him too, beside "system,". */
+  .about-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: start; }
+  .about-copy { position: sticky; top: var(--ab-top); }
 
   .toolkit { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
 
@@ -1793,6 +2336,21 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   .tl-side { position: sticky; top: 120px; }
 
   .contact-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(48px, 6vw, 96px); }
+  .has-stage .contact-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: clamp(40px, 4vw, 72px); }
+  .has-stage .contact-title { font-size: clamp(4rem, 11.5vw, 11.5rem); }
+  .cs-fig { --cs-left: 1.84em; --cs-top: -0.24em; --cs-w: 1.65em; }
+  .has-stage .form-wrap { position: relative; z-index: 2; margin-top: clamp(24px, 4vw, 64px); padding: 26px 28px 28px; border: 1px solid var(--line); border-radius: 24px; background: rgb(17 15 26 / 0.62); backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7); }
+  .has-lean .contact-grid { grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr); column-gap: var(--ln-lane, 300px); align-items: end; }
+  .has-lean .form-wrap {
+    position: relative;
+    z-index: 1;
+    padding: 26px 28px 28px;
+    border: 1px solid rgb(255 255 255 / 0.09);
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgb(30 26 48 / 0.58), rgb(16 14 24 / 0.7));
+    backdrop-filter: blur(12px) saturate(1.25);
+    box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  }
 
   .pd-layout { grid-template-columns: minmax(0, 8fr) minmax(0, 3.2fr); gap: clamp(48px, 6vw, 88px); }
   .pd-rail { position: sticky; top: 104px; order: 2; }
@@ -1807,6 +2365,7 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
 @media (max-width: 899.98px) {
   .nav-links, .nav-cta { display: none; }
   .nav-toggle { display: block; }
+  .nav-motion { margin-left: auto; width: 44px; height: 44px; }
   .nav-island { width: min(100%, 420px); justify-content: space-between; }
 
 
@@ -1822,7 +2381,8 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
      The mask feathers the band's top edge so it reads as depth rather than as a
      seam between the frame's purple and the page's near-black. */
   .hero-poster,
-  #hero-canvas {
+  #hero-canvas,
+  .hero-live {
     top: auto;
     bottom: 0;
     height: 62%;
@@ -1913,9 +2473,6 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
      stage, and about 115px of width. The old `top: 38%; width: 58vmin` was
      inherited from the full-bleed layout and left the box floating ~290px above
      him and ~100px too wide. */
-  .hero-lock { top: 71.5%; width: min(40vw, 168px); aspect-ratio: 0.68; }
-  .lock-c { width: 26px; height: 26px; }
-
   .hero-statement { max-width: 16ch; }
 
   /* A stage's diorama comes first, then its words. */
@@ -2113,19 +2670,42 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   }
 }
 
-/* ═══════════════════════ reduced motion ═══════════════════════ */
+/* ═══════════════════════ reduced motion ═══════════════════════
+   Keyed to <html data-motion>, the visitor's level (the header's Motion
+   switch, else the system setting; index.html sets it before first paint),
+   so choosing Full on a system set to reduce really does give full motion.
+   Reduced keeps short fades; Off stops every transition. The bare media
+   query covers a visit with scripts off, where data-motion never gets set. */
+
+html[data-motion='reduced'] *, html[data-motion='reduced'] *::before, html[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+/* Opacity alone isn't motion (WCAG 2.3.3): reduced keeps quick fades. */
+html[data-motion='reduced'] .reveal,
+html[data-motion='reduced'] .media-3d-play,
+html[data-motion='reduced'] .form-feedback {
+  transition-property: opacity !important;
+  transition-duration: var(--dur-short) !important;
+}
+html[data-motion='off'] *, html[data-motion='off'] *::before, html[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+:is(html[data-motion='reduced'], html[data-motion='off']).js:not(.intro-done) .hero-name-line { transform: none; }
+:is(html[data-motion='reduced'], html[data-motion='off']).js:not(.intro-done) .reveal-hero { opacity: 1; }
+:is(html[data-motion='reduced'], html[data-motion='off']).js .reveal { opacity: 1; transform: none; filter: none; }
+:is(html[data-motion='reduced'], html[data-motion='off']) #preloader { display: none; }
+:is(html[data-motion='reduced'], html[data-motion='off']) :is(.about-copy, .tl-side, .pd-rail) { position: static; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  html:not([data-motion]) *, html:not([data-motion]) *::before, html:not([data-motion]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  html.js:not(.intro-done) .hero-name-line { transform: none; }
-  html.js:not(.intro-done) .reveal-hero { opacity: 1; }
-  html.js .reveal { opacity: 1; transform: none; filter: none; }
-  #preloader { display: none; }
-  .about-copy, .tl-side, .pd-rail { position: static; }
+  html:not([data-motion]) #preloader { display: none; }
 }
 
 /* A store camera's own picture, beside the chapter's words: CCTV framing,

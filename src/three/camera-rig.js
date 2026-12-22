@@ -13,6 +13,8 @@
  *  - Orbit: drag turns the diorama around the current shot and lets go back
  *    to it. Limited, so it stays a display piece, not a free-flying camera.
  *  - Parallax: a few degrees toward the cursor, so it feels alive at rest.
+ *  - Held: the home view and nothing else, while something drawn for that one
+ *    view stands in the picture (he leans on the Retail store in Work).
  */
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 
@@ -81,14 +83,16 @@ const sp = (x = 0) => ({ x, v: 0 });
 export class CameraRig {
   /**
    * @param {{ bounds, dir, fov, margin? }} view  from scene.json
-   * @param {{ maxYaw?: number, maxPitch?: number, parallax?: number, insets?: {t,r,b,l} }} o
+   * @param {{ maxYaw?: number, maxPitch?: number, parallax?: number, insets?: {t,r,b,l}, pull?: number }} o
+   *   pull: a fixed view from this many times as far (someone stands beside the jar: src/sections/case-cameo.js)
    */
-  constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false } = {}) {
+  constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false, pull = 1 } = {}) {
     this.view = view;
     // A piece's view is its render camera's, exactly (view.target, distance
     // and frame height): no fitting, so the live jar sits where the poster's
     // does. A box narrower than square keeps the frame's width instead.
     this.fixed = fixed && !!view.frame;
+    this.pull = pull;
     this.camera = new PerspectiveCamera(view.fov, 1, 0.05, 200);
     this.camera.layers.enable(1); // overlays (overlays/lines.js OVERLAY_LAYER)
     this.home = { target: new Vector3(), distance: 1 };
@@ -110,7 +114,7 @@ export class CameraRig {
   frame(aspect, snap = false) {
     this.aspect = aspect;
     const { target, distance } = this.fixed
-      ? { target: new Vector3(...this.view.target), distance: this.view.distance * Math.max(1, 1 / aspect) }
+      ? { target: new Vector3(...this.view.target), distance: this.view.distance * this.pull * Math.max(1, 1 / aspect) }
       : fit(this.view.bounds, this.view.dir, this.view.fov, aspect, this.view.margin ?? 1.06, this.insets, this.view.hull);
     this.home.target.copy(target);
     this.home.distance = distance;
@@ -131,6 +135,14 @@ export class CameraRig {
     this.apply();
   }
 
+  /** Look from `pull` times as far, from now on. */
+  setPull(pull) {
+    if (pull === this.pull) return;
+    this.pull = pull;
+    this.frame(this.aspect, true);
+    this.takeShot(this.held ? null : this.asked);
+  }
+
   setInsets(insets) {
     this.insets = { ...NONE, ...insets };
     this.frame(this.aspect);
@@ -142,6 +154,24 @@ export class CameraRig {
    * Null returns home.
    */
   setShot(s) {
+    this.asked = s ?? null;
+    this.takeShot(this.held ? null : s);
+  }
+
+  /**
+   * Hold the home view: shots, aims, zooms, drags and the lean toward the
+   * cursor are set aside until it lets go, when the last shot asked for is
+   * taken up again.
+   */
+  setHeld(on) {
+    if (!!on === !!this.held) return;
+    this.held = !!on;
+    this.hover.x = this.hover.y = 0;
+    this.drag = null;
+    this.takeShot(on ? null : this.asked);
+  }
+
+  takeShot(s) {
     this.shot = {
       yaw: s?.yaw ?? 0,
       pitch: s?.pitch ?? 0,
@@ -151,7 +181,8 @@ export class CameraRig {
     this.drag = null;
     this.want.yaw = this.shot.yaw;
     this.want.pitch = this.shot.pitch;
-    this.want.zoom = this.shot.zoom;
+    // (A closer shot comes as close as it would without the pull.)
+    this.want.zoom = this.shot.zoom < 1 ? this.shot.zoom / this.pull : this.shot.zoom;
   }
 
   /**
@@ -159,17 +190,20 @@ export class CameraRig {
    * the shot: the focus springs chase it, the turn and zoom stay put.
    */
   aim(target) {
+    if (this.held) return;
     if (!this.shot.target) this.shot.target = new Vector3();
     this.shot.target.copy(target);
   }
 
   /** Pointer position over the card, -1..1, for parallax. */
   setHover(x, y) {
+    if (this.held) return;
     this.hover.x = x;
     this.hover.y = y;
   }
 
   beginDrag() {
+    if (this.held) return;
     this.drag = { yaw: this.want.yaw, pitch: this.want.pitch };
   }
 
@@ -210,7 +244,15 @@ export class CameraRig {
   }
 
   setZoom(z) {
+    if (this.held) return;
     this.want.zoom = MathUtils.clamp(z, 0.3, 1.15);
+  }
+
+  /** On the home view and at rest there, to well under a pixel. */
+  get atHome() {
+    const t = this.home.target;
+    const off = Math.abs(this.yaw.x) + Math.abs(this.pitch.x) + Math.abs(this.zoom.x - 1) + this.focus.reduce((a, s, i) => a + Math.abs(s.x - t.getComponent(i)), 0);
+    return !this.shot.target && off < 1e-3;
   }
 
   /** True while anything is still moving. */

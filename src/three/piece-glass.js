@@ -689,6 +689,7 @@ export class PieceGlass {
     const jar = piece.jar ?? { r: 0.42, wall: 0.011, h: 0.6 };
     this.jar = jar;
     this.eta = piece.ior ?? 1.17;
+    this.rimLight = (piece.probe?.lights ?? []).findIndex((l) => l.name === 'rim');
 
     // Only the outer surface is drawn: what the inner wall does is in the shader.
     mesh.updateWorldMatrix(true, false);
@@ -1049,6 +1050,20 @@ export class PieceGlass {
     // Down, every ray to a see-through part passes the glass, which draws it
     // (seeThrough); lifted, rays below the glass meet the frame.
     this.seeInFrame(u.down.value < 0.5);
+  }
+
+  /**
+   * In someone's hands (src/sections/case-cameo.js): how much it still bends
+   * what is behind it (1: as it stands on its base; 0: as clear as air), and
+   * whether the room's white lights on it are its own to draw. In his hands
+   * they are in the picture of him, over his fingers and under his sleeve;
+   * the low light in the piece's own colour (the kit's `rim`) stays here.
+   */
+  held(bend = 1, own = true) {
+    const u = this.uniforms;
+    u.eta.value = 1 + (this.eta - 1) * bend;
+    this.lit ??= u.lRad.value.map((v) => v.clone());
+    u.lRad.value.forEach((v, i) => (own || i === this.rimLight ? v.copy(this.lit[i]) : v.set(0, 0, 0)));
   }
 
   /**

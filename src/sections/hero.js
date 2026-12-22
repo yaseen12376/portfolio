@@ -17,6 +17,10 @@
  */
 import { gsap, ScrollTrigger, EASE } from '../core/motion.js';
 import { FrameSequence } from '../media/frame-sequence.js';
+import { initHeroAlive } from './hero-alive.js';
+import { initHeroSeen } from './hero-seen.js';
+import { initHeroTrack } from './hero-track.js';
+import { scrollTo } from '../core/smooth-scroll.js';
 
 // Pin length as a multiple of viewport height.
 //
@@ -39,15 +43,21 @@ export function initHero({ tier, reduced }) {
 
   // Low tier and reduced motion never fetch the sequence at all: the poster
   // is the hero, and the copy is simply visible.
+  // Hidden, not removed: the Motion switch can bring the sequence back later.
   if (reduced || tier === 'low' || !canvas) {
-    canvas?.remove();
+    if (canvas) canvas.hidden = true;
+    gsap.set(poster, { clearProps: 'opacity,visibility' });
     gsap.set(section.querySelectorAll('.reveal-hero'), { clearProps: 'all' });
-    return null;
+    const seen = canvas ? initHeroSeen({ section, canvas }) : null;
+    return { destroy: () => seen?.dispose() };
   }
+  canvas.hidden = false;
 
   const sequence = new FrameSequence(canvas, { tier });
   let resizeRaf;
   let destroyed = false;
+  let alive = null;
+  let track = null;
 
   sequence
     .init()
@@ -57,6 +67,12 @@ export function initHero({ tier, reduced }) {
       if (destroyed) return;
       gsap.to(poster, { autoAlpha: 0, duration: 0.6, ease: 'none' });
       ScrollTrigger.refresh();
+      // He comes alive on the first and last frames (reduced motion and the
+      // low tier never get here: they keep the poster).
+      alive = initHeroAlive({ sequence, canvas, section, tier });
+      // And he's detected: a tracker's box follows him through the scroll.
+      track = initHeroTrack({ section, canvas, sequence, getAlive: () => alive });
+      if (import.meta.env.DEV) Object.assign(window, { __heroAlive: alive, __heroTrack: track, __heroSeen: seen });
     })
     .catch((err) => console.warn('[hero] sequence failed, keeping poster', err));
 
@@ -74,7 +90,6 @@ export function initHero({ tier, reduced }) {
     section.querySelector('.hero-meta'),
     section.querySelector('.hero-index'),
   ].filter(Boolean);
-  const lock = section.querySelector('.hero-lock');
   const progress = section.querySelector('.hero-progress');
   const progressBar = progress?.querySelector('i');
   const setProgress = progressBar ? gsap.quickSetter(progressBar, 'scaleX') : null;
@@ -122,9 +137,8 @@ export function initHero({ tier, reduced }) {
   // 0.28 - 0.40  copy exits on blur
   tl.to(frame0, { yPercent: -14, autoAlpha: 0, ...soft(9), duration: 0.12, ease: EASE.in, stagger: 0.015 }, 0.28);
 
-  // 0.34 - 0.76  the figure gets "detected": brackets lock on, hold, release
-  tl.fromTo(lock, { autoAlpha: 0, scale: 1.2 }, { autoAlpha: 1, scale: 1, duration: 0.08, ease: EASE.out }, 0.34)
-    .to(lock, { autoAlpha: 0, scale: 0.92, duration: 0.05, ease: EASE.in }, 0.72);
+  // (He is "detected" all the way through now: hero-track.js follows him
+  // with a tracker's box instead of brackets that flashed mid-sequence.)
 
   // 0.44 - 0.70  two statements carry the middle of the sequence
   statements.forEach((el, i) => {
@@ -142,6 +156,19 @@ export function initHero({ tier, reduced }) {
     .to(vignette, { opacity: 0.6, duration: 0.26, ease: 'none' }, 0.68)
     .fromTo(outro, { autoAlpha: 0, y: 44 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.8)
     .to(outro, { autoAlpha: 0, y: -30, duration: 0.05 }, 0.95);
+
+  // The hidden view of him: what a detector sees (hero-seen.js).
+  const seen = initHeroSeen({
+    section,
+    canvas,
+    getAlive: () => alive,
+    getTrack: () => track,
+    // The nearer of his two frames: the top, or the end of the pinned run.
+    toStop: () => {
+      const st = tl.scrollTrigger;
+      scrollTo(scrollY > (st.start + st.end) / 2 ? Math.round(st.end) : 0);
+    },
+  });
 
   // Width-only resize handling. Height-only changes are the mobile URL bar and
   // must not trigger a refresh, or sections jump on every scroll reversal.
@@ -162,11 +189,18 @@ export function initHero({ tier, reduced }) {
     sequence,
     destroy() {
       destroyed = true;
+      seen.dispose();
+      alive?.dispose();
+      track?.dispose();
       gsap.ticker.remove(draw);
       window.removeEventListener('resize', onResize);
       tl.scrollTrigger?.kill();
       tl.kill();
       sequence.dispose();
+      // The poster faded out when the frames arrived; whatever runs next
+      // (reduced motion, another breakpoint) starts from it again.
+      gsap.killTweensOf(poster);
+      gsap.set(poster, { clearProps: 'opacity,visibility' });
     },
   };
 }

@@ -11,6 +11,15 @@ import { Vector3 } from 'three';
 
 const v = new Vector3();
 
+// Measured once per text change.
+function size(it) {
+  if (it.w != null && it.sized === it.text + it.sub) return;
+  it.el.hidden = false;
+  it.w = it.el.offsetWidth || 60;
+  it.h = it.el.offsetHeight || 18;
+  it.sized = it.text + it.sub;
+}
+
 export class Labels {
   /** @param {HTMLElement} media */
   constructor(media) {
@@ -31,6 +40,8 @@ export class Labels {
    * @param {string} key
    * @param {{ text: string, at: Vector3 | number[], tone?: string, sub?: string }} o
    *   tone: 'violet' | 'turq' | 'red' | 'amber' | 'grey'
+   *   beside: [key, row] instead of `at`'s place: to the right of another
+   *     label, on its row (0) or that many rows below it
    */
   set(key, o) {
     let it = this.items.get(key);
@@ -55,6 +66,7 @@ export class Labels {
     if (Array.isArray(o.at)) it.at.set(o.at[0], o.at[1], o.at[2]);
     else it.at.copy(o.at);
     it.priority = !!o.priority;
+    it.beside = o.beside ?? null;
     this.seen.add(key);
     return it.el;
   }
@@ -66,9 +78,14 @@ export class Labels {
    */
   end(camera, cssW, cssH) {
     const show = [];
+    const beside = [];
     for (const [key, it] of this.items) {
       if (!this.seen.has(key)) {
         if (!it.el.hidden) it.el.hidden = true;
+        continue;
+      }
+      if (it.beside) {
+        beside.push(it);
         continue;
       }
       v.copy(it.at).project(camera);
@@ -83,17 +100,26 @@ export class Labels {
       show.push(it);
     }
     show.sort((a, b) => a.depth - b.depth);
+    // Labels that belong to another are placed with it, before the rest.
+    for (const it of beside) {
+      const to = this.items.get(it.beside[0]);
+      const at = show.indexOf(to);
+      if (at < 0) {
+        if (!it.el.hidden) it.el.hidden = true;
+        continue;
+      }
+      size(to);
+      size(it);
+      it.x = Math.round(to.x + to.w / 2 + 5 + it.w / 2);
+      it.y = to.y + it.beside[1] * (it.h + 4);
+      show.splice(at, 1);
+      show.unshift(to, it);
+    }
     const placed = [];
     for (const it of show) {
-      // Size once per text change; the box sits above its anchor.
-      if (it.w == null || it.sized !== it.text + it.sub) {
-        it.el.hidden = false;
-        it.w = it.el.offsetWidth || 60;
-        it.h = it.el.offsetHeight || 18;
-        it.sized = it.text + it.sub;
-      }
+      size(it); // the box sits above its anchor
       const box = [it.x - it.w / 2 - 3, it.y - it.h - 9, it.x + it.w / 2 + 3, it.y - 3];
-      const hit = placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+      const hit = !it.beside && placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
       if (it.el.hidden !== hit) it.el.hidden = hit;
       if (hit) continue;
       placed.push(box);

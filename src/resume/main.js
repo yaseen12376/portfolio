@@ -181,6 +181,9 @@ if (editing) {
 }
 
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+// /resume/?embed: the sheets alone, for the Contact section's preview (which
+// has its own Download and Close): no bar, no back link.
+if (new URLSearchParams(location.search).has('embed')) document.documentElement.dataset.embed = '';
 if (!__HAS_RESUME__) document.querySelectorAll('[data-resume]').forEach((el) => (el.hidden = true));
 
 /* ────────────────────────── go ────────────────────────── */

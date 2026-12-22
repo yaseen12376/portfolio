@@ -31,6 +31,13 @@
  *    and for screen readers (the dots, the parts and the pill on the canvas
  *    are a pointer's shortcuts to the chapters and the button).
  *
+ * With someone beside it (setHands: src/sections/case-cameo.js) the glass does
+ * not rise by itself: he takes it by its ball and sets it down at his side, and
+ * the view stays where it is, on both of them. The glass goes where he has it,
+ * frame by frame, bending the model less and less as it leaves; its white
+ * lights are in the pictures of him meanwhile. While a chapter has the view he
+ * isn't in it, and the glass goes up by itself as it does without him.
+ *
  * Everything moves by the frame's own step (update's dt), the drag's carry
  * too, so a recording stepped frame by frame moves as the page does.
  */
@@ -69,6 +76,7 @@ const GLASS_CLEAR = 0.6; // along the way up, the glass is clear of a chapter's 
 const LIFTED_ROOM = 8;
 const LIFTED_SIDES = 0.04;
 const LIFTED_PITCH = [MathUtils.degToRad(-6), MathUtils.degToRad(26)]; // a mouse's tilt then: down to 14 degrees, up to 46
+const SET_DOWN = 0.95; // s after it is clear of the model that he stands it at his side
 const TAP_HINT_AFTER = 1.2; // seconds lifted before "Tap a part" shows
 const PART_SCALE = 8; // the export keeps a part's number n as n / 8 (pieces/live.py part_attr)
 
@@ -628,8 +636,41 @@ export async function create({ stage, rig, slot, emit }) {
     return need * LIFT_PAST;
   };
 
+  // Someone to take it off, if someone is there; `carried`: it is his until it is back on its base.
+  let hands = null;
+  let carried = false;
+  const glassRest = new Matrix4();
+  const inHand = new Matrix4();
+  const letGo = () => {
+    carried = false;
+    pivot.matrixAutoUpdate = true;
+    glass?.held();
+  };
+  /** The glass where he has it: `m`, what he has done to it since it stood on its base (a world matrix). */
+  const inHands = (h) => {
+    if (pivot.matrixAutoUpdate) {
+      pivot.position.copy(hinge);
+      pivot.rotation.set(0, 0, 0);
+      pivot.updateMatrix();
+      pivot.matrixAutoUpdate = false;
+      glassRest.multiplyMatrices(pivot.parent.matrixWorld, pivot.matrix);
+    }
+    pivot.matrix.copy(pivot.parent.matrixWorld).invert().multiply(inHand.fromArray(h.m)).multiply(glassRest);
+    pivot.matrixWorldNeedsUpdate = true;
+    pivot.updateMatrixWorld(true);
+    glass?.held(h.bend, h.own);
+  };
+
   const setLift = (on) => {
     if (!glassMesh) return;
+    const his = !!hands?.take(on);
+    if (his) carried = true;
+    else if (carried) {
+      // (He isn't in the view: it comes down from above.)
+      letGo();
+      lift.x = on ? 0 : 1;
+      liftH = liftHeight();
+    }
     if (on && !lift.want) {
       liftH = liftHeight();
       // It stops turning by itself to be looked at (it starts again later, left alone).
@@ -637,8 +678,8 @@ export async function create({ stage, rig, slot, emit }) {
     }
     lift.want = on ? 1 : 0;
     if (!on) setHover(null);
-    rig.setPitchLimits(...(on ? LIFTED_PITCH : []));
-    if (!focus) rig.setShot(on ? liftedShot() : null);
+    rig.setPitchLimits(...(on && !carried ? LIFTED_PITCH : []));
+    if (!focus) rig.setShot(on && !hands ? liftedShot() : null);
     else if (!on) {
       // A part's close view stays; a chapter's closer one (with the glass
       // off) backs out before the glass comes down. (Going up, it comes in
@@ -679,7 +720,7 @@ export async function create({ stage, rig, slot, emit }) {
       return {
         id: c.id,
         get shot() {
-          return lift.want ? liftedShot() : null;
+          return lift.want && !hands ? liftedShot() : null;
         },
         enter() {
           focus = null;
@@ -887,6 +928,7 @@ export async function create({ stage, rig, slot, emit }) {
   function update(dt) {
     if (!synced) sync();
     sinceLive += dt;
+    hands?.step(dt);
     if (!held) advance(dt);
     glass?.setQuality(slot.engine.quality);
     shadowQuality(slot.engine.quality);
@@ -934,16 +976,22 @@ export async function create({ stage, rig, slot, emit }) {
     // from the top, and slowly onto the brass. Leaning back while it moves.
     const L = lift;
     // A new shape of box while lifted (a phone turned): framed again.
-    if (L.want && !focus && framed && slot.css.w && framed.key !== `${(slot.css.w / slot.css.h).toFixed(4)}:${media.clientHeight}`) rig.setShot(liftedShot());
-    L.x = MathUtils.clamp(L.x + dt / (L.want ? LIFT_SECS : -LOWER_SECS), 0, 1);
+    if (L.want && !hands && !focus && framed && slot.css.w && framed.key !== `${(slot.css.w / slot.css.h).toFixed(4)}:${media.clientHeight}`) rig.setShot(liftedShot());
+    const inHis = carried ? hands.has() : null;
+    L.x = inHis ? inHis.x : MathUtils.clamp(L.x + dt / (L.want ? LIFT_SECS : -LOWER_SECS), 0, 1);
     L.up = L.want && L.x === 1 ? L.up + dt : 0;
     // A chapter with a closer view of its own (the glass off) comes in once the glass is clear.
     if (L.want && focus && L.x >= GLASS_CLEAR && !rig.drag) {
       const c = meta.find((x) => x.id === focus);
       if (c?.view && rig.shot.zoom !== c.view.zoom && spots.get(focus)) rig.setShot(shotFor(spots.get(focus), c));
     }
-    pivot.position.y = hinge.y + liftH * easeInOut(L.x);
-    pivot.rotation.x = LIFT_TIP * Math.sin(Math.PI * L.x);
+    if (inHis) {
+      inHands(inHis);
+      if (inHis.done) letGo();
+    } else {
+      pivot.position.y = hinge.y + liftH * easeInOut(L.x);
+      pivot.rotation.x = LIFT_TIP * Math.sin(Math.PI * L.x);
+    }
     // (Lifted clear, no glass passes the lights on.)
     glow?.set(1 - MathUtils.smoothstep(L.x, 0, GLASS_CLEAR));
     for (const t of threads) t.visible = L.x === 0;
@@ -959,7 +1007,8 @@ export async function create({ stage, rig, slot, emit }) {
       hint.innerHTML = HINTS[kind];
     }
     if (hint.classList.contains('is-in') !== !!kind) hint.classList.toggle('is-in', !!kind);
-    const showBack = L.want && L.x > 0.9;
+    // (In his hands: once he has set it down.)
+    const showBack = L.want && (carried ? L.up > SET_DOWN : L.x > 0.9);
     if (back.classList.contains('is-in') !== showBack) back.classList.toggle('is-in', showBack);
   }
 
@@ -976,8 +1025,11 @@ export async function create({ stage, rig, slot, emit }) {
       glassMesh.updateWorldMatrix(true, false);
       seen.copy(glassMesh.geometry.boundingBox).applyMatrix4(glassMesh.matrixWorld);
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      glassSeen = frustum.intersectsBox(seen);
+      // (As clear as air, there is nothing of it to draw.)
+      glassSeen = frustum.intersectsBox(seen) && !(carried && glass?.uniforms.eta.value === 1);
     }
+    // (The dots are out of the way while he carries it by.)
+    const dotted = carried ? MathUtils.clamp(1 - 9 * Math.min(lift.x, 1 - lift.x), 0, 1) : 1;
     for (const d of dots) {
       spotAt(d.s, turn.a, p);
       spotOut(d.s, turn.a, o);
@@ -988,7 +1040,7 @@ export async function create({ stage, rig, slot, emit }) {
       else p.project(camera);
       const x = quarter(((p.x + 1) / 2) * w);
       const y = quarter(((1 - p.y) / 2) * h);
-      const op = p.z > 1 ? 0 : Math.round(smooth(0.02, 0.32, face) * 100) / 100;
+      const op = p.z > 1 ? 0 : Math.round(smooth(0.02, 0.32, face) * dotted * 100) / 100;
       if (x !== d.x || y !== d.y) {
         d.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         d.x = x;
@@ -1050,6 +1102,38 @@ export async function create({ stage, rig, slot, emit }) {
     },
     /** QA: the glass itself (its cube and ground maps). */
     glass,
+    /**
+     * Someone beside it (null: he's gone), who takes the glass off by hand:
+     *   take(on)  asked to take it off, or to put it back: true, and he will
+     *   step(dt)  each frame, before anything here moves
+     *   has()     { m, x, bend, own, done }: where he has it, how far along it
+     *             is (0 on its base, 1 clear of the model), PieceGlass.held's
+     *             two, and whether it is back on its base for good
+     */
+    setHands(h) {
+      if (!h && carried) {
+        letGo();
+        lift.x = lift.want;
+        liftH = liftHeight();
+      }
+      hands = h;
+      if (!focus) rig.setShot(lift.want && !hands ? liftedShot() : null);
+    },
+    /** He is out of the view, or back in it: the glass goes on by itself, or, off, is his again. */
+    handOver(his) {
+      if (his) carried = !!hands && lift.want > 0 && lift.x === 1;
+      else if (carried) {
+        letGo();
+        liftH = liftHeight();
+      }
+    },
+    get lifted() {
+      return lift.want > 0;
+    },
+    /** Neither on its way up nor down. */
+    get settled() {
+      return lift.x === lift.want;
+    },
     /** Pause: the turn it makes by itself and the model's own motion hold. */
     hold(on) {
       held = !!on;

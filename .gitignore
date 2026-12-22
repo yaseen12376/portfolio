@@ -17,6 +17,8 @@ test_frame.webp
 # ...but the collection's turntable loops are web assets (scripts/build-pieces.mjs):
 # the MP4 is the fallback for browsers without VP9, and without this it 404s in production.
 !public/pieces/**/*.mp4
+# ...and so is the footer's reel (scripts/build-outtakes.mjs).
+!public/outtakes/*.mp4
 
 # Python bytecode from Blender runs. (The older ones under scripts/blender/ were
 # committed before this rule; they stay tracked, so restore them before a commit:

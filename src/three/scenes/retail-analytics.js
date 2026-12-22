@@ -29,6 +29,7 @@ import { alertQueue } from './kit/alerts.js';
 import { CameraHealth, Evidence, INK, countInView, drawCctv, drawFrustums, inkOf, occlusion, siteCameras } from './kit/cctv.js';
 import { besideOf, jobBoard } from './kit/staff.js';
 import { act, asideFrom, clockFeed, cross, floorPointOn, go, mmss, near, placeNamer, rng, spotsOf } from './kit/util.js';
+import { giantVisitor } from './retail-giant.js';
 import { livingSet } from './retail-living.js';
 
 // ---------------------------------------------------------------- measured facts (docs)
@@ -1168,7 +1169,11 @@ export async function create(ctx) {
     a.flash = 1;
     a.flashIn = now === 'in';
     ctx.emit('line', `${store.entries}/${store.exits}`);
+    giant.crossed(now);
   });
+
+  // The page's Work act: his fingers, counted like anyone.
+  const giant = giantVisitor({ scene, store, line, event, people, emit: (k, v) => ctx.emit(k, v), time: () => b.crowd.time, expect: () => bringToLine(), pointOut: (p, at) => pointAt(p, at) });
 
   const dwellNow = new Map(); // agent -> zone -> seconds
   /** Is the cashier at the register (not stepped away)? */
@@ -1384,7 +1389,7 @@ export async function create(ctx) {
         const id = a === intruder ? 'unknown' : recognised ? a.staffId : `ID ${String(a.track).padStart(2, '0')}`;
         const crossed = show.line && a.flash > 0.2 ? (a.flashIn ? ' · +1 in' : ' · +1 out') : '';
         const tag = hidden ? `${id} · hidden` : recognised ? `staff · ${id}` : `person ${confidence(a.id, store.clock / 6).toFixed(2)} · ${id}${crossed}`;
-        detections.push({ x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade });
+        detections.push({ x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade * (1 - giant.quiet) });
       } else if (show.people) {
         rings.add(x, z, color, s, a.fade * (flagged && (show.security || show.zones) ? 0.85 + 0.15 * Math.sin(store.clock) : 1));
       }
@@ -1474,6 +1479,7 @@ export async function create(ctx) {
     }
     void ux;
     labels.set('line', { text: `IN ${store.entries}`, sub: `OUT ${store.exits}`, tone: 'plain', at: [(ax + bx) / 2, 0.35, (az + bz) / 2], priority: true });
+    giant.draw(labels);
   }
 
   function drawZones() {
@@ -1816,7 +1822,7 @@ export async function create(ctx) {
       id: 'line',
       enter: () => setShow({ line: true }),
       readouts: () => {
-        const seen = people.filter((p) => counted(p) && insideStore(p)).length;
+        const seen = people.filter((p) => counted(p) && insideStore(p)).length + (giant.inside ? 1 : 0);
         const est = store.entries - store.exits + store.anchor;
         return [
           { label: 'Entries', value: store.entries, tone: 'turq' },
@@ -2243,6 +2249,23 @@ export async function create(ctx) {
   /** ... and inside the store, not on the way out. */
   const freeCustomer = (q) => castable(q) && insideStore(q) && !['exiting', 'leave'].includes(q.st.phase);
 
+  /** Someone over the counting line within a few seconds: a visitor on their way, or whoever is nearest the door heads out. */
+  function bringToLine() {
+    const [x, z] = [(line.a[0] + line.b[0]) / 2, (line.a[1] + line.b[1]) / 2];
+    const away = people.find((p) => !p.visible && p.role === 'shopper' && !p.party && p.st.back != null);
+    if (away && roomFor(away) && !store.afterHours) {
+      away.st.back = 0;
+      store.nextArrival = 0;
+      return away;
+    }
+    return hire(director.redirect(director.cast(people, (q) => freeCustomer(q) && Math.hypot(q.pos.x - x, q.pos.y - z) < 5, { x, z }), (p) => (p.st.phase = 'leave')), 'door', 20);
+  }
+
+  /** Stops where they are and points at something for a moment, if they are free to. */
+  function pointAt(p, at) {
+    if (castable(p) && !director.busy(p)) hire(director.redirect(p, (q) => q.st.tasks.push(act('point', 2.6, at))), 'point', 4);
+  }
+
   /** Someone stops in the doorway, on the phone, shifting about across the line. */
   function lingerInDoorway() {
     const mid = { x: (line.a[0] + line.b[0]) / 2, z: (line.a[1] + line.b[1]) / 2 };
@@ -2393,6 +2416,7 @@ export async function create(ctx) {
     /** Is (x, z) inside the shop (not the street, the alley or the pavement)? */
     indoors: (x, z) => inPoly(x, z, INDOORS),
     store,
+    giant,
     heat,
     seeding: () => seedLegs.length,
     director,
@@ -2550,7 +2574,8 @@ export async function create(ctx) {
       measure(dt);
       b.lines.begin();
       drawPeople(dt);
-      if (show.line) drawLine();
+      giant.update(dt);
+      if (show.line || giant.on) drawLine();
       if (show.zones || show.pos) drawZones();
       if (show.cams) drawCameras();
       if (show.pos || store.lastMatch) drawMatch(dt);
@@ -2619,6 +2644,7 @@ export async function create(ctx) {
       pickMat.dispose();
       dash.dispose();
       living.dispose();
+      giant.dispose();
       coverage.dispose();
       planMarker.geometry.dispose();
       planMarker.material.dispose();

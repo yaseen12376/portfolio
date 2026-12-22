@@ -11,22 +11,39 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@fontsource-variable/big-shoulders-display';
+import './print.css';
 
 import { gsap, ScrollTrigger, revealSectionHeadings } from './core/motion.js';
 import { detectTier, prefersReducedMotion } from './core/device.js';
-import { initSmoothScroll, bindFocusScroll, getLenis } from './core/smooth-scroll.js';
+import { initSmoothScroll, setSmoothScroll, bindFocusScroll, getLenis } from './core/smooth-scroll.js';
+import { isReducedMotion, onMotionChange } from './core/motion-pref.js';
+import { initSignals, state as signals, on as onSignal, emit as emitSignal } from './core/signals.js';
+import { brain } from './character/brain.js';
+import { initExtras } from './character/extras.js';
+import { resetMode3d } from './three/gate.js';
 import { icons, brandIcons } from './core/util.js';
 
 import { initNav } from './ui/nav.js';
 import { initPreloader } from './ui/preloader.js';
 import { initMagnetic } from './ui/magnetic.js';
+import { initMotionSwitch } from './ui/motion-switch.js';
+import { initTabFace } from './ui/tab-face.js';
+import { initPrint } from './ui/print.js';
+import { initConsoleHello } from './ui/console-hello.js';
 
 import { initHero, playHeroIntro } from './sections/hero.js';
 import { renderProjects, initProjects } from './sections/projects.js';
 import { renderAbout, initAbout } from './sections/about.js';
+import { initAboutCameo } from './sections/about-cameo.js';
 import { renderSkills, initSkills } from './sections/skills.js';
+import { initShelfCameo } from './sections/shelf-cameo.js';
+import { initToolkitCameo } from './sections/toolkit-cameo.js';
 import { renderExperience, initExperience } from './sections/experience.js';
+import { initExperienceCameo } from './sections/experience-cameo.js';
 import { initContact } from './sections/contact.js';
+// The lean on the form card and the résumé act (the heading stage of contact-stage.js was the rejected motion test).
+import { initContactLean } from './sections/contact-lean.js';
+import { initCredits } from './sections/footer-credits.js';
 import { initProjectRouting } from './sections/project-detail.js';
 
 /** Static markup marks icon slots with data-icon / data-brand. */
@@ -62,9 +79,8 @@ function gateResume() {
 }
 
 function boot() {
-  const tier = detectTier();
   const reduced = prefersReducedMotion();
-  document.documentElement.dataset.tier = tier;
+  document.documentElement.dataset.tier = detectTier();
 
   // 1. Render everything that comes from data, before triggers are created.
   renderProjects();
@@ -73,6 +89,10 @@ function boot() {
   renderExperience();
   hydrateIcons();
   gateResume();
+  // What the visitor is doing, for anything that reacts to it (src/core/signals.js).
+  initSignals();
+  // ?brain shows the character's behaviour layer at work (src/character/brain-hud.js).
+  if (new URLSearchParams(location.search).has('brain')) import('./character/brain-hud.js').then((m) => m.initBrainHud());
 
   // 2. Scroll layer.
   initSmoothScroll();
@@ -81,7 +101,18 @@ function boot() {
   // 3. Chrome that isn't breakpoint-dependent.
   const preloader = initPreloader({ reduced });
   initNav();
+  initMotionSwitch();
   initContact();
+  initContactLean();
+  initAboutCameo();
+  initShelfCameo();
+  initToolkitCameo();
+  initExperienceCameo();
+  const { visit } = initExtras();
+  initCredits({ take: visit });
+  initTabFace();
+  initPrint();
+  initConsoleHello();
 
   // 4. Breakpoint- and motion-gated systems.
   const mm = gsap.matchMedia();
@@ -95,7 +126,14 @@ function boot() {
       reduce: '(prefers-reduced-motion: reduce)',
     },
     (ctx) => {
-      const { desktop, reduce } = ctx.conditions;
+      const { desktop } = ctx.conditions;
+      // The visitor's level, not the bare system query: choosing Full in the
+      // header's Motion switch overrides a system set to reduce, and back.
+      // (The query stays in the conditions so a system change still re-runs.)
+      const reduce = isReducedMotion();
+      // Re-read on every run: the tier depends on the motion level.
+      const tier = detectTier();
+      document.documentElement.dataset.tier = tier;
       const opts = { tier, desktop, reduced: reduce };
 
       const hero = initHero({ tier, reduced: reduce });
@@ -124,11 +162,20 @@ function boot() {
     initProjectRouting();
   });
 
+  // A new motion level applies on the spot: every gated system above is
+  // reverted and re-run with it, and smooth scrolling follows.
+  onMotionChange(() => {
+    resetMode3d();
+    setSmoothScroll(!isReducedMotion());
+    gsap.matchMediaRefresh();
+    ScrollTrigger.refresh();
+  });
+
   // Fonts change metrics, which changes every trigger's start/end.
   document.fonts?.ready.then(() => ScrollTrigger.refresh());
 
   if (import.meta.env.DEV) {
-    window.__portfolio = { gsap, ScrollTrigger, tier, lenis: getLenis() };
+    window.__portfolio = { gsap, ScrollTrigger, getLenis, get lenis() { return getLenis(); }, signals, onSignal, emitSignal, brain };
   }
 }
 

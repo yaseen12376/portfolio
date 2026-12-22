@@ -1,0 +1,51 @@
+{
+  "_about": "gaze is where the eyes look in that frame (degrees: yaw toward the figure's left (+X), pitch up); the eyes move during the turn, so the match renders aim them the same way. Camera-matched views of the original hero clip (4k video.mp4, 3840x2160) the head is sculpted against. Landmarks are pixel positions in the reference frame (eye_* is the centre of the eye opening, or the cornea front in profile; ear_* the bowl of the ear, ear_top_*/ear_bot_* the top of the rim and the bottom of the lobe; chin is the skin under the goatee); model landmarks of the same name come from figure.landmarks(). solve_landmarks.py triangulates them into 3D. az/el orbit the clay camera round the head: az 0 is straight on, negative az swings toward the figure's right (-X) side, which is the side the original turns to show; el is the camera height in degrees (negative = looking up at the face, i.e. the head is tipped back). az/el are the ones solve_landmarks.py finds. Roll is not set here: the landmark fit absorbs it. clip_y is the original's collar line (frame pixels): below it the lit sweater looks like skin, so it is left out of the comparison. q12 (frame 6) and q60 (frame 18) were added later; frame 18's landmarks barely fix its turn (35 to 60 degrees all fit within a few pixels), so its angle is held near where the turntable's speed between frames 12 and 22 puts it.",
+  "source": "4k video.mp4",
+  "views": {
+    "front": {
+      "frame": 0,
+      "az": 0.3,
+      "el": -6.0,
+      "gaze": [0, 0],
+      "crop": [1100, 0, 2800, 2000],
+      "landmarks": {"eye_r": [1670, 952], "eye_l": [2067, 888], "nose_tip": [1915, 1120], "mouth": [1890, 1295], "mouth_corner_r": [1710, 1275], "mouth_corner_l": [2100, 1230], "ear_r": [1420, 1150], "ear_top_r": [1400, 1020], "ear_bot_r": [1500, 1310], "ear_l": [2360, 1020], "ear_top_l": [2410, 855], "ear_bot_l": [2310, 1195]},
+      "clip_y": 1560
+    },
+    "q12": {
+      "frame": 6,
+      "az": -4.0,
+      "el": -5.6,
+      "gaze": [0, 0],
+      "crop": [1100, 100, 2800, 2100],
+      "landmarks": {"eye_r": [1708, 968], "eye_l": [2107, 912], "nose_tip": [1960, 1110], "mouth": [1950, 1285], "mouth_corner_r": [1765, 1278], "mouth_corner_l": [2148, 1225], "ear_r": [1445, 1160], "ear_top_r": [1375, 1009], "ear_bot_r": [1520, 1314], "ear_l": [2347, 1032], "ear_top_l": [2365, 859], "ear_bot_l": [2320, 1193]},
+      "clip_y": 1500
+    },
+    "q34": {
+      "frame": 12,
+      "az": -27.1,
+      "el": -6.9,
+      "gaze": [17, 0],
+      "crop": [1300, 0, 3000, 2000],
+      "landmarks": {"eye_r": [1830, 945], "eye_l": [2200, 890], "nose_tip": [2195, 1085], "mouth": [2100, 1270], "mouth_corner_r": [1920, 1265], "mouth_corner_l": [2245, 1210]},
+      "clip_y": 1530
+    },
+    "q60": {
+      "frame": 18,
+      "az": -53.6,
+      "el": -7.8,
+      "gaze": [-3, 8],
+      "crop": [1100, 100, 2800, 2100],
+      "landmarks": {"nose_tip": [2384, 1065], "mouth_corner_r": [2057, 1222], "chin": [2330, 1438], "ear_r": [1565, 1150], "ear_top_r": [1480, 985], "ear_bot_r": [1610, 1292]},
+      "clip_y": 1480
+    },
+    "profile": {
+      "frame": 22,
+      "az": -87.3,
+      "el": -7.4,
+      "gaze": [-17, 2],
+      "crop": [1450, 0, 3150, 2000],
+      "landmarks": {"eye_r": [2160, 885], "nose_tip": [2462, 1035], "mouth": [2355, 1200], "mouth_corner_r": [2180, 1185], "chin": [2370, 1395], "ear_r": [1660, 1120], "ear_top_r": [1640, 962], "ear_bot_r": [1700, 1262]},
+      "clip_y": 1460
+    }
+  }
+}

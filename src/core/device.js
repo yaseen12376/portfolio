@@ -3,9 +3,12 @@
  * before anything expensive is fetched or constructed.
  */
 
+import { isReducedMotion } from './motion-pref.js';
+
 const mq = (q) => window.matchMedia(q).matches;
 
-export const prefersReducedMotion = () => mq('(prefers-reduced-motion: reduce)');
+/** The visitor's motion level (the header switch, else the system setting). */
+export const prefersReducedMotion = isReducedMotion;
 export const isCoarsePointer = () => mq('(pointer: coarse)') || mq('(hover: none)');
 
 /**

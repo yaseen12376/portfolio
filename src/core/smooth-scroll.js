@@ -19,8 +19,10 @@ import { prefersReducedMotion } from './device.js';
 
 let lenis = null;
 
+const tick = (time) => lenis?.raf(time * 1000);
+
 export function initSmoothScroll() {
-  if (prefersReducedMotion()) return null;
+  if (prefersReducedMotion() || lenis) return lenis;
 
   lenis = new Lenis({
     autoRaf: false, // GSAP drives the loop
@@ -38,13 +40,23 @@ export function initSmoothScroll() {
   });
 
   lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add((time) => lenis.raf(time * 1000));
+  gsap.ticker.add(tick);
 
   // Without this, a long decode stall makes GSAP "catch up" by jumping the
   // timeline, desyncing the pinned hero text from the canvas underneath it.
   gsap.ticker.lagSmoothing(0);
 
   return lenis;
+}
+
+/** Smooth scrolling on or off, for a motion-level change mid-visit. */
+export function setSmoothScroll(on) {
+  if (on) return initSmoothScroll();
+  if (!lenis) return null;
+  gsap.ticker.remove(tick);
+  lenis.destroy();
+  lenis = null;
+  return null;
 }
 
 export const getLenis = () => lenis;

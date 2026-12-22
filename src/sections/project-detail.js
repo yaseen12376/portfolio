@@ -7,8 +7,10 @@
  * has re-measured, because the overlay hides #main-content while it is open.
  */
 import { gsap, ScrollTrigger, EASE, revealLines, countUp } from '../core/motion.js';
+import { isReducedMotion } from '../core/motion-pref.js';
 import { getProject, projects, liveMetrics } from '../data/projects.js';
 import { scrollTo, stopScroll, startScroll, resizeScroll } from '../core/smooth-scroll.js';
+import { emit } from '../core/signals.js';
 import { esc, icons, brandIcons } from '../core/util.js';
 import { mediaMarkup, metricMarkup, playMedia, holdMedia, stopMedia, shortTitle, pieceFor } from './projects.js';
 import { attach3d, snapshot3d } from '../three/gate.js';
@@ -49,7 +51,27 @@ export const loadCaseCopy = () =>
       throw e;
     }
   ));
-import { detectTier } from '../core/device.js';
+import { detectTier, isCoarsePointer } from '../core/device.js';
+
+// Him, beside the jar and by the arrow at the end (case-cameo.js): for a mouse,
+// at full motion, on a wide screen. Fetched with the copy; a case study that is
+// opened before he's there waits for him a moment, then goes on without.
+let cameoKit = null;
+let cameoAsked = null;
+const cameoMay = () => !isReducedMotion() && !isCoarsePointer() && window.matchMedia('(min-width: 1080px)').matches;
+const loadCameo = () => {
+  if (!cameoMay()) return Promise.resolve();
+  return (cameoAsked ??= import('./case-cameo.js')
+    .then(async (kit) => {
+      await kit.loadCaseCameo();
+      cameoKit = kit;
+    })
+    .catch((e) => {
+      console.warn('[case-cameo]', e);
+      cameoKit = {};
+    }));
+};
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const list = (items, cls) => `<ul class="${cls}">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
@@ -136,7 +158,7 @@ function detailMarkup(p) {
     </article>`;
 }
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = isReducedMotion;
 const desktop = () => window.matchMedia('(min-width: 900px)').matches;
 
 /**
@@ -160,6 +182,7 @@ function playPiece(el, media) {
     if (jar?.hold) jar.hold(pieceHeld);
     else if (pieceHeld) holdMedia(media);
     else playMedia(media);
+    cameo?.hold(pieceHeld);
   });
   playMedia(media);
 }
@@ -188,7 +211,10 @@ let returnFocus = null;
 // state its card was left in, and is torn down with the overlay.
 let caseDiorama = null;
 let explorer = null;
+let cameo = null; // him, on this case study
 const detach3d = () => {
+  cameo?.destroy();
+  cameo = null;
   explorer?.destroy();
   explorer = null;
   caseDiorama?.destroy();
@@ -260,28 +286,37 @@ function swapViews(from, swap) {
  * the same shape (a square tile into a square header): a square stretched
  * into a wide box would distort on the way, so that one simply fades in.
  * Returns whether it runs.
+ *
+ * `pull`: the header shows its jar this many times as small in its box as the
+ * tile did (he stands beside it), so the box starts out that much larger.
  */
-function morphFrom(rect, media) {
+function morphFrom(rect, media, pull = 1) {
   if (!rect || !media || reducedMotion() || rect.bottom <= 0 || rect.top >= innerHeight) return false;
   const to = media.getBoundingClientRect();
   if (!to.width || !to.height || Math.abs(rect.width / rect.height - to.width / to.height) > 0.05) return false;
   gsap.fromTo(
     media,
-    { x: rect.left - to.left, y: rect.top - to.top, scale: rect.width / to.width, transformOrigin: '0 0' },
+    {
+      x: rect.left - to.left - ((pull - 1) / 2) * rect.width,
+      y: rect.top - to.top - ((pull - 1) / 2) * rect.height,
+      scale: (pull * rect.width) / to.width,
+      transformOrigin: '0 0',
+    },
     { x: 0, y: 0, scale: 1, duration: 0.8, ease: EASE.inOut, clearProps: 'transform,transformOrigin' }
   );
   return true;
 }
 
-export function openProject(id, { push = true } = {}) {
+export function openProject(id, { push = true, waited = false } = {}) {
   const p = getProject(id);
   const el = detail();
   if (!p || !el) return;
-  if (!copyLoaded) {
-    loadCaseCopy().then(() => openProject(id, { push }), (e) => console.warn('[case study]', e));
+  if (!copyLoaded || (!waited && !cameoKit && cameoMay())) {
+    Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(900)])]).then(() => openProject(id, { push, waited: true }), (e) => console.warn('[case study]', e));
     return;
   }
 
+  emit('project:open', { id: p.id });
   const scrollY = isOpen ? history.state?.scrollY ?? 0 : window.scrollY;
   const sourceMedia = !isOpen ? main().querySelector(`.media[data-id="${p.id}"]`) : null;
   const resume = snapshot3d(sourceMedia);
@@ -305,19 +340,20 @@ export function openProject(id, { push = true } = {}) {
     document.body.classList.add('detail-open');
     document.title = `${shortTitle(p)} | Sheik Ahmed Yaseen`;
     window.scrollTo(0, 0);
+    const media = el.querySelector('.pd-hero-media .media');
+    const jar = livePiece(p);
+    cameo = cameoKit?.caseCameo?.(el, { jar: !!jar && !!media?.classList.contains('media-piece') }) ?? null;
     resizeScroll();
     ScrollTrigger.refresh();
-
-    const media = el.querySelector('.pd-hero-media .media');
     playPiece(el, media);
 
     // Shared-element morph: the picture that was clicked becomes the header's.
-    const morph = morphFrom(from, media);
+    const morph = morphFrom(from, media, cameo?.pull);
+    if (morph) cameo?.late(0.7);
 
     // The live diorama fades in over the poster once the morph has landed, so
     // the two never move at once. A piece's live jar fades in over its loop.
     explorerFor(el, p, null);
-    const jar = livePiece(p);
     const attach = () => {
       if (!isOpen || !media?.isConnected || caseDiorama) return;
       if (jar ? !media.classList.contains('media-piece') : !media.hasAttribute('data-scene')) return;
@@ -325,9 +361,10 @@ export function openProject(id, { push = true } = {}) {
         context: 'case',
         tier: document.documentElement.dataset.tier || detectTier(),
         resume,
-        ...(jar ? { piece: jar, phase: () => loopPhase(media) } : {}),
+        ...(jar ? { piece: jar, phase: () => loopPhase(media), pull: cameo?.pull } : {}),
         onLive: (slot) => {
           explorerFor(el, p, slot).then((x) => x?.attach(slot));
+          if (jar) cameo?.attach(slot);
           if (jar) pieceWentLive(slot, media);
         },
       });
@@ -457,7 +494,7 @@ export function initProjectRouting() {
   });
 
   const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1200));
-  const prefetch = () => idle(() => loadCaseCopy().catch(() => {}), { timeout: 4000 });
+  const prefetch = () => idle(() => (loadCaseCopy().catch(() => {}), loadCameo()), { timeout: 4000 });
   if (document.readyState === 'complete') prefetch();
   else addEventListener('load', prefetch, { once: true });
 

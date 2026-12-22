@@ -40,6 +40,7 @@ export class Chapters {
     this.clock = 0;
     this.readClock = 0;
     this.paused = false;
+    this.held = false;
     this.listeners = new Set();
     this.onEnter = onEnter;
     // Cards open on the whole island before the tour flies to a district.
@@ -65,8 +66,11 @@ export class Chapters {
     return ch ? { id: ch.id, ...this.meta.get(ch.id) } : null;
   }
 
-  /** Switch to a chapter (id or index). `shot: false` keeps the camera where it is. */
-  go(which, { shot = true } = {}) {
+  /**
+   * Switch to a chapter (id or index). `shot: false` keeps the camera where
+   * it is; `picked`: the visitor chose it (the 'chapter' event says so).
+   */
+  go(which, { shot = true, picked = false } = {}) {
     const next = typeof which === 'number' ? this.list[(which + this.list.length) % this.list.length] : this.list.find((c) => c.id === which);
     if (!next || next === this.current) return this.current;
     this.current?.exit?.();
@@ -78,7 +82,7 @@ export class Chapters {
     next.enter?.();
     this.onEnter?.(next.id);
     if (shot && !(this.home > 0)) this.rig.setShot(next.shot ?? null);
-    this.emit('chapter', this.info());
+    this.emit('chapter', { ...this.info(), picked });
     this.emit('actions', next.actions?.() ?? []);
     this.emit('pip', !!next.pip);
     this.readClock = Infinity; // readouts right away
@@ -95,8 +99,14 @@ export class Chapters {
     this.readClock = Infinity;
   }
 
+  /** Someone is looking closely (the pointer is over it). */
   pauseTour(on) {
     this.paused = on;
+  }
+
+  /** Something is on that the tour must not cut short (the Work act). */
+  holdTour(on) {
+    this.held = on;
   }
 
   /**
@@ -110,9 +120,15 @@ export class Chapters {
     return Math.min(1, Math.max(0, done / (lead + TOUR_SECS)));
   }
 
+  /** Seconds until the tour moves on by itself (Infinity where it doesn't). */
+  get left() {
+    if (this.context === 'case' || this.tour.length < 2 || this.paused || this.held) return Infinity;
+    return Math.max(0, this.home) + Math.max(0, TOUR_SECS - this.clock);
+  }
+
   update(dt) {
     this.current?.update?.(dt);
-    if (this.context !== 'case' && this.tour.length > 1 && !this.paused) {
+    if (this.context !== 'case' && this.tour.length > 1 && !this.paused && !this.held) {
       if (this.home > 0) {
         // On the whole island for a moment, then off to this chapter's district.
         this.home -= dt;

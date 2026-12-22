@@ -313,7 +313,10 @@ const since = await sceneTime();
 for (const end = Date.now() + (SOFTWARE_GL ? 120000 : 20000); Date.now() < end && (await sceneTime()) - since < 1.5; ) await page.waitForTimeout(100);
 const home = await cam();
 const orbited = !!turned && Math.abs(turned.yaw) > 0.15;
-check('orbit drag turns the camera', orbited, turned ? `yaw ${turned.yaw.toFixed(2)}${orbited ? '' : `; under the pointer: ${under}; ${JSON.stringify(gesture)}`}` : 'no slot');
+// He leans on this one (work-cameo.js): its camera is held on the view he was drawn for.
+const heldView = await page.evaluate(`!!(${flagSlot})?.rig?.held`);
+if (heldView) check('a drag leaves the held view as it is', !!turned && Math.abs(turned.yaw) < 1e-3, turned ? `yaw ${turned.yaw.toFixed(3)}` : 'no slot');
+else check('orbit drag turns the camera', orbited, turned ? `yaw ${turned.yaw.toFixed(2)}${orbited ? '' : `; under the pointer: ${under}; ${JSON.stringify(gesture)}`}` : 'no slot');
 check('orbit springs back within 1.5 s', !!home && Math.abs(home.yaw) < 0.02 && Math.abs(home.pitch) < 0.02, home ? `yaw ${home.yaw.toFixed(3)}` : '');
 
 // ---------------------------------------------------------------- 3-5. case study, leaks

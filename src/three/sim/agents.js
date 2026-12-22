@@ -119,6 +119,7 @@ export class Agent {
     this.lookYaw = null; // where the head turns while walking (relative), or null
     this.twist = 0; // shoulders turned to squeeze past someone
     this.glance = null; // { who, t }: a look at someone coming the other way
+    this.gaze = null; // a scene's own reason to look somewhere: (time) -> [x, y, z] or null
   }
 
   get moving() {
@@ -1365,9 +1366,14 @@ export class Crowd {
     // (the cashier to the customer, a family to each other).
     if (f.look) {
       let yaw = 0;
+      let lift = 0;
       const who = a.lookAtWho;
       a.lookAtWho = null;
-      if (who?.visible) yaw = angleTo(a.heading, Math.atan2(who.pos.x - a.pos.x, who.pos.y - a.pos.y));
+      const to = a.gaze?.(this.time);
+      if (to) {
+        yaw = angleTo(a.heading, Math.atan2(to[0] - a.pos.x, to[2] - a.pos.y));
+        lift = Math.atan2(to[1] - 1.5 * f.root.scale.y, Math.hypot(to[0] - a.pos.x, to[2] - a.pos.y));
+      } else if (who?.visible) yaw = angleTo(a.heading, Math.atan2(who.pos.x - a.pos.x, who.pos.y - a.pos.y));
       else if (speed >= 0.1 && a.lookAt) yaw = angleTo(a.heading, Math.atan2(a.lookAt.x - a.pos.x, a.lookAt.z - a.pos.y));
       else if (speed >= 0.1 && a.path && t.go) {
         const k = Math.min(a.wp + 1, a.path.length - 1);
@@ -1397,7 +1403,7 @@ export class Crowd {
           yaw = a.idleYaw ?? 0;
         }
       }
-      f.look(yaw);
+      f.look(yaw, lift);
     }
     f.twist?.(a.twist ?? 0);
     f.tuck?.(a.tuck ?? 0);

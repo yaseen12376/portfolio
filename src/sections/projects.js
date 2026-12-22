@@ -20,6 +20,7 @@ import { projects, liveMetrics } from '../data/projects.js';
 import pieces from '../data/pieces.json';
 import { esc, icons } from '../core/util.js';
 import { attach3d, sceneFor } from '../three/gate.js';
+import { initWorkCameo } from './work-cameo.js';
 
 const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen'];
 const word = (n) => WORDS[n] ?? String(n);
@@ -319,7 +320,7 @@ function bindTour(stage, slot, { signal, onHold }) {
     (e) => {
       const b = e.target.closest('.tour-btn');
       if (b) {
-        ch.go(b.parentElement.dataset.chapter);
+        ch.go(b.parentElement.dataset.chapter, { picked: true });
         if (held) setHold(false);
       } else if (e.target.closest('.tour-hold')) setHold(!held);
     },
@@ -368,19 +369,25 @@ export function initProjects({ reduced, tier }) {
     const media = stage.querySelector('.media[data-scene]');
     const p = projects.find((x) => x.id === stage.dataset.id);
     if (!media || !p) return;
+    // He leans on this one (desktop), once it is live.
+    const cameo = p.id === 'retail-analytics' ? initWorkCameo(stage, media) : null;
+    if (cameo) signal.addEventListener('abort', () => cameo.destroy(), { once: true });
     const h = attach3d(media, p, {
       context: 'stage',
       tier,
       onOpen: openCase(p.id),
-      onLive: (slot) =>
+      onLive: (slot) => {
         bindTour(stage, slot, {
           signal,
           onHold: (v) => {
             if (v) held.add(media);
             else held.delete(media);
             apply(media);
+            cameo?.pause(v);
           },
-        }),
+        });
+        cameo?.live(slot);
+      },
     });
     if (h) dioramas.set(media, h);
     ScrollTrigger.create({

@@ -216,6 +216,10 @@ export function makeFigure(people, entry, paths) {
   const up = new Vector3(0, 1, 0);
   let lookYaw = 0;
   let lookWant = 0;
+  const right = new Vector3(1, 0, 0);
+  const upQ = new Quaternion();
+  let lookUp = 0;
+  let upWant = 0;
   // The shoulders turn to squeeze past someone (the chest about the spine);
   // the head turns back by as much, so the gaze stays where it was.
   const chest = mesh.skeleton.getBoneByName('chest');
@@ -304,9 +308,10 @@ export function makeFigure(people, entry, paths) {
     setTimeScale(s) {
       current.setEffectiveTimeScale(s);
     },
-    /** Head yaw (radians, relative to the body), eased toward. */
-    look(yaw) {
+    /** Head yaw (radians, relative to the body) and how far up it looks, eased toward. */
+    look(yaw, lift = 0) {
       lookWant = Math.max(-0.9, Math.min(0.9, yaw));
+      upWant = Math.max(0, Math.min(0.75, lift));
     },
     /** Shoulders turned (radians about the spine, relative to the hips), eased toward. */
     twist(yaw) {
@@ -318,6 +323,7 @@ export function makeFigure(people, entry, paths) {
     },
     update(dt) {
       // Undo last frame's additions before the clip poses the bones again.
+      if (head && lookUp) head.quaternion.multiply(upQ.setFromAxisAngle(right, lookUp));
       if (head && lookYaw - twistYaw) head.quaternion.multiply(undoQ.setFromAxisAngle(up, -(lookYaw - twistYaw)));
       if (chest && twistYaw) chest.quaternion.multiply(undoQ.setFromAxisAngle(up, -twistYaw));
       if (armsIn) {
@@ -329,11 +335,14 @@ export function makeFigure(people, entry, paths) {
       }
       mixer.update(dt);
       lookYaw += (lookWant - lookYaw) * (1 - Math.exp(-dt * 5));
+      lookUp += (upWant - lookUp) * (1 - Math.exp(-dt * 8));
+      if (lookUp < 1e-3) lookUp = 0;
       twistYaw += (twistWant - twistYaw) * (1 - Math.exp(-dt * 6));
       if (Math.abs(lookYaw) < 1e-3) lookYaw = 0;
       if (Math.abs(twistYaw) < 1e-3) twistYaw = 0;
       if (chest && twistYaw) chest.quaternion.multiply(twistQ.setFromAxisAngle(up, twistYaw));
       if (head && lookYaw - twistYaw) head.quaternion.multiply(lookQ.setFromAxisAngle(up, lookYaw - twistYaw));
+      if (head && lookUp) head.quaternion.multiply(upQ.setFromAxisAngle(right, -lookUp));
       if (path && current.getClip().name === 'walk') {
         // The distance one walk cycle covers, over the time it takes.
         const speed = (stride / walkSecs) * (entry.speed ?? 1) * current.getEffectiveTimeScale();
