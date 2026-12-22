@@ -41,7 +41,7 @@
  * Everything moves by the frame's own step (update's dt), the drag's carry
  * too, so a recording stepped frame by frame moves as the page does.
  */
-import { AnimationMixer, Box3, DoubleSide, Frustum, Group, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Vector2, Vector3 } from 'three';
+import { AnimationMixer, Box3, DoubleSide, Frustum, Group, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Vector2, Vector3 } from 'three';
 import down from '@phosphor-icons/core/assets/light/arrow-line-down-light.svg?raw';
 import grab from '@phosphor-icons/core/assets/light/hand-grabbing-light.svg?raw';
 import tap from '@phosphor-icons/core/assets/light/hand-tap-light.svg?raw';
@@ -442,7 +442,7 @@ export async function create({ stage, rig, slot, emit }) {
   stage.root.traverse((o) => {
     if (o.isMesh && o.userData.role === 'set' && o.material?.isMeshBasicMaterial) setMeshes.push(o);
   });
-  const floor = setMeshes.length ? floorMap(slot.engine.renderer, setMeshes, { half: padR + 0.02 }) : null;
+  const floor = setMeshes.length ? await floorMap(slot.engine.renderer, setMeshes, { half: padR + 0.02 }) : null;
   const floors = floor && { map: floor, base: [jarSize.y, pc.base?.r ?? 0.57], pad: [0, padR], inner: jar?.r ?? jarSize.r + jarSize.wall };
   const sheened = new Set();
   stage.root.traverse((o) => {
@@ -491,10 +491,10 @@ export async function create({ stage, rig, slot, emit }) {
         })
       : null;
   let modelEnv = null;
-  // The inside, for the glass to mirror, is taken now, while the jar loads
-  // (its new shaders compile here, not in the first frames on screen), at
-  // the turntable's start and the clip's: the maps turn with the turntable
-  // from wherever they were taken.
+  // The inside, for the glass to mirror, is taken now, while the jar loads,
+  // at the turntable's start and the clip's: the maps turn with the turntable
+  // from wherever they were taken. What draws it is built before each step,
+  // with the page going on (closed meanwhile, nothing more is drawn).
   if (glass) {
     if (tt) tt.rotation.y = 0;
     setTime(0);
@@ -504,12 +504,12 @@ export async function create({ stage, rig, slot, emit }) {
     // (Without the glow: in Cycles only glossy rays find it, and the model
     // takes its diffuse light from this capture as well.)
     glow?.set(0);
-    glass.capture(0);
+    const { signal: closed } = slot.abort;
+    await glass.prepareCapture();
+    if (!closed.aborted) glass.capture(0);
     glow?.set(1);
-    if (atlasMats.size) {
-      const pm = new PMREMGenerator(slot.engine.renderer);
-      modelEnv = pm.fromCubemap(glass.cubeTarget.texture);
-      pm.dispose();
+    if (atlasMats.size && !closed.aborted) {
+      modelEnv = await stage.reflectInside(glass.cubeTarget.texture);
       for (const m of atlasMats) {
         m.envMap = modelEnv.texture;
         m.envMapIntensity = 1;
@@ -517,7 +517,8 @@ export async function create({ stage, rig, slot, emit }) {
       }
       dust?.setEnv(modelEnv.texture);
     }
-    glass.captureGround();
+    await glass.prepareGround();
+    if (!closed.aborted) glass.captureGround();
   }
 
   // What a tap can meet with the glass off: every part of the model, and the
@@ -891,9 +892,9 @@ export async function create({ stage, rig, slot, emit }) {
     const f = (ph.t / ph.d) % 1;
     return { a: f * TAU, time: f * LOOP, playing: ph.playing !== false };
   };
-  /** Take over from the loop where it is (its pose, its clip time, its pace). */
+  /** Take over from the loop where it is (its pose, its clip time, its pace): for good once the jar is on screen. */
   const sync = () => {
-    synced = true;
+    synced = slot.live;
     const lp = loopPose();
     if (lp) {
       turn.a = lp.a;

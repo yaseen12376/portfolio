@@ -35,6 +35,8 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
+import { rehearsed } from './prepare.js';
+
 export const ROOM_LIGHTS = 4;
 
 /** '#rrggbb' as linear light. */
@@ -215,7 +217,7 @@ if (ENV_FLOOR === ShaderChunk.envmap_physical_pars_fragment) console.warn('room-
  * jar. `meshes`: the set's baked meshes (colour x light, unlit), drawn with
  * their own materials.
  */
-export function floorMap(renderer, meshes, { half = 0.78, size = 512 } = {}) {
+export async function floorMap(renderer, meshes, { half = 0.78, size = 512 } = {}) {
   const target = new WebGLRenderTarget(size, size, {
     type: HalfFloatType,
     generateMipmaps: true,
@@ -236,6 +238,7 @@ export function floorMap(renderer, meshes, { half = 0.78, size = 512 } = {}) {
   cam.up.set(0, 0, -1);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld();
+  await rehearsed(renderer, target, scene, cam);
   const was = renderer.getRenderTarget();
   const clear = renderer.getClearColor(new Color());
   const alpha = renderer.getClearAlpha();
@@ -383,7 +386,7 @@ export function addGlassGlow(materials, room, spot, { k = 0.06, kSpot = 1.5, fro
  *    F0; nothing where u is 0: bake_scene.py, a set object's `sheen`).
  *
  * @param {{ jar?: { toJar: { value: import('three').Matrix4 }, r: number, h: number } | null,
- *           floors?: { map: ReturnType<typeof floorMap>, base: [number, number], pad: [number, number], inner: number } | null }} [opts]
+ *           floors?: { map: Awaited<ReturnType<typeof floorMap>>, base: [number, number], pad: [number, number], inner: number } | null }} [opts]
  *   jar: the glass, whose frame (shared with the glass, so it follows the
  *   lift) hides the room from what looks through it.
  */

@@ -16,6 +16,7 @@
  * the section caps it, which drops the next section on top of the pinned hero.
  */
 import { gsap, ScrollTrigger, EASE } from '../core/motion.js';
+import { emit } from '../core/signals.js';
 import { FrameSequence } from '../media/frame-sequence.js';
 import { initHeroAlive } from './hero-alive.js';
 import { initHeroSeen } from './hero-seen.js';
@@ -65,6 +66,7 @@ export function initHero({ tier, reduced }) {
       // init() can resolve after a breakpoint change has already torn this
       // instance down; refreshing then would measure a hero that's gone.
       if (destroyed) return;
+      sequence.files.then(() => destroyed || emit('hero:files'));
       gsap.to(poster, { autoAlpha: 0, duration: 0.6, ease: 'none' });
       ScrollTrigger.refresh();
       // He comes alive on the first and last frames (reduced motion and the

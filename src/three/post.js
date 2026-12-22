@@ -28,6 +28,8 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
+import { order } from './prepare.js';
+
 const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -214,6 +216,24 @@ export class Post {
     this.rtA = new WebGLRenderTarget(W / 2, H / 2, opts);
     this.rtB = new WebGLRenderTarget(W / 2, H / 2, opts);
     this.size.set(W, H);
+  }
+
+  /** Ask for every shader a scene's picture takes, the ones here among them (prepare.js). */
+  order(scene, camera, w, h, over = null) {
+    const r = this.renderer;
+    this.ensure(w || 1, h || 1, !!over); // (a box may have no size yet: any target will do)
+    order(r, this.rtScene, scene, camera);
+    if (over) {
+      // (Drawn on a layer of its own, which none of the lights are on.)
+      const { mask } = camera.layers;
+      camera.layers.set(over.layer);
+      order(r, this.rtScene, over.mesh, camera, scene);
+      camera.layers.mask = mask;
+    }
+    for (const [mat, target] of [[this.copyMat, this.rtA], [this.blurMat, this.rtA], [this.compMat, null]]) {
+      this.quad.material = mat;
+      order(r, target, this.quadScene, this.cam);
+    }
   }
 
   pass(mat, target, w, h) {

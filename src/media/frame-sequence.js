@@ -98,9 +98,9 @@ export class FrameSequence {
     // Start every frame downloading at once. The browser's scheduler orders
     // these better than a hand-rolled queue would, and they are 30-60 KB each.
     this.blobs = new Array(this.count);
-    for (let i = 0; i < this.count; i++) {
+    const coming = Array.from({ length: this.count }, (_, i) => {
       const priority = i < PRIORITY_BURST ? 'high' : i > PRIORITY_BURST * 3 ? 'low' : 'auto';
-      fetch(frameUrl(this.spec.dir, i), { priority, signal: this.abort.signal })
+      return fetch(frameUrl(this.spec.dir, i), { priority, signal: this.abort.signal })
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status}`))))
         .then((b) => {
           if (this._disposed) return;
@@ -111,7 +111,9 @@ export class FrameSequence {
           this.failed.add(i); // the ladder covers us
           this._onDecoded?.();
         });
-    }
+    });
+    /** Every file is in, or given up on. */
+    this.files = Promise.all(coming);
 
     await this._first();
     if (this._disposed) return this;

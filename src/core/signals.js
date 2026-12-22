@@ -33,6 +33,7 @@
  *   idle:end        { after }                 input again, after an idle
  *   window:shake    {}                        the browser window shaken about (emitted by hero-alive.js)
  *   hero:seen       { at }                    the hidden detector's view has him (emitted by hero-seen.js)
+ *   hero:files      {}                        every frame of the hero is in (emitted by hero.js)
  *   tab:hide        {}
  *   tab:return      { away }                  ms the tab was hidden
  *   motion:change   { level }

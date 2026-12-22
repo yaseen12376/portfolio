@@ -204,7 +204,13 @@ export class NavGrid {
 
   /** Put (or move) a moving fixture's footprint on the grid. */
   stamp(key, poly) {
-    this.stamps.set(key, this.cellsIn(poly));
+    this.stampAll([[key, poly]]);
+  }
+
+  /** Several at once: the grid is worked out again only after the last. */
+  stampAll(footprints) {
+    if (!footprints.length) return;
+    for (const [key, poly] of footprints) this.stamps.set(key, this.cellsIn(poly));
     this.rebuild();
   }
 

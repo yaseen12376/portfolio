@@ -71,9 +71,12 @@ import {
   ZeroFactor,
 } from 'three';
 
+import { built, order, rehearsed } from './prepare.js';
 import { ROOM_LIGHTS, roomLights } from './room-sheen.js';
 
 const MAX_LIGHTS = ROOM_LIGHTS;
+/** The inside of the jar as the glass mirrors it, a cube: the size of its faces. */
+export const insideSize = (small) => (small ? 128 : 256);
 /** The glass's own layer: the scene's cameras (and the cube map's) leave it out. */
 export const GLASS_LAYER = 3;
 /** What the ground map is taken of: the model on the turntable, and the lights. */
@@ -761,6 +764,7 @@ export class PieceGlass {
     // Drawn over the finished scene, looking through it (post.js).
     const u = this.uniforms;
     this.overlay = {
+      mesh,
       layer: GLASS_LAYER,
       prepare: (color, depth, camera, w, h, W, H) => {
         u.tColor.value = color;
@@ -775,7 +779,7 @@ export class PieceGlass {
     this.seeTarget = null;
     this.seeMats = [];
 
-    this.cubeTarget = new WebGLCubeRenderTarget(small ? 128 : 256, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+    this.cubeTarget = new WebGLCubeRenderTarget(insideSize(small), { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     this.cube = new CubeCamera(0.01, 20, this.cubeTarget);
     this.cube.position.copy(probe);
     this.uniforms.inside.value = this.cubeTarget.texture;
@@ -818,6 +822,14 @@ export class PieceGlass {
     this.rest = frame.matrixWorld.clone();
   }
 
+  /** What capture() draws with, built before it is called (prepare.js). */
+  async prepareCapture() {
+    const framed = this.inFrame;
+    this.seeInFrame(true); // (as it takes them)
+    await rehearsed(this.renderer, this.cubeTarget, this.scene, this.cube.children[0]);
+    this.seeInFrame(framed);
+  }
+
   /** Take the inside of the jar at turntable angle `angle` (the glass is on a layer the cube leaves out). */
   capture(angle = 0) {
     // (With the see-through parts, as the frame had them when it was taken
@@ -831,13 +843,15 @@ export class PieceGlass {
     this.takenAt = angle;
   }
 
-  /**
-   * Take the ground map, as the model is lit now (after its own light from
-   * the cube is in: piece.js lightModel), at the angle of the last capture().
-   */
-  captureGround() {
+  /** What captureGround() draws with, built before it is called. */
+  async prepareGround() {
+    this.asGround(() => order(this.renderer, this.groundTarget, this.scene, this.groundCam));
+    await built(this.renderer);
+  }
+
+  /** Something done with the models in the materials the ground map draws them in. */
+  asGround(draw) {
     if (!this.models.length) return;
-    const r = this.renderer;
     const swapped = [];
     for (const o of this.models) {
       swapped.push([o, o.material]);
@@ -846,6 +860,20 @@ export class PieceGlass {
     this.scene.traverse((o) => {
       if (o.isLight) o.layers.enable(GROUND_LAYER);
     });
+    draw();
+    for (const [o, m] of swapped) o.material = m;
+  }
+
+  /**
+   * Take the ground map, as the model is lit now (after its own light from
+   * the cube is in: piece.js lightModel), at the angle of the last capture().
+   */
+  captureGround() {
+    this.asGround(() => this.drawGround());
+  }
+
+  drawGround() {
+    const r = this.renderer;
     const target = r.getRenderTarget();
     const clear = r.getClearColor(new Color());
     const alpha = r.getClearAlpha();
@@ -865,7 +893,6 @@ export class PieceGlass {
     r.setClearColor(clear, alpha);
     r.setRenderTarget(target);
     this.scene.background = background;
-    for (const [o, m] of swapped) o.material = m;
   }
 
   /**

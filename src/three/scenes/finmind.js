@@ -24,6 +24,7 @@ import { Box3, BoxGeometry, CanvasTexture, Color, CylinderGeometry, InstancedMes
 
 import { GLOW } from '../overlays/lines.js';
 import { Rings } from '../overlays/rings.js';
+import { breathe } from '../pace.js';
 import { Director } from '../sim/director.js';
 import { inPoly } from '../sim/grid.js';
 import { partyKit } from '../sim/party.js';
@@ -537,6 +538,7 @@ export async function create(ctx) {
   let partyLeader = null;
   const langCycle = ['en', 'hi', 'ta', 'en', 'te', 'en'];
   for (const entry of cast) {
+    await breathe(); // (a figure is a skeleton of its own: a millisecond or two each)
     const role = entry.role ?? 'visitor';
     const visitor = role === 'visitor';
     const carry = visitor ? [...new Set([...(entry.carry ?? []), 'card', 'phone'])] : [...new Set([...(entry.carry ?? []), 'clipboard', 'card'])];

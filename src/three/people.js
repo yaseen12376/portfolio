@@ -18,6 +18,7 @@
 import {
   AnimationClip,
   AnimationMixer,
+  BufferAttribute,
   CanvasTexture,
   Color,
   LoopOnce,
@@ -51,6 +52,18 @@ export function resolveOutfit(outfit = {}) {
   return o;
 }
 
+/**
+ * Which bones move a vertex, as floats: Direct3D takes no plain bytes for a
+ * shader's numbers, and Chrome would build the figures' shader a second time
+ * for them, the page waiting, at the moment the first one is drawn.
+ */
+function floatBones(geometry) {
+  const a = geometry.attributes.skinIndex;
+  const f = new Float32Array(a.count * 4);
+  for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i), a.getW(i)], i * 4);
+  geometry.setAttribute('skinIndex', new BufferAttribute(f, 4));
+}
+
 let shared = null;
 
 export async function loadPeople(base = '/3d/_shared/') {
@@ -71,6 +84,7 @@ export async function loadPeople(base = '/3d/_shared/') {
     // The rigid pieces (hair, hats, what people carry), by name.
     const pieces = new Map();
     gltf.scene.traverse((o) => {
+      if (o.isSkinnedMesh) floatBones(o.geometry);
       if (o.isMesh && !o.isSkinnedMesh && meta.attachments?.[o.name]) pieces.set(o.name, o);
     });
     return { gltf, clips, meta, pieces };

@@ -8,8 +8,11 @@
  *   off   reduced motion, Save-Data, 2G, no WebGL2: stills only, which already
  *         carry the miniature blur and glow, so nothing looks missing
  *
- * and loads the engine lazily: only after the page has finished loading (the
- * hero's frames go first) and only when a diorama comes within 300 px.
+ * and loads the engine lazily, after the page has finished loading. On auto
+ * the page's own dioramas don't wait to be scrolled to: once the hero has all
+ * its frames they are made one after another, so each stands ready when it is
+ * reached. One that is reached first (within 300 px) is made at once, and on a
+ * computer with less than 8 GB each is made only then.
  *
  * QA switches: ?3d=force (ignore the gate: headless GPUs trip the performance
  * caveat), ?3d=cal (as force, and on the dev server every diorama shows the
@@ -17,6 +20,7 @@
  */
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel } from '../core/motion-pref.js';
+import { on } from '../core/signals.js';
 import { icons } from '../core/util.js';
 
 const q = new URLSearchParams(location.search).get('3d');
@@ -57,6 +61,26 @@ const pageLoaded = new Promise((resolve) => {
   else addEventListener('load', () => resolve(), { once: true });
 }).then(() => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 300))));
 
+/**
+ * When the page stands still: its entrance over and nobody scrolling, or in
+ * `most` ms from now. Setting the graphics up is one piece of work of 30 ms
+ * and more, a hitch in whatever moves.
+ */
+async function atRest(most) {
+  const end = performance.now() + most;
+  const { classList } = document.documentElement;
+  for (let y = NaN; performance.now() < end && !(y === scrollY && classList.contains('intro-done')); ) {
+    y = scrollY;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+/** Room for all of them beside the hero's frames. (Browsers that don't say are given the benefit of the doubt.) */
+const roomy = (navigator.deviceMemory ?? 8) >= 8;
+
+/** The dioramas made ahead of the visitor, in the page's order. */
+let ahead = new Promise((resolve) => on('hero:files', resolve, { replay: true })).then(() => atRest(4000));
+
 // Every attached diorama by its media box, so a case study can pick up the
 // state its card was left in.
 const handles = new WeakMap();
@@ -96,14 +120,14 @@ export function attach3d(media, project, opts) {
   const mode = mode3d(opts.tier);
   if (mode === 'off') return null;
 
-  const h = { active: false, slot: null, destroyed: false, io: null, btn: null };
+  const h = { active: false, slot: null, started: null, destroyed: false, io: null, btn: null };
   const where = piece
     ? { base: `/pieces/${piece.id}/live/`, version: piece.v, meta: { chapters: project.piece?.chapters ?? [] } }
     : { base: `/3d/${id}/`, meta: sceneMeta(project) };
 
-  const start = async () => {
-    if (h.slot || h.destroyed) return;
+  const make = async () => {
     await pageLoaded;
+    if (h.destroyed) return;
     const { Slot } = await loadSlot();
     if (h.destroyed) return;
     h.slot = new Slot(media, { id, ...where, ...opts });
@@ -116,6 +140,7 @@ export function attach3d(media, project, opts) {
       media.dataset['3d'] = 'error';
     }
   };
+  const start = () => (h.started ??= make());
 
   if (mode === 'auto') {
     h.io = new IntersectionObserver(
@@ -127,6 +152,7 @@ export function attach3d(media, project, opts) {
       { rootMargin: '300px' }
     );
     h.io.observe(media);
+    if (opts.context === 'stage' && roomy) ahead = ahead.then(start).catch(() => {});
   } else {
     const btn = document.createElement('button');
     btn.type = 'button';

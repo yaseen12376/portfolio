@@ -49,10 +49,12 @@ export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024 } = {}) 
   // Everything that can move is an obstacle where it stands now; draggable()
   // takes over the stamp (same key) for pieces people can move.
   if (grid) {
+    const standing = [];
     for (const [name, fp] of Object.entries(data.footprints ?? {})) {
       const o = stage.byName.get(name);
-      if (o) grid.stamp(name, footprint(o.position.x, o.position.z, fp.half[0], fp.half[1], o.rotation.y, fp.offset[0], fp.offset[1]));
+      if (o) standing.push([name, footprint(o.position.x, o.position.z, fp.half[0], fp.half[1], o.rotation.y, fp.offset[0], fp.offset[1])]);
     }
+    grid.stampAll(standing);
   }
 
   const picks = [];

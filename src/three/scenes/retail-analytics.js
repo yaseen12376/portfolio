@@ -19,6 +19,7 @@ import { confidence, drawDetections } from '../overlays/detect2d.js';
 import { HeatMap, Trails, Zone } from '../overlays/floor.js';
 import { Rings } from '../overlays/rings.js';
 import { GLOW, OVERLAY_LAYER } from '../overlays/lines.js';
+import { breathe } from '../pace.js';
 import { resolveOutfit } from '../people.js';
 import { Director, crowdScore } from '../sim/director.js';
 import { partyKit } from '../sim/party.js';
@@ -265,6 +266,7 @@ export async function create(ctx) {
   const INDOORS = [[-5.7, -3.8], [3.25, -3.8], [3.25, 3.8], [-5.7, 3.8]];
   const keepOutFor = (role) => (role === 'passer' ? [INDOORS] : isStaffRole(role) ? null : [BACK_OF_HOUSE, BEHIND_COUNTER]);
   for (const [i, entry] of cast.entries()) {
+    await breathe(); // (a figure is a skeleton of its own: a millisecond or two each)
     const role = entry.role ?? 'shopper';
     // A shirt on its hanger (to the fitting room, or back to a rail) and, for
     // shoppers, a bag once they have paid: made with the figure, shown when needed.

@@ -19,6 +19,7 @@ import { AdditiveBlending, Box3, Color, CylinderGeometry, Mesh, MeshBasicMateria
 import { drawDetections } from '../overlays/detect2d.js';
 import { GLOW } from '../overlays/lines.js';
 import { Rings } from '../overlays/rings.js';
+import { breathe } from '../pace.js';
 import { Director } from '../sim/director.js';
 import { inPoly } from '../sim/grid.js';
 import { Districts } from '../sim/spread.js';
@@ -196,6 +197,7 @@ export async function create(ctx) {
   }
   const newStarterName = 'Rahul';
   for (const entry of cast) {
+    await breathe(); // (a figure is a skeleton of its own: a millisecond or two each)
     const role = entry.role ?? 'worker';
     if (role === 'scaffolder') {
       const f = b.figure({ ...entry, carry: [...new Set([...(entry.carry ?? []), 'hammer'])] });

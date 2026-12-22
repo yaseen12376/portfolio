@@ -65,6 +65,7 @@ export const GAP = 0.05;
 const NEAR = 3; // m: who a walker looks out for
 const MAX_NEAR = 10;
 const REPLAN = 1.6; // s between route refreshes while walking (sooner with company: see update)
+const OPENING = 2; // people a frame who get their first route (a few ms each): a scene opens with everyone wanting one
 // Personal space kept beyond touching, where the floor allows it.
 const ROOM_WALK = 0.16; // passing another walker
 const ROOM_POST = 0.18; // passing someone standing
@@ -659,6 +660,7 @@ export class Crowd {
     if (!dt) return;
     this.time += dt;
     this.traffic.prune(this.time);
+    let first = 0;
     const d = new Vector2();
     const g = this.grid;
 
@@ -692,6 +694,7 @@ export class Crowd {
         continue;
       }
       if (t.go) {
+        if (a.pathVersion < 0 && ++first > OPENING) continue; // (next frame, or the one after)
         if (!a.path || a.pathVersion !== this.grid.version) this.plan(a);
         if (!a.path && t.exit) {
           // The way out is blocked for now (a crowd at the door): wait, then try again.

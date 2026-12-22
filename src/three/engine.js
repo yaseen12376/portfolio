@@ -22,7 +22,9 @@
 import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
 
 import { gsap } from '../core/motion.js';
+import { nextFrame } from './pace.js';
 import { Post } from './post.js';
+import { prepare } from './prepare.js';
 
 const MAX_PER_FRAME = 3;
 const bucket = (n) => Math.ceil(n / 64) * 64;
@@ -83,8 +85,10 @@ function gpuTimer(gl) {
 class Engine {
   constructor() {
     this.slots = new Set();
+    this.making = new Set(); // those being set up now, which takes time from the live ones
     this.ticking = false;
     this.lost = false;
+    this.losses = 0;
     this.held = false;
     this.lastTs = 0;
     this.stats = { frames: 0, lastMs: 0, avgMs: 0, gpuMs: 0, slow: 0, late: 0, bad: 0, n: 0, warm: WARMUP, gaps: [], recent: [], hist: [], clean: 0, probe: 0, probeLate: 0, upped: false, recover: true };
@@ -116,6 +120,7 @@ class Engine {
     c.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
+      this.losses++;
       this.timer?.reset();
       for (const s of this.slots) s.onContextLost();
       this.stop();
@@ -138,6 +143,16 @@ class Engine {
     const H = bucket(Math.max(h, this.canvasSize.h));
     this.renderer.setSize(W, H, false);
     this.canvasSize = { w: W, h: H };
+  }
+
+  /** Get a slot ready for its first picture, a little a frame. */
+  async prepare(slot) {
+    const { scene, camera, controller } = slot;
+    // (A canvas's new size waits for all that the graphics card has been asked: least, after a picture.)
+    await nextFrame();
+    const { w, h } = slot.px;
+    if (w && h) this.ensureCanvas(w, h);
+    await prepare(this.post, scene, camera, w, h, controller.overlay);
   }
 
   add(slot) {
@@ -286,6 +301,8 @@ class Engine {
 
   sample(cpuMs, late) {
     const s = this.stats;
+    // (Late for another scene's sake, over in a second or two: no reason to draw this one worse.)
+    if (this.making.size) return;
     if (s.warm > 0) {
       s.warm--;
       return;

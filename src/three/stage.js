@@ -30,36 +30,27 @@ import {
   Shape,
   ShapeGeometry,
   ShadowMaterial,
-  EquirectangularReflectionMapping,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
-  PMREMGenerator,
   RepeatWrapping,
-  SRGBColorSpace,
   Scene,
   ShaderChunk,
-  TextureLoader,
   Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+import { breathe } from './pace.js';
+import { insideSize } from './piece-glass.js';
+import { reflections } from './reflections.js';
+import { loadTexture } from './textures.js';
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const textures = new TextureLoader();
 
 export async function fetchJSON(url, signal) {
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
-}
-
-async function texture(url, srgb, gltfUV = true) {
-  const t = await textures.loadAsync(url);
-  t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
-  // Baked maps follow glTF's UV convention (row 0 at v = 0).
-  if (gltfUV) t.flipY = false;
-  return t;
 }
 
 /**
@@ -206,6 +197,11 @@ function roleOf(o) {
  *   (a piece's, which vercel.json lets browsers keep for a week like its files).
  */
 export async function loadStage(renderer, base, { small = false, signal, shadows = 2048, piece = false, version } = {}) {
+  const reflect = reflections(renderer);
+  // (And a jar's own inside, which its model mirrors: scenes/piece.js.)
+  const reflectInside = piece ? reflections(renderer, insideSize(small)) : null;
+  // Baked maps follow glTF's UV convention (row 0 at v = 0).
+  const texture = (url, srgb, gltfUV = true) => loadTexture(url, { srgb, flipY: !gltfUV, signal });
   const data = await fetchJSON(`${base}scene.json${version ? `?v=${encodeURIComponent(version)}` : ''}`, signal);
   const v = `?v=${data.hash ?? '0'}`;
   const pc = piece ? data.piece : null;
@@ -236,13 +232,12 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   scene.background = null;
 
   // Ambient light and reflections for everything lit live: the scene's own panorama.
-  envTex.mapping = EquirectangularReflectionMapping;
-  const pmrem = new PMREMGenerator(renderer);
   // Keep the render target: disposing only its texture leaves it on the GPU.
-  const envRT = pmrem.fromEquirectangular(envTex);
+  await breathe();
+  const envRT = await reflect(envTex);
   const envMap = envRT.texture;
-  pmrem.dispose();
   envTex.dispose();
+  await breathe();
   const envScale = data.env?.scale ?? 2;
 
   lightmap.channel = 1;
@@ -406,7 +401,11 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
     scene.clear();
   };
 
-  return { scene, root, data, byName, anchors, envMap, key, animations: gltf.animations ?? [], maps, dispose };
+  // What a slot hands to the graphics card before the first picture (textures.js). A piece's
+  // own maps are left out: small, and not set up yet (piece-dust.js).
+  const pictures = [lightmap, albedo, modelColor, modelOrm, modelEmit, gloss, ...tileTex].filter(Boolean);
+
+  return { scene, root, data, byName, anchors, envMap, reflectInside, key, animations: gltf.animations ?? [], maps, pictures, dispose };
 }
 
 /**

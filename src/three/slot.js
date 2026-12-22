@@ -17,9 +17,11 @@ import { CameraRig } from './camera-rig.js';
 import { Chapters } from './chapters.js';
 import { getEngine } from './engine.js';
 import { Labels } from './overlays/labels.js';
+import { breathe } from './pace.js';
 import { loadPeople } from './people.js';
 import { loadStage } from './stage.js';
 import { SCENES } from './scenes/index.js';
+import { handOver } from './textures.js';
 
 const DRAG_PX = 6;
 
@@ -83,7 +85,28 @@ export class Slot {
     this.media.dataset['3d'] = s;
   }
 
+  /**
+   * Make the scene and set it going. If the graphics are lost on the way (a
+   * driver's reset), what was handed to them went too: then from the start
+   * again, once they are back.
+   */
   async load() {
+    const { losses } = this.engine;
+    const lost = () => this.engine.losses !== losses;
+    try {
+      await this.make(lost);
+    } catch (e) {
+      if (!lost()) throw e;
+    } finally {
+      this.engine.making.delete(this);
+    }
+    if (!lost() || this.abort.signal.aborted) return;
+    this.engine.add(this);
+    this.onContextLost();
+    if (!this.engine.lost) await this.onContextRestored();
+  }
+
+  async make(lost) {
     const { id, base, context, tier, version } = this.opts;
     const piece = !!this.opts.piece;
     const small = tier !== 'high' || context === 'card-small';
@@ -99,6 +122,7 @@ export class Slot {
       stage.dispose();
       return;
     }
+    this.engine.making.add(this);
     this.stage = stage;
     this.scene = stage.scene;
     // A test fixture describes itself; a project's words come from its data.
@@ -118,6 +142,14 @@ export class Slot {
     // A jar's glass is reflection over the empty dark (piece-glass.js).
     if (piece) this.postParams.premul = true;
     this.labels = new Labels(this.media);
+    // Its pictures go to the graphics card a little a frame (all at once, the
+    // first picture would wait for every one), while the rest is made. A jar
+    // draws its own inside as it is made: that waits for them.
+    const handed = handOver(this.engine.renderer, stage.pictures, this.abort.signal);
+    handed.catch(() => {}); // (awaited below, and heard there)
+    if (piece) await handed;
+    await breathe();
+    if (this.abort.signal.aborted) return;
     this.controller = await mod.create({
       stage,
       people,
@@ -129,6 +161,7 @@ export class Slot {
       // QA runs the same scene from other random starts (the bench's ?seed=).
       seed: this.opts.seed,
     });
+    if (this.abort.signal.aborted) return void this.controller.dispose?.();
     if (this.opts.resume) this.controller.resume?.(this.opts.resume);
     if (hasChapters && this.controller.chapters) {
       this.chapters = new Chapters({ rig: this.rig, list: this.controller.chapters, meta: meta.chapters, tour: meta.tour, context, onEnter: (id) => this.controller.onChapter?.(id) });
@@ -140,15 +173,24 @@ export class Slot {
       this.chapters.go(this.opts.resume?.chapter ?? meta.tour?.[0] ?? this.chapters.list[0]?.id);
     }
     this.resize();
-    // Compile shaders before the first visible frame: no stutter on arrival.
-    await this.engine.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    // Its first moment comes before the shaders: some of it is made only then
+    // (a screen's text), and wants one too.
+    this.update(0);
+    await breathe();
     if (this.abort.signal.aborted) return;
+    // All that a first picture takes, before it is seen: no stutter on arrival.
+    await handed;
+    if (this.abort.signal.aborted) return;
+    await this.engine.prepare(this).catch((e) => lost() || console.warn('[3d] not prepared', e));
+    await breathe();
+    if (this.abort.signal.aborted || lost()) return;
     this.live = true;
     this.state(this.active ? 'live' : 'paused');
     this.engine.add(this);
-    // Draw one frame now so the canvas has content before it fades in.
-    this.engine.ensureCanvas(this.px.w, this.px.h);
-    this.update(0);
+    // Draw one frame now so the canvas has content before it fades in. (Its
+    // box may have changed since the last, and a jar's loop has turned on.)
+    if (piece) this.update(0);
+    else this.rig.update(0);
     this.engine.draw(this);
     requestAnimationFrame(() => this.media.classList.add('is-3d-live'));
     this.opts.onLive?.(this);
@@ -444,15 +486,16 @@ export class Slot {
   // ---------------------------------------------------------------- lifecycle
 
   onContextLost() {
+    // (What nobody has seen yet starts as ever.)
+    if (this.live) this.opts.resume = this.controller?.snapshot?.() ?? this.opts.resume;
     this.live = false;
     this.media.classList.remove('is-3d-live');
     this.state('lost');
   }
 
   async onContextRestored() {
-    const snap = this.controller?.snapshot?.();
+    this.engine.remove(this); // (until it is live again)
     this.teardownScene();
-    this.opts.resume = snap;
     this.state('loading');
     try {
       await this.load();
