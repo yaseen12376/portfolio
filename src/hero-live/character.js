@@ -52,6 +52,7 @@ import {
 } from './materials.js';
 import { STRAND, attachToBone, loadStrands, strandMesh } from './strands.js';
 import { loadHairSplats } from './splats.js';
+import { asset } from '../core/asset.js';
 
 const DEG = Math.PI / 180;
 const sanitize = (n) => PropertyBinding.sanitizeNodeName(n);
@@ -175,9 +176,9 @@ function cardShades(mesh, seed = 7) {
 export async function loadHero(base = '/hero/live/') {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [gltf, meta, clips] = await Promise.all([
-    loader.loadAsync(base + 'hero.glb'),
-    fetch(base + 'hero.json').then((r) => r.json()),
-    fetch(base + 'clips.json').then((r) => r.json()),
+    loader.loadAsync(asset(base + 'hero.glb')),
+    fetch(asset(base + 'hero.json')).then((r) => r.json()),
+    fetch(asset(base + 'clips.json')).then((r) => r.json()),
   ]);
   // Contact shading maps (baked beside the GLB; glTF's occlusion slot needs
   // a special node in Blender, and three's would only dim ambient light).
@@ -190,7 +191,7 @@ export async function loadHero(base = '/hero/live/') {
       ]
         .filter(([k]) => p[k])
         .map(async ([k, into]) => {
-          const t = await tl.loadAsync(base + p[k]);
+          const t = await tl.loadAsync(asset(base + p[k]));
           t.flipY = false; // the GLB's convention: its UVs are flipped on export
           t.colorSpace = NoColorSpace;
           t.channel = 0;
@@ -204,7 +205,7 @@ export async function loadHero(base = '/hero/live/') {
     await Promise.all(
       Object.values(meta.parts).flatMap((p) =>
         Object.entries(p.light ?? {}).map(async ([stop, file]) => {
-          const t = await hl.loadAsync(base + file);
+          const t = await hl.loadAsync(asset(base + file));
           t.flipY = false; // as the PNG bakes: row 0 at v = 0
           t.colorSpace = NoColorSpace;
           t.generateMipmaps = true;
@@ -233,10 +234,10 @@ export async function loadHero(base = '/hero/live/') {
     };
     await Promise.all(
       Object.values(meta.eyes).map(async (e) => {
-        e.colorTex = latlong(await tl.loadAsync(base + e.color), SRGBColorSpace);
-        if (e.lid) e.lidTex = latlong(await tl.loadAsync(base + e.lid), NoColorSpace);
+        e.colorTex = latlong(await tl.loadAsync(asset(base + e.color)), SRGBColorSpace);
+        if (e.lid) e.lidTex = latlong(await tl.loadAsync(asset(base + e.lid)), NoColorSpace);
         e.lightTex = {};
-        for (const [stop, file] of Object.entries(e.light ?? {})) e.lightTex[stop] = latlong(await hl.loadAsync(base + file), NoColorSpace);
+        for (const [stop, file] of Object.entries(e.light ?? {})) e.lightTex[stop] = latlong(await hl.loadAsync(asset(base + file)), NoColorSpace);
       }),
     );
   }

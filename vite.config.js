@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
@@ -118,8 +119,56 @@ function resumeGuard() {
   };
 }
 
+/** Folders of public/ whose links carry a version. */
+const VERSIONED = ['hero'];
+
+/** Every folder with files in it (and those inside it) -> a short hash of those files, names and all. */
+function folderVersions(dir, at, out = {}) {
+  const hash = createHash('sha256');
+  let files = 0;
+  for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (f.isDirectory()) folderVersions(join(dir, f.name), `${at}/${f.name}`, out);
+    else {
+      hash.update(`${f.name}\n`).update(readFileSync(join(dir, f.name)));
+      files++;
+    }
+  }
+  if (files) out[at] = hash.digest('hex').slice(0, 8);
+  return out;
+}
+
+/**
+ * Versions in the links to files in public/ (why: src/core/asset.js, which
+ * puts them in the links scripts make). The ones in the page and in the
+ * styles get theirs here. The styles before they are bundled, so that their
+ * own hashed name changes too: under the old name a browser would go on using
+ * the old links for a year.
+ */
+function publicVersions() {
+  const versions = {};
+  const link = new RegExp(`(?<=["'(])/(?:${VERSIONED.join('|')})/[\\w./-]+\\.\\w+(?=["')])`, 'g');
+  const withVersions = (text) =>
+    text.replace(link, (path) => {
+      const v = versions[path.slice(0, path.lastIndexOf('/'))];
+      return v ? `${path}?v=${v}` : path;
+    });
+  return {
+    name: 'public-versions',
+    enforce: 'pre',
+    config(_, { command }) {
+      if (command === 'build') for (const d of VERSIONED) folderVersions(resolve('public', d), `/${d}`, versions);
+      return { define: { __VERSIONS__: JSON.stringify(versions) } };
+    },
+    transform(code, id) {
+      const out = id.endsWith('.css') ? withVersions(code) : code;
+      return out === code ? null : { code: out, map: null };
+    },
+    transformIndexHtml: { order: 'post', handler: withVersions },
+  };
+}
+
 export default defineConfig({
-  plugins: [projectPages(), resumeGuard()],
+  plugins: [projectPages(), resumeGuard(), publicVersions()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.

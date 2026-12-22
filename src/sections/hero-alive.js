@@ -44,6 +44,7 @@ import { frameSetFor, isCoarsePointer } from '../core/device.js';
 import { emit, state as page } from '../core/signals.js';
 import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
+import { asset } from '../core/asset.js';
 import { motionLevel } from '../core/motion-pref.js';
 import { canRunLive } from '../hero-live/capable.js';
 
@@ -115,7 +116,7 @@ class HeroAlive {
   }
 
   async init() {
-    const res = await fetch(MANIFEST);
+    const res = await fetch(asset(MANIFEST));
     if (!res.ok) throw new Error(`no ${MANIFEST} (${res.status})`);
     const m = await res.json();
     if (this.disposed) return;
@@ -188,7 +189,7 @@ class HeroAlive {
       const im = new Image();
       im.decoding = 'async';
       im.fetchPriority = 'low';
-      im.src = `${this.dir}/${name}/${file}`;
+      im.src = asset(`${this.dir}/${name}/${file}`);
       return im;
     };
     set.maskImg = set.mask ? img(set.mask) : null;

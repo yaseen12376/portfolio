@@ -89,6 +89,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { samplePass } from './render.js';
+import { asset } from '../core/asset.js';
 
 export const STRAND = {
   // Share of the exported strands drawn (load time; ?strands=0.5).
@@ -258,7 +259,7 @@ class StrandNodeMaterial extends MeshStandardNodeMaterial {
 
 /** Fetch and decode realtime.py's strands file (export_strands). */
 export async function loadStrands(base, info) {
-  const buf = await fetch(base + info.file).then((r) => r.arrayBuffer());
+  const buf = await fetch(asset(base + info.file)).then((r) => r.arrayBuffer());
   const n = info.count;
   const P = info.points;
   const q = new Uint16Array(buf, 0, n * P * 3);
@@ -294,7 +295,7 @@ export async function loadStrands(base, info) {
   const channels = info.fx?.channels ?? [];
   const per = !!info.fx?.per_point;
   if (info.fx) {
-    const raw = new Float32Array(await fetch(base + info.fx.file).then((r) => r.arrayBuffer()));
+    const raw = new Float32Array(await fetch(asset(base + info.fx.file)).then((r) => r.arrayBuffer()));
     const R = per ? P : 1;
     fx = new Float32Array(channels.length * m * R * 4);
     for (let c = 0; c < channels.length; c++) {
@@ -313,7 +314,7 @@ export async function loadStrands(base, info) {
   // eyeball), else fitted to the roots.
   let skin = null;
   if (info.skin) {
-    const raw = new Float32Array(await fetch(base + info.skin.file).then((r) => r.arrayBuffer()));
+    const raw = new Float32Array(await fetch(asset(base + info.skin.file)).then((r) => r.arrayBuffer()));
     skin = new Float32Array(m * 4);
     for (let j = 0; j < m; j++) skin.set([raw[pick[j] * 3], raw[pick[j] * 3 + 1], raw[pick[j] * 3 + 2], 1], j * 4);
   } else if (!head) {

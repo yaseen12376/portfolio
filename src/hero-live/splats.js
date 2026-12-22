@@ -22,6 +22,7 @@ import { Fn, mix, pow, step, uniform, vec3, vec4 } from 'three/tsl';
 import { GaussianSplatPLYLoader } from 'three/addons/loaders/GaussianSplatPLYLoader.js';
 import { GaussianSplat } from 'three/addons/objects/GaussianSplat.js';
 import { LAYER_SPLATS } from './render.js';
+import { asset } from '../core/asset.js';
 
 export const SPLAT = {
   // Over Cycles' light (1: as rendered).
@@ -35,7 +36,7 @@ const srgbDecode = (c) => mix(c.div(12.92), pow(c.add(0.055).div(1.055), vec3(2.
  * base the export folder.
  */
 export async function loadHairSplats(base, info) {
-  const geometry = await new GaussianSplatPLYLoader().loadAsync(base + info.file);
+  const geometry = await new GaussianSplatPLYLoader().loadAsync(asset(base + info.file));
   const mesh = new GaussianSplat(geometry);
   mesh.name = `splats_${info.stop ?? 'hair'}`;
   const m = mesh.material;

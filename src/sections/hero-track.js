@@ -36,6 +36,7 @@
  * they move, and nothing at all while the hero is off screen.
  * Reduced motion and the low tier never get here: they keep the poster.
  */
+import { asset } from '../core/asset.js';
 import { gsap } from '../core/motion.js';
 // (gsap.getProperty reads the transforms GSAP itself wrote: the canvas's
 // push-in and the copy's drift, without asking the browser for layout.)
@@ -116,7 +117,7 @@ export class HeroTrack {
     this._io.observe(section);
     this._onResize();
 
-    fetch('/hero/track.json')
+    fetch(asset('/hero/track.json'))
       .then((r) => (r.ok ? r.json() : null))
       .then((T) => {
         if (this.disposed || !T?.face?.length) return;

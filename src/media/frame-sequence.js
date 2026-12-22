@@ -36,6 +36,7 @@
  * because createImageBitmap is async and `has(i)` alone doesn't stop the
  * next tick asking again.
  */
+import { asset } from '../core/asset.js';
 import { frameSetFor } from '../core/device.js';
 
 /** Frames fetched at high priority up front. */
@@ -49,7 +50,7 @@ const RADIUS = 10;
  */
 const MAX_DECODES = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) >> 1));
 
-const frameUrl = (dir, i) => `${dir}/f_${String(i).padStart(4, '0')}.webp`;
+const frameUrl = (dir, i) => asset(`${dir}/f_${String(i).padStart(4, '0')}.webp`);
 
 export class FrameSequence {
   constructor(canvas, { tier = 'high' } = {}) {
@@ -87,7 +88,7 @@ export class FrameSequence {
   }
 
   async init() {
-    this.manifest = await (await fetch('/hero/manifest.json')).json();
+    this.manifest = await (await fetch(asset('/hero/manifest.json'))).json();
     this.spec = this.manifest.tiers[frameSetFor(this.tier)] ?? this.manifest.tiers.desktop;
     this.count = this.spec.count;
     this.resize();
