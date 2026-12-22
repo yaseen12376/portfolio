@@ -442,7 +442,7 @@ export async function create({ stage, rig, slot, emit }) {
   stage.root.traverse((o) => {
     if (o.isMesh && o.userData.role === 'set' && o.material?.isMeshBasicMaterial) setMeshes.push(o);
   });
-  const floor = setMeshes.length ? await floorMap(slot.engine.renderer, setMeshes, { half: padR + 0.02 }) : null;
+  const floor = setMeshes.length ? await floorMap(slot.engine.renderer, setMeshes, { half: padR + 0.02, signal: slot.abort.signal }) : null;
   const floors = floor && { map: floor, base: [jarSize.y, pc.base?.r ?? 0.57], pad: [0, padR], inner: jar?.r ?? jarSize.r + jarSize.wall };
   const sheened = new Set();
   stage.root.traverse((o) => {

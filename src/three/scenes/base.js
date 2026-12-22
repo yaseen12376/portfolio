@@ -31,10 +31,18 @@ export function bodyRadius(entry) {
   return (BODY_HALF * (BODY_WIDTH[body] ?? 1) + (extra === 'vest' ? 0.012 : 0)) * (entry.scale ?? 1);
 }
 
-export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024 } = {}) {
+/** `overhead`: pieces with a footprint that nobody walks around. */
+export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024, overhead = [] } = {}) {
   const { stage, people } = ctx;
   const data = stage.data;
-  const grid = data.nav ? new NavGrid(data.nav, { radius }) : null;
+  // Everything that can move is an obstacle where it stands now; draggable()
+  // takes over the stamp (same key) for pieces people can move.
+  const standing = [];
+  for (const [name, fp] of Object.entries(data.footprints ?? {})) {
+    const o = stage.byName.get(name);
+    if (o && !overhead.includes(name)) standing.push([name, footprint(o.position.x, o.position.z, fp.half[0], fp.half[1], o.rotation.y, fp.offset[0], fp.offset[1])]);
+  }
+  const grid = data.nav ? new NavGrid(data.nav, { radius, standing }) : null;
   // Where people come and go: places at the island's edge that hide them.
   // Scenes declare them; older scenes fall back to their street ends.
   const portals = Object.entries(data.portals ?? {}).map(([name, p]) => ({ name, x: p.at[0], z: p.at[2], r: p.r ?? 0.5 }));
@@ -45,17 +53,6 @@ export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024 } = {}) 
   const figures = [];
   const agents = [];
   const drags = new Map();
-
-  // Everything that can move is an obstacle where it stands now; draggable()
-  // takes over the stamp (same key) for pieces people can move.
-  if (grid) {
-    const standing = [];
-    for (const [name, fp] of Object.entries(data.footprints ?? {})) {
-      const o = stage.byName.get(name);
-      if (o) standing.push([name, footprint(o.position.x, o.position.z, fp.half[0], fp.half[1], o.rotation.y, fp.offset[0], fp.offset[1])]);
-    }
-    grid.stampAll(standing);
-  }
 
   const picks = [];
   stage.root.traverse((o) => {

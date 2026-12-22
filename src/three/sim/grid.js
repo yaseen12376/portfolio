@@ -98,9 +98,10 @@ class Heap {
 export class NavGrid {
   /**
    * @param {{ origin: [number, number], cell: number, w: number, h: number, data: string }} nav
-   * @param {{ radius?: number }} opts  the figures' radius, for dilation
+   * @param {{ radius?: number, standing?: [string, number[][]][] }} opts  the figures' radius, for
+   *   dilation; what stands on the floor from the start (keys and footprints, as for stamp())
    */
-  constructor(nav, { radius = 0.16 } = {}) {
+  constructor(nav, { radius = 0.16, standing = [] } = {}) {
     this.x0 = nav.origin[0];
     this.z0 = nav.origin[1];
     this.cell = nav.cell;
@@ -122,6 +123,7 @@ export class NavGrid {
     this.search = 0;
     this.stamps = new Map();
     this.version = 0;
+    for (const [key, poly] of standing) this.stamps.set(key, this.cellsIn(poly));
     this.setRadius(radius);
   }
 
@@ -204,13 +206,7 @@ export class NavGrid {
 
   /** Put (or move) a moving fixture's footprint on the grid. */
   stamp(key, poly) {
-    this.stampAll([[key, poly]]);
-  }
-
-  /** Several at once: the grid is worked out again only after the last. */
-  stampAll(footprints) {
-    if (!footprints.length) return;
-    for (const [key, poly] of footprints) this.stamps.set(key, this.cellsIn(poly));
+    this.stamps.set(key, this.cellsIn(poly));
     this.rebuild();
   }
 

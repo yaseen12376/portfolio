@@ -22,6 +22,7 @@ import { isCoarsePointer } from '../core/device.js';
 import { motionLevel } from '../core/motion-pref.js';
 import { on } from '../core/signals.js';
 import { icons } from '../core/util.js';
+import { nextFrame } from './pace.js';
 
 const q = new URLSearchParams(location.search).get('3d');
 
@@ -129,6 +130,7 @@ export function attach3d(media, project, opts) {
     await pageLoaded;
     if (h.destroyed) return;
     const { Slot } = await loadSlot();
+    await nextFrame(); // (three.js has just started, and the engine is next)
     if (h.destroyed) return;
     h.slot = new Slot(media, { id, ...where, ...opts });
     h.slot.setActive(h.active);

@@ -218,11 +218,9 @@ export class Post {
     this.size.set(W, H);
   }
 
-  /** Ask for every shader a scene's picture takes, the ones here among them (prepare.js). */
-  order(scene, camera, w, h, over = null) {
+  /** Ask for the shaders that a scene's picture takes besides its own: what is laid over it, and the ones here (prepare.js). */
+  order(scene, camera, over = null) {
     const r = this.renderer;
-    this.ensure(w || 1, h || 1, !!over); // (a box may have no size yet: any target will do)
-    order(r, this.rtScene, scene, camera);
     if (over) {
       // (Drawn on a layer of its own, which none of the lights are on.)
       const { mask } = camera.layers;

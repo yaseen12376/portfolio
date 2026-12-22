@@ -215,9 +215,9 @@ if (ENV_FLOOR === ShaderChunk.envmap_physical_pars_fragment) console.warn('room-
  * (linear, as the frame has it before the tone curve), for the brass to
  * mirror: an orthographic view `half` metres each way from the middle of the
  * jar. `meshes`: the set's baked meshes (colour x light, unlit), drawn with
- * their own materials.
+ * their own materials, unless `signal` says that the jar is closed.
  */
-export async function floorMap(renderer, meshes, { half = 0.78, size = 512 } = {}) {
+export async function floorMap(renderer, meshes, { half = 0.78, size = 512, signal } = {}) {
   const target = new WebGLRenderTarget(size, size, {
     type: HalfFloatType,
     generateMipmaps: true,
@@ -238,6 +238,7 @@ export async function floorMap(renderer, meshes, { half = 0.78, size = 512 } = {
   cam.up.set(0, 0, -1);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld();
+  signal?.addEventListener('abort', () => scene.clear(), { once: true });
   await rehearsed(renderer, target, scene, cam);
   const was = renderer.getRenderTarget();
   const clear = renderer.getClearColor(new Color());

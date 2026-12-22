@@ -22,7 +22,7 @@
 import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
 
 import { gsap } from '../core/motion.js';
-import { nextFrame } from './pace.js';
+import { turn } from './pace.js';
 import { Post } from './post.js';
 import { prepare } from './prepare.js';
 
@@ -149,7 +149,7 @@ class Engine {
   async prepare(slot) {
     const { scene, camera, controller } = slot;
     // (A canvas's new size waits for all that the graphics card has been asked: least, after a picture.)
-    await nextFrame();
+    await turn();
     const { w, h } = slot.px;
     if (w && h) this.ensureCanvas(w, h);
     await prepare(this.post, scene, camera, w, h, controller.overlay);

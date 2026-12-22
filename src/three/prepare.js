@@ -9,7 +9,7 @@
  */
 import { BackSide, DoubleSide, FrontSide, MeshDepthMaterial, Scene } from 'three';
 
-import { breathe, nextFrame } from './pace.js';
+import { breathe, turn } from './pace.js';
 
 /** Things on it are drawn alone (1 and 3 to 5 are taken: overlays/lines.js, piece-glass.js). */
 const ALONE = 30;
@@ -18,6 +18,8 @@ const HANDFUL = 8;
 const NOTHING = new Scene();
 
 const drawn = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
+/** Closed meanwhile, which empties it: what is made for it from here on, nobody would throw away again. */
+const closed = (scene) => !scene.children.length;
 const materials = (o) => [o.material].flat().filter(Boolean);
 
 /**
@@ -31,11 +33,31 @@ const materials = (o) => [o.material].flat().filter(Boolean);
  * for the wrong one it is never used, and the first picture waits for the other.
  */
 export function order(renderer, target, things, camera, scene = null) {
+  drawingInto(renderer, target, () => {
+    renderer.compile(things, camera, scene);
+    if (!scene) orderShadows(renderer, things, camera);
+  });
+}
+
+function drawingInto(renderer, target, f) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
-  renderer.compile(things, camera, scene);
-  if (!scene) orderShadows(renderer, things, camera);
+  f();
   renderer.setRenderTarget(was);
+}
+
+/** The same for a whole scene, a few milliseconds at a time. (into(): the target, as it is by then.) */
+async function orderScene(renderer, into, scene, camera) {
+  const things = [];
+  scene.traverse((o) => drawn(o) && things.push(o));
+  for (const o of things) {
+    await breathe();
+    if (closed(scene)) return;
+    // (To three it is a scene of its own: just this, not what hangs on it.)
+    order(renderer, into(), { traverse: (f) => f(o), traverseVisible() {} }, camera, scene);
+  }
+  await breathe();
+  drawingInto(renderer, into(), () => orderShadows(renderer, scene, camera));
 }
 
 /** The side three draws into a shadow, by the side a material shows. */
@@ -121,6 +143,7 @@ async function rehearse(renderer, into, scene, camera) {
   });
   for (const t of left) {
     await breathe();
+    if (closed(scene)) return;
     renderer.initTexture(t);
   }
   // Where each figure is, for three to sort by: it goes through its every vertex.
@@ -166,7 +189,7 @@ async function rehearse(renderer, into, scene, camera) {
 
 /** For a picture a scene takes of itself while it is made (a jar's inside), before it is taken. */
 export async function rehearsed(renderer, target, scene, camera) {
-  order(renderer, target, scene, camera);
+  await orderScene(renderer, () => target, scene, camera);
   await built(renderer);
   await rehearse(renderer, () => target, scene, camera);
 }
@@ -174,10 +197,13 @@ export async function rehearsed(renderer, target, scene, camera) {
 /** For a scene about to be drawn through post.js at w x h, with what is laid over it (a jar's glass). */
 export async function prepare(post, scene, camera, w, h, over = null) {
   const { renderer } = post;
-  post.order(scene, camera, w, h, over);
+  post.ensure(w || 1, h || 1, !!over); // (a box may have no size yet: any target will do)
+  await orderScene(renderer, () => post.rtScene, scene, camera);
+  if (closed(scene)) return;
+  post.order(scene, camera, over);
   await built(renderer);
   // The targets: their memory is taken when they are first drawn into.
-  await nextFrame();
+  await turn();
   post.render(NOTHING, camera, 1, 1);
   await rehearse(renderer, () => post.rtScene, scene, camera);
 }

@@ -74,10 +74,9 @@ const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hai
 export async function create(ctx) {
   const { stage, labels, context, slot } = ctx;
   const data = stage.data;
-  const b = base(ctx);
   // The barrier's arm is overhead (it lifts for anyone at the gate), not a
   // wall: left on the walk grid it would seal the gate shut.
-  b.grid?.unstamp('barrier_arm');
+  const b = base(ctx, { overhead: ['barrier_arm'] });
   const rand = rng(ctx.seed ?? 2718);
   // Sparks, flames and smoke draw from a stream of their own, so how many
   // particles a frame spawns never changes what anyone decides to do.
