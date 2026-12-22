@@ -11,7 +11,7 @@
  */
 import { NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from 'three';
 
-import { nextFrame } from './pace.js';
+import { moving, nextFrame, rest } from './pace.js';
 
 /** Pixels handed over in one frame: 4 MB. */
 const A_FRAME = 2 ** 20;
@@ -36,7 +36,10 @@ export async function loadTexture(url, { srgb = false, flipY = false, signal } =
   if (UNPACKS) {
     const r = await fetch(url, { signal });
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
-    t = new Texture(await createImageBitmap(await r.blob(), { ...AS_IS, ...(flipY && { imageOrientation: 'flipY' }) }));
+    const file = await r.blob();
+    await rest(); // (the threads that unpack it have the hero's frames to do while the page moves)
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    t = new Texture(await createImageBitmap(file, { ...AS_IS, ...(flipY && { imageOrientation: 'flipY' }) }));
     t.flipY = false; // unpacked the right way up already
     // On the card, the copy here goes. (A lost context loads its scene again from the files: slot.js.)
     t.onUpdate = () => t.source.dataReady && t.image.close();
@@ -53,7 +56,7 @@ let room = 0;
 let line = Promise.resolve();
 const onTheWay = [];
 
-/** The next frame in which the card can take more: it falls behind, the page doesn't. */
+/** The next frame in which the card can take more and the page rests: the card falls behind, the page doesn't. */
 async function nextRoom(gl) {
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (mark) onTheWay.push(mark); // (none from a lost context)
@@ -63,6 +66,7 @@ async function nextRoom(gl) {
     await nextFrame();
     while (onTheWay.length && gl.getSyncParameter(onTheWay[0], gl.SYNC_STATUS) !== gl.UNSIGNALED) gl.deleteSync(onTheWay.shift());
   } while (onTheWay.length > AHEAD && performance.now() < late);
+  await rest();
   room = A_FRAME;
 }
 
@@ -90,7 +94,7 @@ async function hand(renderer, t, signal) {
   const { width, height } = image;
   const wait = async (pixels) => {
     if (signal?.aborted) return false; // (its scene is gone, and the texture with it)
-    if (room < pixels) await nextRoom(gl);
+    if (room < pixels || moving()) await nextRoom(gl);
     room -= pixels;
     return !signal?.aborted;
   };

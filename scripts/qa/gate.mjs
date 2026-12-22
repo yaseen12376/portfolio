@@ -33,11 +33,11 @@ const check = (name, ok, detail = '') => {
 };
 
 // What a diorama or a live jar costs: its scene files and the three.js code.
-// Not the gate (part of the entry by design) and not the posters, the stills
-// everyone gets.
+// Not the gate and its clock (plain code, part of the entry by design) and not
+// the posters, the stills everyone gets.
 const is3d = (u) => {
   const path = new URL(u).pathname;
-  if (/\/src\/three\/gate\.js$|\/poster[^/]*\.webp$/.test(path)) return false;
+  if (/\/src\/three\/(gate|pace)\.js$|\/poster[^/]*\.webp$/.test(path)) return false;
   // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
   return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
 };

@@ -1,24 +1,46 @@
 /**
- * Setting a scene up is a few hundred milliseconds of work, and it falls in
- * the middle of someone's scroll. So it is done in short stretches, and in
- * between the browser draws its next picture. Scenes that are made at the same
- * time take turns, so that a picture never waits for more than one stretch.
+ * Setting a scene up is a few hundred milliseconds of work. So it is done in
+ * short stretches, and in between the browser draws its next picture. Scenes
+ * that are made at the same time take turns, so that a picture never waits for
+ * more than one stretch.
+ *
+ * And it is done while the page rests. Not all of it can be cut: a big
+ * picture's place on the graphics card takes the browser up to a tenth of a
+ * second, which nobody sees while they read, and everybody while the page
+ * moves. Until then a scene's loop plays on.
  */
 
-/** Work in one stretch (ms): what a 60 Hz frame has to spare while the page scrolls. */
+/** Work in one stretch (ms): what a 60 Hz frame has to spare. */
 const STRETCH = 5;
+/** The page rests when nothing has moved it for this long (ms): more than from one notch of a wheel to the next. */
+const REST = 250;
 
 /** When the next picture has been drawn; the next task, where the page draws none (a hidden tab). */
 export const nextFrame = () => new Promise((r) => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => setTimeout(r))));
 
+let moved = -Infinity;
+// (The wheel and the finger say so a frame or two before the page moves.)
+for (const sign of ['scroll', 'wheel', 'touchmove']) addEventListener(sign, () => (moved = performance.now()), { passive: true });
+
+/** Someone is scrolling. */
+export const moving = () => performance.now() - moved < REST;
+
+/** When nobody is. */
+export async function rest() {
+  while (moving()) await nextFrame();
+}
+
 let until = 0;
 let turns = Promise.resolve();
 
-/** A stretch of one's own: after a next picture, and after whoever asked before. */
+/** A stretch of one's own: after a next picture, after whoever asked before, and while the page rests. */
 export function turn() {
-  turns = turns.then(nextFrame).then(() => {
-    until = performance.now() + STRETCH;
-  });
+  turns = turns
+    .then(nextFrame)
+    .then(rest)
+    .then(() => {
+      until = performance.now() + STRETCH;
+    });
   return turns;
 }
 

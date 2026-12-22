@@ -26,6 +26,7 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  LoaderUtils,
   Mesh,
   Shape,
   ShapeGeometry,
@@ -40,7 +41,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-import { breathe } from './pace.js';
+import { breathe, turn } from './pace.js';
 import { insideSize } from './piece-glass.js';
 import { reflections } from './reflections.js';
 import { loadTexture } from './textures.js';
@@ -51,6 +52,16 @@ export async function fetchJSON(url, signal) {
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
+}
+
+/** A model: its file comes whenever it does, and is taken apart in a turn of its own. */
+export async function loadModel(url, signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const file = await r.arrayBuffer();
+  await turn();
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+  return loader.parseAsync(file, LoaderUtils.extractUrlBase(url));
 }
 
 /**
@@ -197,12 +208,15 @@ function roleOf(o) {
  *   (a piece's, which vercel.json lets browsers keep for a week like its files).
  */
 export async function loadStage(renderer, base, { small = false, signal, shadows = 2048, piece = false, version } = {}) {
+  const asked = fetchJSON(`${base}scene.json${version ? `?v=${encodeURIComponent(version)}` : ''}`, signal);
+  asked.catch(() => {}); // (awaited below, and heard there)
+  await turn();
   const reflect = reflections(renderer);
   // (And a jar's own inside, which its model mirrors: scenes/piece.js.)
   const reflectInside = piece ? reflections(renderer, insideSize(small)) : null;
   // Baked maps follow glTF's UV convention (row 0 at v = 0).
   const texture = (url, srgb, gltfUV = true) => loadTexture(url, { srgb, flipY: !gltfUV, signal });
-  const data = await fetchJSON(`${base}scene.json${version ? `?v=${encodeURIComponent(version)}` : ''}`, signal);
+  const data = await asked;
   const v = `?v=${data.hash ?? '0'}`;
   const pc = piece ? data.piece : null;
   // The tiled era's photo tiles (shared across scenes, named by content).
@@ -213,7 +227,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // grey data on the piece's own coordinates (row 0 at the bottom, as Blender reads it).
   const ownMaps = Object.entries(pc?.dust?.maps ?? {});
   const [gltf, lightmap, envTex, albedo, modelColor, modelOrm, modelEmit, gloss, ...rest] = await Promise.all([
-    loader.loadAsync(`${base}scene.glb${v}`),
+    loadModel(`${base}scene.glb${v}`, signal),
     texture(`${base}${lightmapFile}${v}`, true),
     texture(`${base}env.webp${v}`, true, false),
     data.albedo ? texture(`${base}${small && !pc ? 'albedo-2k.webp' : data.albedo}${v}`, true) : null,

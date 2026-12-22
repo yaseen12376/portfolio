@@ -10,9 +10,10 @@
  *
  * and loads the engine lazily, after the page has finished loading. On auto
  * the page's own dioramas don't wait to be scrolled to: once the hero has all
- * its frames they are made one after another, so each stands ready when it is
- * reached. One that is reached first (within 300 px) is made at once, and on a
- * computer with less than 8 GB each is made only then.
+ * its frames they are made one after another, the nearest first, so each
+ * stands ready when it is reached. On a computer with less than 8 GB only
+ * those are made that someone stops at (within 300 px). All of it is done
+ * while the page rests (pace.js): who scrolls on sees the loop until they stop.
  *
  * QA switches: ?3d=force (ignore the gate: headless GPUs trip the performance
  * caveat), ?3d=cal (as force, and on the dev server every diorama shows the
@@ -22,7 +23,7 @@ import { isCoarsePointer } from '../core/device.js';
 import { motionLevel } from '../core/motion-pref.js';
 import { on } from '../core/signals.js';
 import { icons } from '../core/util.js';
-import { nextFrame } from './pace.js';
+import { rest, turn } from './pace.js';
 
 const q = new URLSearchParams(location.search).get('3d');
 
@@ -62,25 +63,63 @@ const pageLoaded = new Promise((resolve) => {
   else addEventListener('load', () => resolve(), { once: true });
 }).then(() => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 300))));
 
-/**
- * When the page stands still: its entrance over and nobody scrolling, or in
- * `most` ms from now. Setting the graphics up is one piece of work of 30 ms
- * and more, a hitch in whatever moves.
- */
-async function atRest(most) {
+/** When the page has made its entrance, or in `most` ms from now. */
+async function entered(most) {
   const end = performance.now() + most;
   const { classList } = document.documentElement;
-  for (let y = NaN; performance.now() < end && !(y === scrollY && classList.contains('intro-done')); ) {
-    y = scrollY;
-    await new Promise((r) => setTimeout(r, 150));
-  }
+  while (performance.now() < end && !classList.contains('intro-done')) await new Promise((r) => setTimeout(r, 150));
 }
 
 /** Room for all of them beside the hero's frames. (Browsers that don't say are given the benefit of the doubt.) */
 const roomy = (navigator.deviceMemory ?? 8) >= 8;
 
-/** The dioramas made ahead of the visitor, in the page's order. */
-let ahead = new Promise((resolve) => on('hero:files', resolve, { replay: true })).then(() => atRest(4000));
+/**
+ * The page's own dioramas still to be made. One at a time: the first is ready
+ * soonest that way, and there is never more than one's pictures unpacked.
+ */
+const line = new Set();
+/** A file that never comes doesn't hold up the others for longer (ms). */
+const PATIENCE = 12000;
+let ahead = false; // those that aren't near yet, too
+let making = false;
+
+/** The one nearest to the middle of the screen; none while a case study hides the page. */
+function nearest() {
+  let best = null;
+  let least = Infinity;
+  for (const h of line) {
+    if (!h.near && !ahead) continue;
+    const { height, top, bottom } = h.media.getBoundingClientRect();
+    const far = Math.abs(top + bottom - innerHeight);
+    if (height && far < least) [best, least] = [h, far];
+  }
+  return best;
+}
+
+async function makeNext() {
+  if (making) return;
+  making = true;
+  await pageLoaded;
+  for (;;) {
+    await rest(); // (nearest to where the visitor has stopped)
+    const h = nearest();
+    if (!h) break;
+    line.delete(h);
+    h.io.disconnect();
+    const made = h.start().catch((e) => console.warn('[3d]', e));
+    await Promise.race([made, new Promise((r) => setTimeout(r, PATIENCE))]);
+  }
+  making = false;
+}
+
+if (roomy) {
+  new Promise((resolve) => on('hero:files', resolve, { replay: true }))
+    .then(() => entered(4000))
+    .then(() => {
+      ahead = true;
+      makeNext();
+    });
+}
 
 // Every attached diorama by its media box, so a case study can pick up the
 // state its card was left in.
@@ -121,16 +160,17 @@ export function attach3d(media, project, opts) {
   const mode = mode3d(opts.tier);
   if (mode === 'off') return null;
 
-  const h = { active: false, slot: null, started: null, destroyed: false, io: null, btn: null };
+  const h = { media, active: false, slot: null, started: null, near: false, destroyed: false, io: null, btn: null };
   const where = piece
     ? { base: `/pieces/${piece.id}/live/`, version: piece.v, meta: { chapters: project.piece?.chapters ?? [] } }
     : { base: `/3d/${id}/`, meta: sceneMeta(project) };
 
   const make = async () => {
     await pageLoaded;
+    await turn(); // (three.js starts in one piece, and so does the engine after it)
     if (h.destroyed) return;
     const { Slot } = await loadSlot();
-    await nextFrame(); // (three.js has just started, and the engine is next)
+    await turn();
     if (h.destroyed) return;
     h.slot = new Slot(media, { id, ...where, ...opts });
     h.slot.setActive(h.active);
@@ -142,19 +182,24 @@ export function attach3d(media, project, opts) {
       media.dataset['3d'] = 'error';
     }
   };
-  const start = () => (h.started ??= make());
+  h.start = () => (h.started ??= make());
 
   if (mode === 'auto') {
+    // (A stage is watched until its turn: it may be left and come back to.)
+    const own = opts.context === 'stage';
     h.io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
+      (es) => {
+        h.near = es.at(-1).isIntersecting;
+        if (!h.near) return;
+        if (own) return void makeNext();
         h.io.disconnect();
-        start();
+        h.start();
       },
       { rootMargin: '300px' }
     );
     h.io.observe(media);
-    if (opts.context === 'stage' && roomy) ahead = ahead.then(start).catch(() => {});
+    if (own) line.add(h);
+    if (own && ahead) makeNext();
   } else {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -169,7 +214,7 @@ export function attach3d(media, project, opts) {
       btn.disabled = true;
       btn.classList.add('is-loading');
       h.active = true;
-      start().then(() => btn.remove());
+      h.start().then(() => btn.remove());
     });
     media.appendChild(btn);
     h.btn = btn;
@@ -186,6 +231,7 @@ export function attach3d(media, project, opts) {
     },
     destroy() {
       h.destroyed = true;
+      line.delete(h);
       h.io?.disconnect();
       h.btn?.remove();
       h.slot?.destroy();

@@ -31,11 +31,9 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
-import { fetchJSON } from './stage.js';
+import { fetchJSON, loadModel } from './stage.js';
 
 const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
 // The same defaults and fallbacks as people.py resolve_outfit(): stills and live agree.
@@ -70,7 +68,7 @@ export async function loadPeople(base = '/3d/_shared/') {
   if (shared) return shared;
   shared = (async () => {
     const meta = await fetchJSON(`${base}people.json`);
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}people.glb?v=${meta.hash ?? '0'}`);
+    const gltf = await loadModel(`${base}people.glb?v=${meta.hash ?? '0'}`);
     const clips = new Map(gltf.animations.map((c) => [c.name, c]));
     // Arms held in, hands together in front (the queueing pose's arms
     // alone, the narrowest of the clips: 20 cm to the side where the walk
