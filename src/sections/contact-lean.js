@@ -33,6 +33,7 @@
  * downloads). Reduced motion: the idle holds still; the act still plays when
  * you ask for it. Motion off: he is not drawn and the button downloads.
  */
+import { asset } from '../core/asset.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { isCoarsePointer } from '../core/device.js';
 import { ClipPlayer } from '../character/clip-player.js';
@@ -64,7 +65,7 @@ class Lean {
   }
 
   async load() {
-    const M = await fetch(BASE + 'manifest.json').then((r) => {
+    const M = await fetch(asset(BASE + 'manifest.json')).then((r) => {
       if (!r.ok) throw new Error(`manifest: ${r.status}`);
       return r.json();
     });
@@ -135,7 +136,7 @@ class Lean {
     this.paper.type = 'button';
     this.paper.className = 'ln-paper';
     this.paper.setAttribute('aria-label', 'Résumé: he’ll bring it to you');
-    this.paper.innerHTML = `<img src="${BASE}paper.webp" alt="" draggable="false">`;
+    this.paper.innerHTML = `<img src="${asset(`${BASE}paper.webp`)}" alt="" draggable="false">`;
     this.tag = document.createElement('p');
     this.tag.className = 'ln-tag';
     this.tag.setAttribute('aria-hidden', 'true');

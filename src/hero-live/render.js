@@ -90,7 +90,7 @@ import {
   vec4,
   vogelDiskSample,
 } from 'three/tsl';
-import { asset } from '../core/asset.js';
+import { quiet } from './quiet.js';
 
 // ------------------------------------------------------------ sampling
 
@@ -192,8 +192,8 @@ function halfToFloat(h) {
 
 export async function loadViewLUT(url = '/hero/live/agx_punchy') {
   const [meta, buf] = await Promise.all([
-    fetch(asset(url + '.json')).then((r) => r.json()),
-    fetch(asset(url + '.bin')).then((r) => r.arrayBuffer()),
+    quiet(url + '.json').then((r) => r.json()),
+    quiet(url + '.bin').then((r) => r.arrayBuffer()),
   ]);
   const n = meta.size;
   const t = new Data3DTexture(new Uint16Array(buf), n, n, n);

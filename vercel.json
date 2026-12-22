@@ -9,7 +9,16 @@
   ],
   "headers": [
     {
-      "source": "/hero/(.*)",
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(hero|about-cameo|work-cameo|contact-lean|shelf-cameo|toolkit-cameo|experience-cameo|case-cameo|outtakes|tab)/(.*)",
       "has": [{ "type": "query", "key": "v" }],
       "headers": [
         {

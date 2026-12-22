@@ -43,6 +43,7 @@
  * Nothing here takes the pointer: the tools work as they do without him.
  * He is here with a mouse, from 1000 px, at full motion.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { BLINK, FrameFiles, Glide, closing, lidsAt } from '../character/frames.js';
@@ -135,7 +136,7 @@ class ToolkitCameo {
     if (!this.is) return;
     const on = (this.here = new AbortController());
     try {
-      this.M ||= await fetch(`${BASE}manifest.json`).then((r) => {
+      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
         if (!r.ok) throw new Error(`manifest: ${r.status}`);
         return r.json().then(widen);
       });

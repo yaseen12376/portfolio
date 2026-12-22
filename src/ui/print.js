@@ -7,10 +7,11 @@
  * whose edges the clip's manifest knows; print.css draws the paper one
  * there. Folded blocks are opened for the print and folded again after.
  */
+import { asset } from '../core/asset.js';
 import { profile } from '../data/profile.js';
 import { esc } from '../core/util.js';
 
-const HIM = '/contact-lean/idle/f_0149.webp';
+const HIM = asset('/contact-lean/idle/f_0149.webp');
 
 export function initPrint() {
   const main = document.querySelector('#main-content');

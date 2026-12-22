@@ -6,6 +6,7 @@
  * from the site's monogram once the page is quiet, so they cost the first
  * load nothing, and with motion off he just looks at you.
  */
+import { asset } from '../core/asset.js';
 import { on } from '../core/signals.js';
 import { motionLevel } from '../core/motion-pref.js';
 
@@ -23,7 +24,7 @@ async function start() {
   const src = Object.fromEntries(
     await Promise.all(
       FACES.map(async (f) => {
-        const blob = await fetch(`/tab/${f}.png`).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f))));
+        const blob = await fetch(asset(`/tab/${f}.png`)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f))));
         return [f, await new Promise((res) => Object.assign(new FileReader(), { onload: (e) => res(e.target.result) }).readAsDataURL(blob))];
       })
     )

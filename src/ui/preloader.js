@@ -7,16 +7,44 @@
  *
  * Deliberately time-boxed. It waits on real progress but hands over after
  * MAX_MS regardless — a preloader that outstays the assets is worse than none.
+ *
+ * Played once: for a returning visitor index.html takes it away before the
+ * first paint, and the hero's own entrance plays straight over its poster.
  */
-import { gsap, EASE } from '../core/motion.js';
+import { gsap, EASE, ScrollTrigger } from '../core/motion.js';
 import { stopScroll, startScroll } from '../core/smooth-scroll.js';
 
 const MIN_MS = 900; // long enough to read the name
 const MAX_MS = 2600; // hard ceiling, even on a slow connection
+const CALM_MS = 900; // with no curtain: the longest the name waits for the page to settle
+
+/**
+ * Loaded, its typeface in, and a moment to spare. The scroll set-up and the
+ * first hero frames all land around the load event, and with no curtain over
+ * them they would show as a hitch in the name rising.
+ */
+async function calm() {
+  if (document.readyState !== 'complete') await new Promise((r) => window.addEventListener('load', r, { once: true }));
+  await document.fonts.ready;
+  await new Promise((resolve) => {
+    if (!window.requestIdleCallback) return setTimeout(resolve, 100); // Safari
+    const look = (idle) => (idle.timeRemaining() > 8 ? resolve() : requestIdleCallback(look));
+    requestIdleCallback(look);
+  });
+}
 
 export function initPreloader({ reduced }) {
   const el = document.querySelector('#preloader');
-  if (!el) return { done: Promise.resolve() };
+  if (!el) {
+    if (reduced) return { done: Promise.resolve() };
+    // From the top, on a reload halfway down as well. Told to GSAP, not to
+    // the browser: at each refresh GSAP sets history.scrollRestoration back
+    // to what it knows, and the page would jump back down once it's laid out.
+    // (project-detail.js wants it this way for the whole visit.)
+    ScrollTrigger.clearScrollMemory('manual');
+    window.scrollTo(0, 0);
+    return { done: Promise.race([calm(), new Promise((r) => setTimeout(r, CALM_MS))]) };
+  }
 
   const counter = el.querySelector('#pre-count');
   const bar = el.querySelector('#pre-bar');

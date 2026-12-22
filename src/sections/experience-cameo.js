@@ -33,6 +33,7 @@
  * or a key. Full motion, with a mouse, from 1000 px; else he sits still, and
  * with motion off he isn't here.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { addSpot } from '../character/spots.js';
@@ -113,7 +114,7 @@ class ExperienceCameo {
     if (!mode) return;
     const off = (this.off = new AbortController());
     try {
-      this.M ||= await fetch(`${BASE}manifest.json`).then((r) => {
+      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
         if (!r.ok) throw new Error(`manifest: ${r.status}`);
         return r.json();
       });
@@ -138,7 +139,7 @@ class ExperienceCameo {
     const him =
       mode === 'live'
         ? `<canvas class="xp-him" aria-hidden="true" width="${Math.round(w * M.px)}" height="${Math.round(h * M.px)}" style="${css}"></canvas><button class="xp-me" type="button" aria-label="Have him raise his mug to you"></button>`
-        : `<img class="xp-him" alt="" aria-hidden="true" src="${BASE}still.webp" style="${css}">`;
+        : `<img class="xp-him" alt="" aria-hidden="true" src="${asset(`${BASE}still.webp`)}" style="${css}">`;
     root.innerHTML = `<i class="xp-place"></i><svg class="xp-line" aria-hidden="true"><defs><linearGradient id="xp-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" y2="0"><stop offset="0"/><stop offset="0.5"/><stop offset="0.8"/><stop offset="1"/></linearGradient></defs><path fill="none" stroke="url(#xp-ink)"/></svg>${him}`;
     this.path = root.querySelector('path');
     this.ink = root.querySelector('linearGradient');

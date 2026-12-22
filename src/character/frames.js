@@ -4,6 +4,8 @@
  * frames are places to be in, and these take him between them.
  */
 
+import { asset } from '../core/asset.js';
+
 /** A number that goes where it's sent in a given time, from whatever speed it has, and stops there. */
 export class Glide {
   constructor(x) {
@@ -48,7 +50,7 @@ export class FrameFiles {
 
   /** All of them in one file, one after another (the manifest says where each is). */
   static async load(base, M) {
-    const r = await fetch(`${base}frames.bin`);
+    const r = await fetch(asset(`${base}frames.bin`));
     if (!r.ok) throw new Error(`frames: ${r.status}`);
     const all = await r.blob();
     if (all.size !== M.bytes) throw new Error(`frames: ${all.size} of ${M.bytes} bytes`);
@@ -141,7 +143,7 @@ export class FrameParts extends FrameFiles {
   }
 
   async add(part) {
-    const r = await fetch(`${this.base}${part}.bin`);
+    const r = await fetch(asset(`${this.base}${part}.bin`));
     if (!r.ok) throw new Error(`${part}: ${r.status}`);
     const all = await r.blob();
     if (all.size !== this.M.bins[part]) throw new Error(`${part}: ${all.size} of ${this.M.bins[part]} bytes`);

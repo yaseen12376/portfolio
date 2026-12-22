@@ -38,6 +38,7 @@
  * Nothing here takes the pointer: the jars work as they do without him. He is
  * here with a mouse, from 1000 px, at full motion.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { FrameParts, closing, lidsAt } from '../character/frames.js';
@@ -108,7 +109,7 @@ class ShelfCameo {
     if (!this.is) return;
     const on = (this.here = new AbortController());
     try {
-      this.M ||= await fetch(`${BASE}manifest.json`).then((r) => {
+      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
         if (!r.ok) throw new Error(`manifest: ${r.status}`);
         return r.json();
       });
@@ -705,7 +706,7 @@ class ShelfCameo {
     const has = this.masks.get(j.id);
     if (has) return has.complete && has.naturalWidth ? has : null;
     const im = new Image();
-    im.src = `${BASE}glass/${j.id}.webp`;
+    im.src = asset(`${BASE}glass/${j.id}.webp`);
     this.masks.set(j.id, im);
     return null;
   }

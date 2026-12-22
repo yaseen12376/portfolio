@@ -17,6 +17,7 @@
  *
  * "Take 3" is this visitor's third visit (src/character/memory.js).
  */
+import { asset } from '../core/asset.js';
 import { icons, esc } from '../core/util.js';
 import { motionLevel } from '../core/motion-pref.js';
 import { credits } from '../data/credits.js';
@@ -35,10 +36,10 @@ export function initCredits({ take = 1 } = {}) {
     <div class="cr-grid">
       <div class="cr-screen">
       <figure class="reel">
-        <img class="reel-still" src="/outtakes/poster.webp" width="1280" height="720" alt="" loading="lazy" decoding="async" />
+        <img class="reel-still" src="${asset('/outtakes/poster.webp')}" width="1280" height="720" alt="" loading="lazy" decoding="async" />
         <video class="reel-video" preload="none" playsinline muted width="1280" height="720" aria-hidden="true" tabindex="-1">
-          <source src="/outtakes/reel.mp4" type="video/mp4" />
-          <track kind="captions" src="/outtakes/reel.vtt" srclang="en" label="Behind the camera" />
+          <source src="${asset('/outtakes/reel.mp4')}" type="video/mp4" />
+          <track kind="captions" src="${asset('/outtakes/reel.vtt')}" srclang="en" label="Behind the camera" />
         </video>
         <p class="reel-cap" aria-hidden="true"></p>
         <button class="reel-btn" type="button" aria-describedby="reel-about">

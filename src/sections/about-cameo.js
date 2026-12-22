@@ -35,6 +35,7 @@
  * it, one still. Motion off: he isn't here. The word is never crooked unless
  * he is there to straighten it.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { brain } from '../character/brain.js';
@@ -103,7 +104,7 @@ class AboutCameo {
     const mode = (this.is = this.mode);
     if (!mode) return;
     try {
-      this.M ||= await fetch(`${BASE}manifest.json`).then((r) => {
+      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
         if (!r.ok) throw new Error(`manifest: ${r.status}`);
         return r.json();
       });

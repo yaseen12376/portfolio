@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
+import { PART, pack, partName } from './src/character/clip-parts.js';
 import { resumeHash } from './scripts/lib/resume.mjs';
 
 const SITE = 'https://portfolio-nu-swart-gv2up4w1vw.vercel.app';
@@ -119,8 +120,8 @@ function resumeGuard() {
   };
 }
 
-/** Folders of public/ whose links carry a version. */
-const VERSIONED = ['hero'];
+/** Folders of public/ whose links carry a version (vercel.json names them too: browsers keep what is in them for a year). */
+const VERSIONED = ['hero', 'about-cameo', 'work-cameo', 'contact-lean', 'shelf-cameo', 'toolkit-cameo', 'experience-cameo', 'case-cameo', 'outtakes', 'tab'];
 
 /** Every folder with files in it (and those inside it) -> a short hash of those files, names and all. */
 function folderVersions(dir, at, out = {}) {
@@ -156,7 +157,8 @@ function publicVersions() {
     name: 'public-versions',
     enforce: 'pre',
     config(_, { command }) {
-      if (command === 'build') for (const d of VERSIONED) folderVersions(resolve('public', d), `/${d}`, versions);
+      const folders = command === 'build' ? VERSIONED.filter((d) => existsSync(resolve('public', d))) : [];
+      for (const d of folders) folderVersions(resolve('public', d), `/${d}`, versions);
       return { define: { __VERSIONS__: JSON.stringify(versions) } };
     },
     transform(code, id) {
@@ -167,8 +169,79 @@ function publicVersions() {
   };
 }
 
+/**
+ * The clips that go to the page a second to a file (src/character/clip-parts.js),
+ * and which of their frames stay files of their own as well: the ones he is
+ * first seen in (ClipPlayer.poster), one of them also printed (src/ui/print.js).
+ */
+const CLIPS = {
+  'about-cameo': ['think/f_0000.webp', 'easy/f_0000.webp'],
+  'work-cameo': ['floor/f_0000.webp'],
+  'contact-lean': ['idle/f_0149.webp'],
+};
+
+function clipParts() {
+  const frames = (dir) => {
+    const files = readdirSync(dir).filter((f) => /^f_\d+\.webp$/.test(f)).sort();
+    files.forEach((f, i) => {
+      if (Number(f.slice(2, -5)) !== i) throw new Error(`${dir}: frame ${i} is missing`);
+    });
+    return files;
+  };
+  const part = (dir, p) => pack(frames(dir).slice(p * PART, (p + 1) * PART).map((f) => readFileSync(join(dir, f))));
+  return {
+    name: 'clip-parts',
+    // Packed from public/, where the encoders go on writing frames; their copies in the build go.
+    async writeBundle(options) {
+      const out = options.dir ?? resolve('dist');
+      for (const [act, alone] of Object.entries(CLIPS)) {
+        for (const clip of readdirSync(resolve('public', act), { withFileTypes: true }).filter((d) => d.isDirectory())) {
+          const [from, to] = [resolve('public', act, clip.name), join(out, act, clip.name)];
+          const files = frames(from);
+          await mkdir(to, { recursive: true });
+          for (let p = 0; p * PART < files.length; p++) await writeFile(join(to, partName(p)), Buffer.concat(part(from, p)));
+          await Promise.all(files.filter((f) => !alone.includes(`${clip.name}/${f}`)).map((f) => rm(join(to, f), { force: true })));
+        }
+      }
+    },
+    configureServer(server) {
+      const link = new RegExp(`^/(${Object.keys(CLIPS).join('|')})/(\\w+)/p${PART}_(\\d+)\\.bin$`);
+      server.middlewares.use((req, res, next) => {
+        const [, act, clip, p] = link.exec(req.url.split('?')[0]) ?? [];
+        if (!act) return next();
+        try {
+          const file = Buffer.concat(part(resolve('public', act, clip), Number(p)));
+          res.setHeader('Content-Type', 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(file);
+        } catch (err) {
+          next(err);
+        }
+      });
+    },
+  };
+}
+
+/** What is in public/ but no visitor's page asks for: kept in the repo, left out of the build. */
+function leaveOut() {
+  return {
+    name: 'leave-out',
+    async writeBundle(options) {
+      const out = options.dir ?? resolve('dist');
+      // The heading's motion test, turned down (src/sections/contact-stage.js).
+      await rm(join(out, 'contact-stage'), { recursive: true, force: true });
+      // The live face's bakes as Blender wrote them: the page has them inside hero.glb. What it loads beside that, hero.json names.
+      const bakes = resolve('public/hero/live/bake');
+      if (!existsSync(bakes)) return;
+      const named = readFileSync(resolve('public/hero/live/hero.json'), 'utf8');
+      const spare = readdirSync(bakes).filter((f) => !named.includes(f));
+      await Promise.all(spare.map((f) => rm(join(out, 'hero/live/bake', f), { force: true })));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [projectPages(), resumeGuard(), publicVersions()],
+  plugins: [projectPages(), resumeGuard(), publicVersions(), clipParts(), leaveOut()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.

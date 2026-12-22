@@ -38,6 +38,7 @@
  * Reduced motion: he leans there without moving, and the act is told in five
  * stills. Motion off: he isn't here, and the diorama isn't either.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { brain } from '../character/brain.js';
@@ -78,7 +79,7 @@ class WorkCameo {
   }
 
   async load() {
-    const M = await fetch(`${BASE}manifest.json`, { signal: this.abort.signal }).then((r) => {
+    const M = await fetch(asset(`${BASE}manifest.json`), { signal: this.abort.signal }).then((r) => {
       if (!r.ok) throw new Error(`manifest: ${r.status}`);
       return r.json();
     });

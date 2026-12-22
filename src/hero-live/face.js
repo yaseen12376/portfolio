@@ -44,7 +44,7 @@ import { loadHero } from './character.js';
 import { Pacer } from './pacer.js';
 import { liveParam } from './capable.js';
 import { STRAND } from './strands.js';
-import { asset } from '../core/asset.js';
+import { quietly } from './quiet.js';
 
 const BASE = '/hero/live/';
 // The trial: a few frames of each way in turn, keeping the first whose
@@ -67,7 +67,7 @@ const DART = { still: 3000, yaw: 2.2, pitch: 1.3, hold: [250, 700], gap: [1200, 
 const rand = (a, b) => a + Math.random() * (b - a);
 
 function plateTexture(url) {
-  return new TextureLoader().loadAsync(asset(url)).then((t) => {
+  return quietly(new TextureLoader(), url).then((t) => {
     t.colorSpace = NoColorSpace; // display values, composited as they are (render.js)
     t.flipY = false;
     t.minFilter = t.magFilter = LinearFilter;

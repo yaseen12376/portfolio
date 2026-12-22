@@ -11,9 +11,10 @@
  * 986 x 928, so Contact's 461 frames would be 1.7 GB decoded. Kept as <img>
  * elements, the browser holds what fits in its decode cache and decodes the
  * rest again inside drawImage, on the main thread, as each frame is drawn.
- * Here the compressed files are fetched once and kept (~30 kB a frame) and
- * decoded off the main thread (createImageBitmap) a second ahead of the
- * playhead along the path it will take; bitmaps behind it are closed.
+ * Here the compressed files are fetched once, a second of them at a time
+ * (clip-parts.js), and kept (~30 kB a frame), and decoded off the main
+ * thread (createImageBitmap) a second ahead of the playhead along the path
+ * it will take; bitmaps behind it are closed.
  * A frame that isn't decoded in time is held, never skipped (`stats.stalls`
  * counts the holds).
  *
@@ -59,11 +60,13 @@
  * playback runs while it is on screen, and every bitmap is closed when it is
  * far away again (the compressed files stay).
  */
+import { asset } from '../core/asset.js';
+import { PART, partName, unpack } from './clip-parts.js';
 
 const AHEAD = 24; // frames decoded ahead of the playhead (1 s at 24 fps)
 const LEAD = 8; // frames of a waiting cut decoded before it
 const DECODING = 3; // decodes in flight
-const FETCHING = 6; // downloads in flight
+const FETCHING = 2; // downloads in flight, of a clip that isn't wanted yet
 
 const ORIGIN = [0, 0];
 
@@ -120,7 +123,7 @@ export class ClipPlayer {
     this.onEvent = onEvent;
 
     this.blobs = new Map();
-    this.fetching = new Map();
+    this.parts = new Map(); // what is coming, or came: a second of a clip each
     this.bitmaps = new Map();
     this.decoding = new Set();
     this.wanted = new Set();
@@ -152,43 +155,48 @@ export class ClipPlayer {
   }
 
   // ------------------------------------------------------------- loading
-  blob(c, k) {
-    const key = id(c, k);
-    if (this.blobs.has(key)) return Promise.resolve(this.blobs.get(key));
-    if (!this.fetching.has(key)) {
-      const url = this.url(c, k);
-      const p = fetch(url)
-        .then((r) => {
-          if (!r.ok) throw new Error(`${url}: ${r.status}`);
-          return r.blob();
-        })
-        .then((b) => {
-          this.blobs.set(key, b);
-          this.fetching.delete(key);
+  /** Part `p` of `c` (clip-parts.js), its frames kept as they come. */
+  part(c, p) {
+    const key = id(c, p);
+    if (!this.parts.has(key)) {
+      const url = asset(`${this.base}${this.clips[c].dir ?? c}/${partName(p)}`);
+      const coming = fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`${url}: ${r.status}`);
+        return unpack(r, (i, file) => {
+          this.blobs.set(id(c, p * PART + i), file);
           this.pump();
-          return b;
-        })
-        .catch((e) => {
-          this.fetching.delete(key);
-          throw e;
         });
-      this.fetching.set(key, p);
+      });
+      coming.catch(() => setTimeout(() => this.parts.delete(key), 1000)); // whoever wants it after that asks again
+      this.parts.set(key, coming);
     }
-    return this.fetching.get(key);
+    return this.parts.get(key);
   }
 
-  /** Every frame of `c`, downloaded from frame `from` on (wrapping). */
+  /** Frame `k`'s file is here, or on its way. */
+  blob(c, k) {
+    return this.blobs.has(id(c, k)) ? Promise.resolve() : this.part(c, Math.floor(k / PART));
+  }
+
+  /** Every frame of `c`, downloaded from the part with frame `from` on (wrapping). */
   load(c, from = 0) {
-    const { n } = this.clips[c];
+    const n = Math.ceil(this.clips[c].n / PART);
+    const first = Math.floor(from / PART);
     return pool(
-      Array.from({ length: n }, (_, i) => () => this.blob(c, (from + i) % n)),
+      Array.from({ length: n }, (_, i) => () => this.part(c, (first + i) % n)),
       FETCHING,
     );
   }
 
-  /** The current frame, fetched, decoded and drawn: he's there before the rest loads. */
+  /**
+   * The current frame, fetched, decoded and drawn: he's there before the rest
+   * loads. The frames he is first seen in are files of their own as well
+   * (CLIPS, vite.config.js), and on a phone that is all there is to load.
+   */
   async poster() {
     const { clip, k } = this.cur;
+    const r = await fetch(asset(this.url(clip, k)));
+    if (r.ok) this.blobs.set(id(clip, k), await r.blob());
     await this.ready(clip, k, 1);
     this.draw(true);
   }
