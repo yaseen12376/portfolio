@@ -1456,7 +1456,9 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .tour-step { position: relative; min-width: 0; border-top: 2px solid var(--line-strong); }
 .tour-step,
 .tour-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.tour-step { padding-top: 11px; }
+/* (As high from the start as with its button in it, or the whole stage moves
+   at the moment its diorama goes live.) */
+.tour-step { min-height: 57px; padding-top: 11px; }
 .tour-btn { width: 100%; min-height: 44px; text-align: left; }
 .tour-n { font-size: 0.75rem; line-height: 1; color: var(--text-3); transition: color var(--t); }
 .tour-t { font-size: 0.875rem; line-height: 1.35; color: var(--text-2); transition: color var(--t); }
