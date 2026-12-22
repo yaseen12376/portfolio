@@ -6,23 +6,26 @@
  *
  * And it is done while the page rests. Not all of it can be cut: a big
  * picture's place on the graphics card takes the browser up to a tenth of a
- * second, which nobody sees while they read, and everybody while the page
- * moves. Until then a scene's loop plays on.
+ * second, which nobody sees while they read, and everybody while they scroll
+ * or turn a scene. Until then a scene's loop plays on.
  */
 
 /** Work in one stretch (ms): what a 60 Hz frame has to spare. */
 const STRETCH = 5;
-/** The page rests when nothing has moved it for this long (ms): more than from one notch of a wheel to the next. */
+/** The page rests when nobody has moved it for this long (ms): more than from one notch of a wheel to the next. */
 const REST = 250;
 
 /** When the next picture has been drawn; the next task, where the page draws none (a hidden tab). */
 export const nextFrame = () => new Promise((r) => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => setTimeout(r))));
 
 let moved = -Infinity;
-// (The wheel and the finger say so a frame or two before the page moves.)
-for (const sign of ['scroll', 'wheel', 'touchmove']) addEventListener(sign, () => (moved = performance.now()), { passive: true });
+const stir = () => (moved = performance.now());
+addEventListener('scroll', stir, { passive: true });
+// (The wheel and the finger say so a frame or two before the page moves. Heard on the way in, before anyone can keep them.)
+for (const sign of ['wheel', 'touchmove']) addEventListener(sign, stir, { passive: true, capture: true });
+addEventListener('pointermove', (e) => e.buttons && stir(), { passive: true, capture: true });
 
-/** Someone is scrolling. */
+/** Someone is scrolling, or dragging something. */
 export const moving = () => performance.now() - moved < REST;
 
 /** When nobody is. */
