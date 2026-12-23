@@ -7,6 +7,7 @@ import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
 import { PART, pack, partName } from './src/character/clip-parts.js';
+import { packLive, packVersion } from './scripts/lib/live-pack.mjs';
 import { resumeHash } from './scripts/lib/resume.mjs';
 
 const SITE = 'https://portfolio-nu-swart-gv2up4w1vw.vercel.app';
@@ -159,6 +160,8 @@ function publicVersions() {
     config(_, { command }) {
       const folders = command === 'build' ? VERSIONED.filter((d) => existsSync(resolve('public', d))) : [];
       for (const d of folders) folderVersions(resolve('public', d), `/${d}`, versions);
+      // (The live face's files are packed: another way of packing is another file.)
+      for (const at in versions) if (at.startsWith('/hero/live')) versions[at] += packVersion().slice(0, 4);
       return { define: { __VERSIONS__: JSON.stringify(versions) } };
     },
     transform(code, id) {
@@ -230,18 +233,27 @@ function leaveOut() {
       const out = options.dir ?? resolve('dist');
       // The heading's motion test, turned down (src/sections/contact-stage.js).
       await rm(join(out, 'contact-stage'), { recursive: true, force: true });
-      // The live face's bakes as Blender wrote them: the page has them inside hero.glb. What it loads beside that, hero.json names.
-      const bakes = resolve('public/hero/live/bake');
-      if (!existsSync(bakes)) return;
-      const named = readFileSync(resolve('public/hero/live/hero.json'), 'utf8');
-      const spare = readdirSync(bakes).filter((f) => !named.includes(f));
-      await Promise.all(spare.map((f) => rm(join(out, 'hero/live/bake', f), { force: true })));
+    },
+  };
+}
+
+/** The live face's files as the page gets them (src/hero-live/packed.js), in place of the ones Blender wrote. */
+function livePack() {
+  return {
+    name: 'live-pack',
+    async writeBundle(options) {
+      const [from, to] = [resolve('public/hero/live'), join(options.dir ?? resolve('dist'), 'hero/live')];
+      if (!existsSync(from)) return;
+      const files = await packLive(from);
+      await rm(to, { recursive: true, force: true });
+      await mkdir(join(to, 'bake'), { recursive: true });
+      await Promise.all(files.map(([name, file]) => writeFile(join(to, name), file)));
     },
   };
 }
 
 export default defineConfig({
-  plugins: [projectPages(), resumeGuard(), publicVersions(), clipParts(), leaveOut()],
+  plugins: [projectPages(), resumeGuard(), publicVersions(), clipParts(), leaveOut(), livePack()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.

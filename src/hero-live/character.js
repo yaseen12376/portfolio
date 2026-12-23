@@ -499,6 +499,7 @@ export class Character {
   }
 
   setHand(which) {
+    if (!this.hands.open) return; // (the page's file has the closed one only: scripts/lib/live-pack.mjs)
     if (this.hands.fist) this.hands.fist.visible = which !== 'open';
     if (this.hands.open) this.hands.open.visible = which === 'open';
   }
