@@ -261,9 +261,12 @@ const frag = (steps) => /* glsl */ `
   }
 
 
+  // (The frame is read by textureLod: its one level, asked for by name. In
+  // loops and branches texture2D's own choice of a level is undefined, and
+  // Intel's driver drew bright green threads through a lifted glass with it.)
   // The frame's depth (0..1) at a place on screen (0..1), and a depth as
   // view z (negative ahead).
-  float depthAt(vec2 uv) { return texture2D(tDepth, uv * uvScale).x; }
+  float depthAt(vec2 uv) { return textureLod(tDepth, uv * uvScale, 0.0).x; }
   float viewZ(float d) { return clipNF.x * clipNF.y / ((clipNF.y - clipNF.x) * d - clipNF.y); }
 
   // Where a place inside the jar (world x, z) is on the ground map: turned
@@ -399,7 +402,7 @@ const frag = (steps) => /* glsl */ `
       // Through a see-through part: from in front of it to just behind it
       // (not round behind its edge, well back).
       if (look && glance.x < 0.0) {
-        float gd = texture2D(tSeeDepth, s.xy * uvScale).x;
+        float gd = textureLod(tSeeDepth, s.xy * uvScale, 0.0).x;
         bool gb = gd < s.z;
         if (gb && clear && viewZ(gd) + c.w < tol) glance = s.xy;
         clear = !gb;
@@ -520,19 +523,19 @@ const frag = (steps) => /* glsl */ `
     // that is the same one. Down, the frame has none: update().)
     vec4 film = vec4(0.0);
     #ifdef SEE_THROUGH
-    if (glance.x >= 0.0 && (down > 0.5 || !(met && texture2D(tSeeDepth, hit.xy * uvScale).x < depthAt(hit.xy)))) {
-      film = texture2D(tSeeColor, glance * uvScale);
+    if (glance.x >= 0.0 && (down > 0.5 || !(met && textureLod(tSeeDepth, hit.xy * uvScale, 0.0).x < depthAt(hit.xy)))) {
+      film = textureLod(tSeeColor, glance * uvScale, 0.0);
     }
     #endif
     if (met) {
-      seen = texture2D(tColor, hit.xy * uvScale);
+      seen = textureLod(tColor, hit.xy * uvScale, 0.0);
     } else if (abs(hit.z - 3.0) < 0.5) {
       // Through something hidden: what it was coming up on where it went
       // out of sight (it was in front of that, nearing it), not the far
       // wall's dark, which drew a black patch there. (Lifted, out by the
       // open foot, the frame shows through, as for nothing met.)
       met = tOut < 1e2 || down > 0.5;
-      if (met) seen = texture2D(tColor, hit.xy * uvScale);
+      if (met) seen = textureLod(tColor, hit.xy * uvScale, 0.0);
     } else if (hidden) {
       // Hidden where it ended: into ground the frame cannot show (behind the
       // lander, round behind a hill), as the ground map has it; in by the
@@ -546,10 +549,10 @@ const frag = (steps) => /* glsl */ `
       met = seen.a > 0.5;
       if (seen.a < -0.5) {
         vec4 cg = viewProj * vec4(seen.xyz, 1.0);
-        seen = texture2D(tColor, (cg.xy / cg.w * 0.5 + 0.5) * uvScale);
+        seen = textureLod(tColor, (cg.xy / cg.w * 0.5 + 0.5) * uvScale, 0.0);
         met = true;
       } else if (!met && tOut > 1e2 && down > 0.5 && P.y + T.y * span.y < room.y) {
-        seen = texture2D(tColor, hit.xy * uvScale);
+        seen = textureLod(tColor, hit.xy * uvScale, 0.0);
         met = true;
       } else if (!met && tOut < 1e2 && hit.z > 3.5) {
         // Gone behind something, past what it was nearing, and down on no
@@ -592,7 +595,7 @@ const frag = (steps) => /* glsl */ `
         // Out of the jar (it is convex: nothing inside it is met again).
         vec2 none;
         vec3 h2 = march(E, T2, clipBox(E, T2, outMin, outMax, vec2(0.0, 1.2)), jit, false, none);
-        if (h2.z > 0.5 && h2.z < 1.5) seen += texture2D(tColor, h2.xy * uvScale) * (1.0 - rFar);
+        if (h2.z > 0.5 && h2.z < 1.5) seen += textureLod(tColor, h2.xy * uvScale, 0.0) * (1.0 - rFar);
       }
     }
     seen = film + seen * (1.0 - film.a);
