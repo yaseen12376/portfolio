@@ -29,6 +29,7 @@
  *
  * With a mouse, at full motion. Nothing here takes the pointer.
  */
+import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { FrameParts, closing, lidsAt } from '../character/frames.js';
@@ -44,6 +45,7 @@ const EASY = 10; // his breathing, frames a second
 const DUE = 1e-4; // s: a frame this near its time is due
 const SOON = 0.9; // s he stands there before he presents it
 const SETTLE = 0.7; // s he stands by the arrow before he shows you on
+const CLEARS = 18; // frames, from where he lifts the glass off its base, in which it stops bending what is in it
 const SEEN = { present: 'case-presented', next: 'case-next' }; // once a visit
 
 // In parts of the jar's box: what of it the jar itself takes to the right of its middle, and the gaps he keeps.
@@ -84,7 +86,7 @@ let store = null;
 let got = null;
 export function loadCaseCameo() {
   if (!caseCameoWanted()) return Promise.resolve(null);
-  return (store ??= fetch(`${BASE}manifest.json`)
+  return (store ??= fetch(asset(`${BASE}manifest.json`))
     .then((r) => {
       if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw new Error(`manifest: ${r.status}`);
       return r.json();
@@ -374,7 +376,8 @@ class ByTheJar extends Him {
     return {
       m: [q[0], q[1], q[2], 0, q[3], q[4], q[5], 0, q[6], q[7], q[8], 0, q[9], q[10], q[11], 1],
       x: i <= c0 ? clamp((i - m0) / (c0 - m0), 0, 1) : i < c1 ? 1 : clamp((m1 - i) / (m1 - c1), 0, 1),
-      bend: i <= c0 ? 1 - smooth(c0 - 24, c0 - 4, i) : i < c1 ? 0 : smooth(c1 + 4, c1 + 24, i),
+      // (Gone while it goes straight up, before he tips it: of what a tipped glass bends, the frame holds only scraps.)
+      bend: i <= c0 ? 1 - smooth(m0, m0 + CLEARS, i) : i < c1 ? 0 : smooth(m1 - CLEARS, m1, i),
       own: !off,
       done: !this.want && !off && !this.holds,
     };
