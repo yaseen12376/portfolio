@@ -69,25 +69,46 @@ const _q = new Quaternion();
 const _s = new Vector3();
 
 export class Stage {
-  constructor(meta, character) {
+  /**
+   * keep: a stop's lights are made once and stay (the page, where nothing
+   * about them changes; the bench makes them again at every set). three.js
+   * files the programs it builds by the scene and its lights: in one scene,
+   * with new lights at every stop, all of his (17) were built again each time
+   * the scroll went from one end of the hero to the other, a second's wait.
+   */
+  constructor(meta, character, { keep = false } = {}) {
     this.meta = meta;
     this.character = character;
-    this.scene = new Scene();
-    this.scene.add(character.root);
     this.camera = new PerspectiveCamera(30, 16 / 9, 0.02, 60);
-    this.lights = new Object3D();
-    this.scene.add(this.lights);
-    this.ambient = new HemisphereLight(0x8a6a7a, 0x2a1210, LIGHT.ambient);
-    this.scene.add(this.ambient);
-    this.floor = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: LIGHT.shadow }));
-    this.floor.rotation.x = -Math.PI / 2;
-    this.floor.receiveShadow = true;
-    this.scene.add(this.floor);
+    this.keep = keep;
+    this.rooms = {};
+    this.marks = {}; // what is noted on a scene is about him, who is in all of them (render.js figureBlending)
+    this._room('top');
     this.which = null;
+  }
+
+  /** The stop's scene with its lights and floor, and him in it. */
+  _room(which) {
+    const at = this.keep ? which : 'one';
+    if (!this.rooms[at]) {
+      const scene = new Scene();
+      scene.userData = this.marks;
+      const lights = new Object3D();
+      const ambient = new HemisphereLight(0x8a6a7a, 0x2a1210, LIGHT.ambient);
+      const floor = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: LIGHT.shadow }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(lights, ambient, floor);
+      this.rooms[at] = { scene, lights, ambient, floor, lit: false };
+    }
+    const { scene, lights, ambient, floor } = (this.room = this.rooms[at]);
+    Object.assign(this, { scene, lights, ambient, floor });
+    if (this.character.root.parent !== scene) scene.add(this.character.root);
   }
 
   set(which) {
     this.which = which;
+    this._room(which);
     const fr = this.meta.frames[which];
     const c = fr.camera;
     _m.fromArray(c.matrix).decompose(_p, _q, _s);
@@ -104,6 +125,23 @@ export class Stage {
     const gains = this.character.baked ? LIGHT.bakedGains : LIGHT.gains;
     if (gains?.[which] !== undefined && !LIGHT.gainLocked) LIGHT.gain = gains[which];
     this.character.setStop?.(which);
+    if (!this.room.lit) this._light(fr);
+    this.room.lit = this.keep;
+    this.ambient.intensity = LIGHT.ambient;
+    this.floor.material.opacity = LIGHT.shadow;
+    this.floor.visible = LIGHT.shadow > 0;
+    // The floor: where his soles are (the root bone stands on it).
+    const root = this.character.bone('root');
+    this.character.root.updateMatrixWorld(true);
+    this.floor.position.y = root ? root.getWorldPosition(_p).y + 0.001 : 0;
+    const v = this.meta.render;
+    this._exposure = Math.pow(2, v.exposure || 0);
+    this._strandsLit = false; // the hair's self-shadowing, at the next render
+  }
+
+  /** The stop's lights, as Blender has them. */
+  _light(fr) {
+    const cam = this.camera;
     this.lights.clear();
     for (const [name, L] of Object.entries(fr.lights)) {
       const col = new Color().setRGB(L.color[0], L.color[1], L.color[2]);
@@ -181,16 +219,6 @@ export class Stage {
       l.shadow.camera.near = 0.2;
       l.shadow.camera.far = 40;
     });
-    this.ambient.intensity = LIGHT.ambient;
-    this.floor.material.opacity = LIGHT.shadow;
-    this.floor.visible = LIGHT.shadow > 0;
-    // The floor: where his soles are (the root bone stands on it).
-    const root = this.character.bone('root');
-    this.character.root.updateMatrixWorld(true);
-    this.floor.position.y = root ? root.getWorldPosition(_p).y + 0.001 : 0;
-    const v = this.meta.render;
-    this._exposure = Math.pow(2, v.exposure || 0);
-    this._strandsLit = false; // the hair's self-shadowing, at the next render
   }
 
   /** The stop's pose is the one Cycles baked: what the live hair shadow is measured from. */
@@ -212,6 +240,17 @@ export class Stage {
   renderTemporal(hr, temporal) {
     this._strandsLit = true;
     hr.renderTemporal(this.scene, this.camera, this.meta.frames[this.which].camera, this._prep(hr, false), temporal);
+  }
+
+  /** All that his first picture needs, made ready a piece at a time (render.js prepare). */
+  async prepare(hr, { per, turn }) {
+    this._strandsLit = true; // (its light comes a share a frame: renderTemporal)
+    for (const m of this.character.strands ?? []) {
+      await turn();
+      await m.userData.prepare?.(hr.renderer);
+    }
+    const lights = this.lights.children.filter((l) => l.isLight);
+    await hr.prepare(this.scene, this.camera, this.meta.frames[this.which].camera, { lights, shadows: lights.filter((l) => l.castShadow) }, { per, turn });
   }
 
   _prep(hr, settle) {

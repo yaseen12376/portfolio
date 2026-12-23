@@ -45,6 +45,7 @@ import { Pacer } from './pacer.js';
 import { liveParam } from './capable.js';
 import { STRAND } from './strands.js';
 import { quietly } from './quiet.js';
+import { moving, rest, turn } from '../three/pace.js';
 
 const BASE = '/hero/live/';
 // The trial: a few frames of each way in turn, keeping the first whose
@@ -88,7 +89,8 @@ export class LiveFace {
         face.dispose();
         return null;
       }
-      return face;
+      await face._second();
+      return face.disposed ? null : face;
     } catch (err) {
       face.dispose();
       throw err;
@@ -151,7 +153,7 @@ export class LiveFace {
     const [top, end] = await Promise.all([plateTexture(`${BASE}plate_top.png`), plateTexture(`${BASE}plate_end.png`)]);
     this.plates = { top, end };
     this.ch = ch;
-    this.stage = new Stage(ch.meta, ch);
+    this.stage = new Stage(ch.meta, ch, { keep: true });
     this.hero = new LiveHero(ch, this.stage);
     this._size();
     this._onResize = () => this._size();
@@ -233,8 +235,9 @@ export class LiveFace {
     this._setStop('top');
     this.hero.frozen = true;
     this.hero.update(0);
-    // The first frames build the pipelines and the hair's light: not counted.
-    await this.hr.gpuTime(() => this.stage.render(this.hr, { settle: true }));
+    // (Whoever is scrolling has the graphics card to themselves until they
+    // stop: turn, rest. A frame timed beside a scroll would count both.)
+    await this.stage.prepare(this.hr, { per: TRIAL.ways[0].per, turn });
     const pick = (w) => {
       this.hr.samples = this.stats.samples = w.samples;
       this.stats.per = w.per;
@@ -242,18 +245,41 @@ export class LiveFace {
       return true;
     };
     if (liveParam() === '1') return pick(TRIAL.ways[0]);
+    // Not counted: the frames that light the hair, a share each; then the
+    // first of each way, and the first two after a scroll.
+    let warm = STRAND.shares;
     for (const w of TRIAL.ways) {
       this.hr.samples = w.samples;
       const run = () => this.stage.renderTemporal(this.hr, { per: w.per });
-      await this.hr.gpuTime(run);
-      const times = [];
-      for (let i = 0; i < TRIAL.frames; i++) times.push(await this.hr.gpuTime(run));
+      let times = [];
+      while (times.length < TRIAL.frames) {
+        if (this.disposed) return false;
+        if (moving()) {
+          await rest();
+          times = [];
+          warm = Math.max(warm, 2);
+        }
+        const ms = await this.hr.gpuTime(run);
+        if (warm > 0) warm--;
+        else if (!moving()) times.push(ms);
+      }
       times.sort((a, b) => a - b);
       const median = times[Math.floor(times.length / 2)];
       this.stats.trialMs.push([`${w.per}/${w.samples}`, +median.toFixed(1)]);
       if (median <= TRIAL.budget) return pick(w);
+      warm = 1;
     }
     return false;
+  }
+
+  /** His other stop made ready as well: else that is done when the scroll arrives there. */
+  async _second() {
+    this._setStop('end');
+    this.hero.frozen = true;
+    this.hero.update(0);
+    await this.stage.prepare(this.hr, { per: this.stats.per, turn });
+    this.hero.frozen = false;
+    this._setStop('top');
   }
 
   /** Show him for this stop ('top' | 'end'), or null to give the frame back:

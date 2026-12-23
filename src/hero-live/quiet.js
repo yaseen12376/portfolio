@@ -23,14 +23,14 @@ let ids = 0;
 const waiting = new Map();
 
 /** One worker for them all, gone when it has had nothing to do for a while. */
-function unpacked(url) {
+function ask(job) {
   if (!worker) {
     worker = new Worker(new URL('./unpack.worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data: { id, file, error } }) => {
+    worker.onmessage = ({ data: { id, got, error } }) => {
       const { yes, no } = waiting.get(id);
       waiting.delete(id);
       if (error) no(new Error(error));
-      else yes(file);
+      else yes(got);
       if (!--left) setTimeout(() => left || (worker?.terminate(), (worker = null)), 5000);
     };
     worker.onerror = (e) => {
@@ -44,17 +44,26 @@ function unpacked(url) {
   return new Promise((yes, no) => {
     const id = ids++;
     waiting.set(id, { yes, no });
-    worker.postMessage({ id, url: new URL(url, location.href).href });
+    worker.postMessage({ id, ...job });
   });
 }
 
-const file = async (path) => (/\.pack\b/.test(link(path)) ? unpacked(link(path)) : (await quiet(path)).arrayBuffer());
+const whole = (path) => new URL(link(path), location.href).href; // (a worker's own address is another)
+
+const file = async (path) => (/\.pack\b/.test(link(path)) ? ask({ url: whole(path) }) : (await quiet(path)).arrayBuffer());
 
 /** A file's bytes, handed over in a turn of its own: taking them apart is work on the page's thread, so while nobody scrolls, and one file a picture. */
 export async function bytes(path) {
   const b = await file(path);
   await turn();
   return b;
+}
+
+/** A hair's files, worked out (hair-work.js): paths { strands, fx, skin }, the last two or not. */
+export async function hair(paths, info, want) {
+  const got = await ask({ hair: Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, p && whole(p)])), info, want });
+  await turn();
+  return got;
 }
 
 /**

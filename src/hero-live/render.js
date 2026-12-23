@@ -507,6 +507,49 @@ export class HeroRenderer {
     this._outTemporal.render(R);
   }
 
+  /**
+   * Everything renderTemporal's first frame would have to make, made ready
+   * before it, a piece at a time (`turn`: until the page has a moment). All at
+   * once it is over a second of the browser's graphics process, and the
+   * page's own pictures wait behind it, wherever the visitor has scrolled to.
+   *
+   * Each part's program is built on a side thread. Its shadow's can't be
+   * (three.js builds those when it draws them), nor the passes that average
+   * the frames, so those are drawn once, one at a time, where nobody sees it.
+   */
+  async prepare(scene, camera, cam, opts, { per, turn }) {
+    const R = this.renderer;
+    const at = async (rt, fn) => {
+      await turn();
+      R.setRenderTarget(rt);
+      await fn();
+    };
+    this._ring(Math.max(1, Math.ceil(this.samples / per)));
+    this._begin(scene, camera, cam, opts);
+    this._end();
+    const parts = [];
+    scene.traverseVisible((o) => o.isMesh && o.layers.test(camera.layers) && parts.push(o));
+    for (const o of parts) await at(this.sampleRT, () => R.compileAsync(o, camera, scene));
+    for (const o of parts) o.visible = false;
+    try {
+      for (const o of parts) {
+        if (!o.castShadow) continue;
+        o.visible = true;
+        await at(this.sampleRT, () => {
+          for (const l of opts.shadows) l.shadow.needsUpdate = true;
+          R._nodes.nodeFrame.update();
+          R.render(scene, camera);
+        });
+        o.visible = false;
+      }
+    } finally {
+      for (const o of parts) o.visible = true;
+    }
+    await at(this.ring[0], () => this._accQuad.render(R));
+    if (this._sumPass) await at(this._sumRT, () => this._sumPass.render(R));
+    await at(null, () => this._outTemporal.render(R));
+  }
+
   /** The last frames' mean as the machine sees it, between this.seen's
    * heights: the picture grey and dark, his coverage filled with the class's
    * colour over his own light and shade, and a line round its edge. */
