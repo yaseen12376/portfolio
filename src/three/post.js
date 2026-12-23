@@ -208,6 +208,8 @@ export class Post {
       samples: this.msaa,
       depthBuffer: true,
       depthTexture: this.depth ? new DepthTexture(W, H) : null,
+      // (Only for an overlay: render().)
+      resolveDepthBuffer: false,
     });
     // An overlay reads the scene's resolved colour while drawing into its
     // multisampled buffers; drawn straight into the texture (a browser that
@@ -267,6 +269,9 @@ export class Post {
     this.rtScene.viewport.set(0, 0, w, h);
     this.rtScene.scissor.set(0, 0, w, h);
     this.rtScene.scissorTest = true;
+    // three flattens a multisampled target's depth with its colour unless told
+    // not to: 0.4 ms a picture on an integrated card, and only an overlay reads it.
+    this.rtScene.resolveDepthBuffer = !!over;
     r.setRenderTarget(this.rtScene);
     r.setClearColor(0x000000, 0);
     r.clear(true, true, false);
@@ -277,6 +282,7 @@ export class Post {
     // and depth as they stand (resolved), so the scene is drawn only once.
     if (over) {
       over.prepare(this.rtScene.texture, this.rtScene.depthTexture, camera, w, h, W, H);
+      this.rtScene.resolveDepthBuffer = false; // (it has what it reads)
       const mask = camera.layers.mask;
       const auto = r.autoClear;
       camera.layers.set(over.layer);

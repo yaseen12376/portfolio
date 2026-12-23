@@ -107,6 +107,9 @@ class Engine {
     r.toneMapping = NeutralToneMapping;
     r.outputColorSpace = SRGBColorSpace;
     r.info.autoReset = false;
+    // Asking the driver for each shader's messages holds the page up while it
+    // answers: for whoever writes the shaders, not for a visitor.
+    r.debug.checkShaderErrors = import.meta.env.DEV;
     // Figures and moving pieces cast real shadows onto the baked floor (the
     // static set's shadows are in its lightmap already).
     r.shadowMap.enabled = true;
