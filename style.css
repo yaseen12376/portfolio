@@ -180,6 +180,30 @@ html.js #preloader {
   transform-origin: left;
 }
 
+/* A sample of each costly effect, drawn while the curtain is up so that none
+   is met for the first time in a scroll (src/ui/first-draw.js). The covers are
+   the curtain's colour, and just short of opaque: under an opaque one the
+   browser would skip them. It takes two for nothing to show. */
+.first-draw { position: absolute; left: 0; top: 0; width: 940px; max-width: 100%; height: 300px; overflow: hidden; pointer-events: none; font: 600 18px/1.1 var(--font); }
+.first-draw + .pre-inner { position: relative; }
+.first-draw > * { position: absolute; will-change: transform; }
+.first-draw > p { padding: 4px; }
+.first-draw > p b { position: absolute; left: 12px; top: 8px; will-change: transform; }
+.first-draw > :is(.trk-c, .trk-tag) { left: 460px; top: 40px; opacity: 1; }
+.first-draw > .reel { left: 520px; top: 40px; width: 110px; }
+.first-draw > .reel + .reel { left: 640px; }
+.first-draw > .reel + .reel + .reel { left: 760px; }
+.fd-turn { top: 180px; }
+.fd-turn .form-wrap { width: 130px; padding: 8px; }
+.fd-turn textarea { width: 100px; height: 30px; }
+.fd-faded { opacity: 0.6; }
+.first-draw > .fd-faded { left: 460px; top: 90px; }
+.fd-room { display: block; width: 60px; height: 40px; background: linear-gradient(180deg, var(--bg) 0, #120f1e 10%, #18132c 70%, #0e0c16 70%, #0a0a0c 86%, var(--bg) 100%); }
+.fd-clip { position: relative; width: 70px; height: 40px; border-radius: 14px; overflow: hidden; }
+.fd-clip > * { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; opacity: 0.6; }
+.fd-clip b { inset: -10px 10px 14px -20px; width: auto; height: auto; opacity: 1; background: #222; box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.8); }
+.first-draw > .fd-cover { inset: 0; background: var(--bg-deep); opacity: 0.998; }
+
 /* ────────────────────────────── nav ────────────────────────────── */
 
 .nav {

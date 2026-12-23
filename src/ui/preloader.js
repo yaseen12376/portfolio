@@ -13,9 +13,11 @@
  */
 import { gsap, EASE, ScrollTrigger } from '../core/motion.js';
 import { stopScroll, startScroll } from '../core/smooth-scroll.js';
+import { firstDraw } from './first-draw.js';
 
 const MIN_MS = 900; // long enough to read the name
 const MAX_MS = 2600; // hard ceiling, even on a slow connection
+const DRAW_MS = 500; // the longest the curtain stays for firstDraw alone
 const CALM_MS = 900; // with no curtain: the longest the name waits for the page to settle
 
 /**
@@ -56,6 +58,7 @@ export function initPreloader({ reduced }) {
 
   stopScroll();
   window.scrollTo(0, 0);
+  const drawn = firstDraw(el);
 
   const state = { v: 0 };
   const started = performance.now();
@@ -73,8 +76,17 @@ export function initPreloader({ reduced }) {
     },
   });
 
-  let settled = false;
+  let settled = false; // the lift has been decided on
+  let gone = false; // and the curtain is off the page
   const done = new Promise((resolve) => {
+    const end = () => {
+      if (gone) return;
+      gone = true;
+      el.remove();
+      startScroll();
+      resolve();
+    };
+
     /**
      * Hard removal, independent of GSAP.
      *
@@ -84,20 +96,19 @@ export function initPreloader({ reduced }) {
      * staring at a black screen with no way out. This runs on a plain timer.
      */
     const bail = () => {
-      if (settled) return;
       settled = true;
       tick.kill();
-      el.remove();
-      startScroll();
-      resolve();
+      end();
     };
-    setTimeout(bail, MAX_MS + 1200);
+    setTimeout(bail, MAX_MS + DRAW_MS + 1200);
 
     const finish = () => {
       if (settled) return;
       const elapsed = performance.now() - started;
       const wait = Math.max(0, MIN_MS - elapsed);
-      gsap.delayedCall(wait / 1000, () => {
+      // (The browser's clock, not GSAP's: that one stands still through a long frame, and firstDraw's first is one.)
+      setTimeout(async () => {
+        await Promise.race([drawn, new Promise((r) => setTimeout(r, DRAW_MS))]);
         if (settled) return;
         settled = true;
         tick.kill();
@@ -105,13 +116,7 @@ export function initPreloader({ reduced }) {
         if (bar) bar.style.transform = 'scaleX(1)';
 
         gsap
-          .timeline({
-            onComplete: () => {
-              el.remove();
-              startScroll();
-              resolve();
-            },
-          })
+          .timeline({ onComplete: end })
           .to(el.querySelectorAll('.pre-row'), {
             yPercent: -110,
             duration: 0.6,
@@ -119,7 +124,7 @@ export function initPreloader({ reduced }) {
             stagger: 0.06,
           })
           .to(el, { yPercent: -100, duration: 0.8, ease: EASE.expo }, '-=0.35');
-      });
+      }, wait);
     };
 
     if (document.readyState === 'complete') finish();
