@@ -1,15 +1,22 @@
 /**
  * The work section on the real page, end to end, on the real GPU:
  *
- *   node scripts/qa/site.mjs [--url http://localhost:3000] [--cycles 5] [--cal] [--phone] [--live]
+ *   node scripts/qa/site.mjs [--url http://localhost:3000] [--cycles 5] [--cal]
+ *                            [--only stages,jars] [--ids courier,observex]
  *
- * (--phone runs section 7 only; --live, section 6b only.)
+ * All of it takes some twenty minutes. --only runs the parts it names, in this
+ * order: exhibition (0), stages (1), orbit (2), cases (3-5), shelf (6), jars
+ * (6b), phone (7). --ids keeps the parts that go project by project (stages,
+ * cases, shelf, jars) to the projects it names; on its own it runs just those
+ * of these parts that have one of them. (--phone is short for --only phone,
+ * --live for --only jars.)
  *
  *  0. the exhibition is all there, in the order of src/data/projects.js: a
  *     media box per project, a stage per diorama, a piece per shelf project,
- *     a catalogue row per project linking its case study, every count the
- *     same; the résumé links show exactly when public/resume.pdf exists; and
- *     no piece's loop has been fetched by merely loading the page
+ *     a catalogue row per project linking its case study (one is followed),
+ *     every count the same; the résumé links show exactly when
+ *     public/resume.pdf exists; and no piece's loop has been fetched by merely
+ *     loading the page
  *  1. every stage's diorama reaches data-3d="live" as it scrolls in, and its
  *     canvas is not blank; its stepper turns into a button per toured
  *     chapter that follows the tour, fills as it runs, takes the diorama to
@@ -25,22 +32,31 @@
  *     slots and ScrollTriggers return to where they started
  *  6. every piece with a loop plays it while hovered (the tile size only),
  *     holds its pose when the pointer leaves, and its backdrop is the same
- *     colour, the page's, whether the poster or the loop is showing; one
- *     piece's case study plays the large loop with a working Pause button
+ *     colour, the page's, whether the poster or the loop is showing (measured
+ *     without him: he walks past the jars there); one piece's case study plays
+ *     the large loop with a working Pause button
  * 6b. every piece with a live jar (src/data/pieces.json `live`): its case
  *     study's jar goes live and takes over from the loop at the loop's own
  *     pose, its canvas fading in as the loop stops; it turns by itself and
  *     offers "Drag to turn"; Pause holds it and Play lets it go; a drag turns
- *     it (and the offer goes), a tap on the dome lifts the glass and another
- *     sets it down, the arrow keys turn it 15 degrees and Enter lifts it; a
- *     numbered spot opens its part in the explorer, and the whole-jar tab
- *     comes back; "Turn right" turns it 45 degrees and "Lift the glass" lifts
- *     it, pressed while up, keeping the keyboard's focus; a chapter with a
- *     closer view of its own (Mission Builder's Dust) comes in only with the
- *     glass off and clear, and backs out before it comes down; its controls are
- *     44 px and named, the jar a named group the keyboard reaches; Escape
- *     lets it go, and opening it again leaves nothing behind. Under reduced
- *     motion its case study keeps the poster.
+ *     it (and the offer goes), the arrow keys turn it 15 degrees; a numbered
+ *     spot opens its part in the explorer, and the whole-jar tab comes back;
+ *     "Turn right" turns it 45 degrees.
+ *       The glass comes off in two ways, and each is checked on every jar.
+ *     Here he stands beside it and does it by hand: a tap on the dome, Enter
+ *     or "Lift the glass" (pressed while up, keeping the keyboard's focus) and
+ *     he stands it at his side, in view, with the camera left where it is; he
+ *     puts it back the same way; and for a close view he steps out of the
+ *     picture. In a window under 1080 px he isn't there: the glass rises by
+ *     itself, right out of the frame, and the camera comes in on the model.
+ *     Either way, with the glass off every part can be pointed at and opened,
+ *     and a chapter with a closer view of its own (Mission Builder's Dust)
+ *     comes in only once the glass is clear, and backs out before it comes
+ *     down.
+ *       Its controls are 44 px and named, the jar a named group the keyboard
+ *     reaches; Escape lets it go, and opening it again leaves nothing behind.
+ *     Under reduced motion its case study keeps the poster and offers "Turn it
+ *     in 3D", and fetches nothing 3D until that is used.
  *  7. a phone (390 x 844, touch, the gate deciding as it would there): the
  *     page is under 13,000 px with a short hero; each stage shows number and
  *     year and two figures side by side, and its tour steps only once its
@@ -56,7 +72,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { projects } from '../../src/data/projects.js';
-import { JAR, ROOT, SOFTWARE_GL, args, gpuName, launch, liveJarIds, rgb, watchConsole } from './lib.mjs';
+import { JAR, ROOT, SOFTWARE_GL, args, caseOpen, gpuName, is3d, launch, liveJarIds, onJar, rgb, watchConsole } from './lib.mjs';
 
 const opts = args();
 const CYCLES = Number(opts.cycles ?? 5);
@@ -72,9 +88,38 @@ const PAGE_BG = [9, 9, 11];
 // to explore it by (project-detail.js livePiece()).
 const liveIds = liveJarIds();
 
+// ---------------------------------------------------------------- what to run
+const PARTS = { exhibition, stages, orbit, cases, shelf, jars: liveJars, phone: phoneChecks };
+/** The projects each part goes through one by one. */
+const OF = {
+  stages: projects.filter((p) => p.tier === 'stage').map((p) => p.id),
+  shelf: projects.filter((p) => p.tier !== 'stage').map((p) => p.id),
+  jars: liveIds,
+};
+OF.cases = OF.stages;
+const named = (v) => (v == null ? null : v === true ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean));
+const ids = named(opts.ids);
+const parts = named(opts.phone ? 'phone' : opts.live ? 'jars' : opts.only) ?? Object.keys(PARTS).filter((k) => !ids || OF[k]?.some((id) => ids.includes(id)));
+// (A name that isn't one would leave its checks out without a word, and pass.)
+const wrong = [
+  ...(parts.length ? [] : ['nothing to run']),
+  ...parts.filter((k) => !PARTS[k]).map((k) => `no part "${k}" (there are ${Object.keys(PARTS).join(', ')})`),
+  ...(ids && !ids.length ? ['--ids names no project'] : []),
+  ...(ids ?? []).filter((id) => !parts.some((k) => OF[k]?.includes(id))).map((id) => `"${id}" is in none of: ${parts.join(', ')}`),
+];
+if (wrong.length) {
+  console.error(wrong.join('\n'));
+  process.exit(2);
+}
+/** Those of a part's projects that are asked for. */
+const chosen = (list) => (ids ? list.filter((id) => ids.includes(id)) : list);
+
 const { browser, context } = await launch();
 const page = await context.newPage();
-await page.setViewportSize({ width: 1440, height: 900 });
+// Room for him beside a case study's jar, and a window with none (case-cameo.js: from 1080 px).
+const WIDE = { width: 1440, height: 900 };
+const NARROW = { width: 1060, height: 900 };
+await page.setViewportSize(WIDE);
 const errors = watchConsole(page);
 // Every request for a piece's loop, to prove they are fetched on hover only.
 const loops = [];
@@ -86,11 +131,6 @@ await page.waitForLoadState('load');
 console.log(`GPU: ${await gpuName(page)}`);
 await page.waitForFunction(() => window.__portfolio?.lenis, null, { timeout: 15000 });
 await page.waitForTimeout(1200); // preloader curtain
-if (opts.phone) {
-  // --phone: only section 7, for working on the phone layout.
-  await phoneChecks();
-  await finish();
-}
 
 const scrollTo = (sel, offset = -120) =>
   page.evaluate(
@@ -134,53 +174,62 @@ const target = (sel) =>
     return { x, y, reaches: !!hit && (hit === e || e.contains(hit)) };
   });
 
-if (opts.live) {
-  // --live: only section 6b, for working on the live jars.
-  await liveJars();
-  await finish();
+/** Escape, and the page is back (or 5 s have gone). */
+async function closeCase() {
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(600);
 }
 
 // ---------------------------------------------------------------- 0. exhibition
-const want = {
-  stages: projects.filter((p) => p.tier === 'stage').map((p) => p.id),
-  shelf: projects.filter((p) => p.tier !== 'stage').map((p) => p.id),
-};
-want.all = [...want.stages, ...want.shelf];
-const got = await page.evaluate(() => ({
-  media: [...document.querySelectorAll('#projects .media[data-id]')].map((e) => e.dataset.id),
-  stages: [...document.querySelectorAll('#work-stages .stage')].map((e) => e.dataset.id),
-  shelf: [...document.querySelectorAll('#work-shelf .piece')].map((e) => e.querySelector('.media')?.dataset.id),
-  rows: [...document.querySelectorAll('#work-catalogue .cat-link')].map((a) => a.getAttribute('href')),
-  totals: [...document.querySelectorAll('[data-project-total]')].map((e) => e.textContent.trim()),
-  counts: [...document.querySelectorAll('[data-project-count]')].map((e) => e.textContent.trim()),
-}));
-const n = want.all.length;
-check(`a media box for each of the ${n} projects, in order`, same(got.media, want.all), `${got.media.length} boxes`);
-check(`${want.stages.length} stages, in order`, same(got.stages, want.stages), got.stages.join(', '));
-check(`${want.shelf.length} pieces on the shelf, in order`, same(got.shelf, want.shelf), `${got.shelf.length} pieces`);
-check(`${n} catalogue rows, in order, each opening its case study`, same(got.rows, want.all.map((id) => `#/project/${id}`)), `${got.rows.length} rows`);
-check(
-  'every project count agrees',
-  got.totals.length > 0 && got.totals.every((t) => t === String(n)) && got.counts.every((c) => c === String(n).padStart(2, '0')),
-  [...got.totals, ...got.counts].join(', ')
-);
+async function exhibition() {
+  const want = { stages: OF.stages, shelf: OF.shelf, all: [...OF.stages, ...OF.shelf] };
+  const got = await page.evaluate(() => ({
+    media: [...document.querySelectorAll('#projects .media[data-id]')].map((e) => e.dataset.id),
+    stages: [...document.querySelectorAll('#work-stages .stage')].map((e) => e.dataset.id),
+    shelf: [...document.querySelectorAll('#work-shelf .piece')].map((e) => e.querySelector('.media')?.dataset.id),
+    // (The project a link's address ends in, whatever comes before it.)
+    rows: [...document.querySelectorAll('#work-catalogue .cat-link')].map((a) => a.getAttribute('href').replace(/\/$/, '').split('/').pop()),
+    totals: [...document.querySelectorAll('[data-project-total]')].map((e) => e.textContent.trim()),
+    counts: [...document.querySelectorAll('[data-project-count]')].map((e) => e.textContent.trim()),
+  }));
+  const n = want.all.length;
+  check(`a media box for each of the ${n} projects, in order`, same(got.media, want.all), `${got.media.length} boxes`);
+  check(`${want.stages.length} stages, in order`, same(got.stages, want.stages), got.stages.join(', '));
+  check(`${want.shelf.length} pieces on the shelf, in order`, same(got.shelf, want.shelf), `${got.shelf.length} pieces`);
+  check(`${n} catalogue rows, in order, each linking its case study`, same(got.rows, want.all), `${got.rows.length} rows`);
+  check(
+    'every project count agrees',
+    got.totals.length > 0 && got.totals.every((t) => t === String(n)) && got.counts.every((c) => c === String(n).padStart(2, '0')),
+    [...got.totals, ...got.counts].join(', ')
+  );
 
-const hasPdf = existsSync(join(ROOT, 'public', 'resume.pdf'));
-const res = await page.evaluate(() => {
-  const all = [...document.querySelectorAll('a[href="/resume.pdf"]')];
-  return {
-    total: all.length,
-    shown: all.filter((a) => !a.closest('[hidden]')).length,
-    named: all.filter((a) => /\.pdf$/.test(a.getAttribute('download') ?? '')).length,
-    swap: document.querySelector('[data-resume-swap]')?.getAttribute('href') ?? null,
-  };
-});
-if (hasPdf) {
-  check('résumé: every link is shown and downloads a named PDF', res.total >= 5 && res.shown === res.total && res.named === res.total, `${res.shown} of ${res.total} shown, ${res.named} named (after npm run gen:resume, restart the server)`);
-} else {
-  check('résumé: no PDF yet, so no link to it shows', res.shown === 0 && res.swap !== '/resume.pdf', `${res.shown} shown, hero button -> ${res.swap}`);
+  const hasPdf = existsSync(join(ROOT, 'public', 'resume.pdf'));
+  const res = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('a[href="/resume.pdf"]')];
+    return {
+      total: all.length,
+      shown: all.filter((a) => !a.closest('[hidden]')).length,
+      named: all.filter((a) => /\.pdf$/.test(a.getAttribute('download') ?? '')).length,
+      swap: document.querySelector('[data-resume-swap]')?.getAttribute('href') ?? null,
+    };
+  });
+  if (hasPdf) {
+    check('résumé: every link is shown and downloads a named PDF', res.total >= 5 && res.shown === res.total && res.named === res.total, `${res.shown} of ${res.total} shown, ${res.named} named (after npm run gen:resume, restart the server)`);
+  } else {
+    check('résumé: no PDF yet, so no link to it shows', res.shown === 0 && res.swap !== '/resume.pdf', `${res.shown} shown, hero button -> ${res.swap}`);
+  }
+  check('no loop is fetched by loading the page', loops.length === 0, loops.slice(0, 3).join(', '));
+
+  // One of the rows followed: its address is one the page knows.
+  const last = want.all.at(-1);
+  const row = `#work-catalogue .cat-row:nth-child(${n}) .cat-link`;
+  await scrollTo(row, -300);
+  const l = await target(row);
+  await page.mouse.click(l.x, l.y);
+  check(`a catalogue row opens its case study (${last})`, await caseOpen(page, last), await page.evaluate(() => location.pathname + location.hash));
+  await closeCase();
 }
-check('no loop is fetched by loading the page', loops.length === 0, loops.slice(0, 3).join(', '));
 
 // ---------------------------------------------------------------- 1. stages
 const stageOf = (id) => `#work-stages .stage[data-id="${id}"]`;
@@ -240,352 +289,362 @@ async function stepper(id) {
   check(`${id}: Play lets it go on`, !f.held && f.hold === 'Pause' && f.time - e.time > 0.2, `label ${f.hold}, time ${e.time.toFixed(2)} -> ${f.time.toFixed(2)}`);
 }
 
-const dioramas = await page.$$eval('#work-stages .media[data-scene]', (els) => els.map((e) => e.dataset.id));
-const withScene = [];
-for (const [i, id] of dioramas.entries()) {
-  const sel = `#work-stages .media[data-id="${id}"]`;
-  await scrollTo(sel);
-  const t0 = Date.now();
-  // The first one also pays for loading the engine.
-  const state = await page
-    .waitForFunction((s) => ['live', 'paused', 'error'].includes(document.querySelector(s)?.dataset['3d']), sel, { timeout: i ? 12000 : 30000 })
-    .then(() => page.$eval(sel, (e) => e.dataset['3d']))
-    .catch(() => page.$eval(sel, (e) => e.dataset['3d'] ?? 'none'));
-  if (state === 'none') {
-    console.log(`     stage ${id}: no diorama`);
-    continue;
+/** The stages with a diorama, as the page has them. */
+const dioramas = () => page.$$eval('#work-stages .media[data-scene]', (els) => els.map((e) => e.dataset.id));
+
+async function stages() {
+  const withScene = [];
+  for (const [i, id] of chosen(await dioramas()).entries()) {
+    const sel = mediaOf(id);
+    await scrollTo(sel);
+    const t0 = Date.now();
+    // The first one also pays for loading the engine.
+    const state = await page
+      .waitForFunction((s) => ['live', 'paused', 'error'].includes(document.querySelector(s)?.dataset['3d']), sel, { timeout: i ? 12000 : 30000 })
+      .then(() => page.$eval(sel, (e) => e.dataset['3d']))
+      .catch(() => page.$eval(sel, (e) => e.dataset['3d'] ?? 'none'));
+    if (state === 'none') {
+      console.log(`     stage ${id}: no diorama`);
+      continue;
+    }
+    if (i === 0) console.log(`     first diorama live after ${((Date.now() - t0) / 1000).toFixed(1)} s (includes the engine)`);
+    withScene.push(id);
+    const v = await variance(sel);
+    check(`stage ${id} goes live`, state === 'live' || state === 'paused', `state ${state}, variance ${v.toFixed(0)}`);
+    check(`stage ${id} canvas has content`, v > 20);
+    if (!opts.cal) await stepper(id);
   }
-  if (i === 0) console.log(`     first diorama live after ${((Date.now() - t0) / 1000).toFixed(1)} s (includes the engine)`);
-  withScene.push(id);
-  const v = await variance(sel);
-  check(`stage ${id} goes live`, state === 'live' || state === 'paused', `state ${state}, variance ${v.toFixed(0)}`);
-  check(`stage ${id} canvas has content`, v > 20);
-  if (!opts.cal) await stepper(id);
+  check('at least one stage has a diorama', withScene.length > 0, withScene.join(', '));
 }
-check('at least one stage has a diorama', withScene.length > 0, withScene.join(', '));
 
 // ---------------------------------------------------------------- 2. orbit
 const flag = '.flagship .media';
-await scrollTo(flag);
-await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', flag, { timeout: 12000 }).catch(() => {});
-const box = await page.$eval(flag, (e) => {
-  const r = e.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
-});
-// The first stage's own slot, found by its media box (not just any live stage).
-const flagSlot = `[...window.__three.slots].find((x) => x.media === document.querySelector('${flag}') && x.opts.context === 'stage')`;
-// Relative to the shot the camera is on (a chapter's district, or home).
-const cam = () =>
-  page.evaluate(`(() => {
+async function orbit() {
+  await scrollTo(flag);
+  await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', flag, { timeout: 12000 }).catch(() => {});
+  const box = await page.$eval(flag, (e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  // The first stage's own slot, found by its media box (not just any live stage).
+  const flagSlot = `[...window.__three.slots].find((x) => x.media === document.querySelector('${flag}') && x.opts.context === 'stage')`;
+  // Relative to the shot the camera is on (a chapter's district, or home).
+  const cam = () =>
+    page.evaluate(`(() => {
+      const s = ${flagSlot};
+      return s ? { yaw: s.rig.yaw.x - (s.rig.shot?.yaw ?? 0), pitch: s.rig.pitch.x - (s.rig.shot?.pitch ?? 0) } : null;
+    })()`);
+  const sceneTime = () => page.evaluate(`${flagSlot}?.time ?? 0`);
+  const frames = () => page.evaluate(`${flagSlot}?.frames ?? 0`);
+  // The camera's springs move only on a drawn frame, so count frames rather than
+  // wait a fixed time: on a busy machine 250 ms can pass without one.
+  const drawn = async (n) => {
+    const f = await frames();
+    await page.waitForFunction(`(${flagSlot})?.frames >= ${f + n}`, null, { timeout: 15000 }).catch(() => {});
+  };
+  await drawn(3);
+  const bx = box.x + 24;
+  const by = box.y + 24;
+  const under = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? `${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).trim().split(/\s+/).join('.')}` : ''}` : 'nothing';
+  }, [bx, by]);
+  await page.mouse.move(bx, by);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(bx + i * 30, by + i * 4);
+  await drawn(4);
+  const turned = await cam();
+  // What the slot made of the gesture, for the report if the camera did not turn.
+  const gesture = await page.evaluate(`(() => {
     const s = ${flagSlot};
-    return s ? { yaw: s.rig.yaw.x - (s.rig.shot?.yaw ?? 0), pitch: s.rig.pitch.x - (s.rig.shot?.pitch ?? 0) } : null;
+    return s && { active: s.active, inView: s.inView, dragging: s.pointer.dragging, hit: s.pointer.hit?.kind ?? null, chapter: s.chapters?.current?.id ?? null };
   })()`);
-const sceneTime = () => page.evaluate(`${flagSlot}?.time ?? 0`);
-const frames = () => page.evaluate(`${flagSlot}?.frames ?? 0`);
-// The camera's springs move only on a drawn frame, so count frames rather than
-// wait a fixed time: on a busy machine 250 ms can pass without one.
-const drawn = async (n) => {
-  const f = await frames();
-  await page.waitForFunction(`(${flagSlot})?.frames >= ${f + n}`, null, { timeout: 15000 }).catch(() => {});
-};
-await drawn(3);
-const bx = box.x + 24;
-const by = box.y + 24;
-const under = await page.evaluate(([x, y]) => {
-  const el = document.elementFromPoint(x, y);
-  return el ? `${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).trim().split(/\s+/).join('.')}` : ''}` : 'nothing';
-}, [bx, by]);
-await page.mouse.move(bx, by);
-await page.mouse.down();
-for (let i = 1; i <= 10; i++) await page.mouse.move(bx + i * 30, by + i * 4);
-await drawn(4);
-const turned = await cam();
-// What the slot made of the gesture, for the report if the camera did not turn.
-const gesture = await page.evaluate(`(() => {
-  const s = ${flagSlot};
-  return s && { active: s.active, inView: s.inView, dragging: s.pointer.dragging, hit: s.pointer.hit?.kind ?? null, chapter: s.chapters?.current?.id ?? null };
-})()`);
-await page.mouse.up();
-await page.mouse.move(box.x + box.w / 2, box.y + box.h + 200); // off the stage: no parallax
-// 1.5 s of the scene's own time (a frame's step is capped, so on a slow
-// software renderer that is longer than 1.5 s on the clock).
-const since = await sceneTime();
-for (const end = Date.now() + (SOFTWARE_GL ? 120000 : 20000); Date.now() < end && (await sceneTime()) - since < 1.5; ) await page.waitForTimeout(100);
-const home = await cam();
-const orbited = !!turned && Math.abs(turned.yaw) > 0.15;
-// He leans on this one (work-cameo.js): its camera is held on the view he was drawn for.
-const heldView = await page.evaluate(`!!(${flagSlot})?.rig?.held`);
-if (heldView) check('a drag leaves the held view as it is', !!turned && Math.abs(turned.yaw) < 1e-3, turned ? `yaw ${turned.yaw.toFixed(3)}` : 'no slot');
-else check('orbit drag turns the camera', orbited, turned ? `yaw ${turned.yaw.toFixed(2)}${orbited ? '' : `; under the pointer: ${under}; ${JSON.stringify(gesture)}`}` : 'no slot');
-check('orbit springs back within 1.5 s', !!home && Math.abs(home.yaw) < 0.02 && Math.abs(home.pitch) < 0.02, home ? `yaw ${home.yaw.toFixed(3)}` : '');
+  await page.mouse.up();
+  await page.mouse.move(box.x + box.w / 2, box.y + box.h + 200); // off the stage: no parallax
+  // 1.5 s of the scene's own time (a frame's step is capped, so on a slow
+  // software renderer that is longer than 1.5 s on the clock).
+  const since = await sceneTime();
+  for (const end = Date.now() + (SOFTWARE_GL ? 120000 : 20000); Date.now() < end && (await sceneTime()) - since < 1.5; ) await page.waitForTimeout(100);
+  const home = await cam();
+  const orbited = !!turned && Math.abs(turned.yaw) > 0.15;
+  // He leans on this one (work-cameo.js): its camera is held on the view he was drawn for.
+  const heldView = await page.evaluate(`!!(${flagSlot})?.rig?.held`);
+  if (heldView) check('a drag leaves the held view as it is', !!turned && Math.abs(turned.yaw) < 1e-3, turned ? `yaw ${turned.yaw.toFixed(3)}` : 'no slot');
+  else check('orbit drag turns the camera', orbited, turned ? `yaw ${turned.yaw.toFixed(2)}${orbited ? '' : `; under the pointer: ${under}; ${JSON.stringify(gesture)}`}` : 'no slot');
+  check('orbit springs back within 1.5 s', !!home && Math.abs(home.yaw) < 0.02 && Math.abs(home.pitch) < 0.02, home ? `yaw ${home.yaw.toFixed(3)}` : '');
+}
 
 // ---------------------------------------------------------------- 3-5. case study, leaks
-// The live stage builds some overlays, and compiles their programs, the
-// first time its tour shows them (the heatmap, trails): let it go round
-// its tour once on its own before the count is taken, so they aren't
-// mistaken for a leak later. (Left to tour, the count settles and holds.)
 const mediaOf = (id) => `#work-stages .media[data-id="${id}"]`;
-async function tourOnce(sel) {
-  await scrollTo(sel);
-  await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', sel, { timeout: 12000 }).catch(() => {});
-  await page.evaluate(async (q) => {
-    const media = document.querySelector(q);
-    const s = [...window.__three.slots].find((x) => x.media === media && x.opts.context === 'stage');
-    const ch = s?.chapters;
-    if (!ch?.tour?.length) return;
-    const seen = new Set();
-    for (let k = 0; k < 150 && seen.size < ch.tour.length; k++) {
-      seen.add(ch.current?.id);
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    await new Promise((r) => setTimeout(r, 4000)); // the last one's, too
-  }, sel);
-}
-for (const id of withScene) await tourOnce(mediaOf(id));
-await scrollTo(flag);
-await page.waitForTimeout(800);
-const baseline = await page.evaluate(() => ({
-  ...window.__three.info(),
-  triggers: window.__portfolio.ScrollTrigger.getAll().length,
-}));
 
-const unopened = [];
-async function openAndClose(i, id) {
-  const media = mediaOf(id);
-  await scrollTo(media);
-  await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', media, { timeout: 12000 }).catch(() => {});
-  const b = await page.$eval(media, (e) => {
-    const r = e.getBoundingClientRect();
-    return { x: r.left, y: r.top };
-  });
-  const tourAt = await page.evaluate((q) => [...window.__three.slots].find((x) => x.media === document.querySelector(q) && x.opts.context === 'stage')?.chapters?.current?.id, media);
-  // The backdrop, clear of the diorama itself.
-  await page.mouse.click(b.x + 20, b.y + 20);
-  const opened = await page
-    .waitForFunction((pid) => location.hash === `#/project/${pid}`, id, { timeout: 3000 })
-    .then(() => true)
-    .catch(() => false);
-  if (!opened) {
-    unopened.push(`${id} #${i + 1}`);
-    return;
+async function cases() {
+  // Every stage's diorama is the page's own, so all of them are up before
+  // anything is counted, whichever are opened.
+  const all = await dioramas();
+  for (const id of all) {
+    await scrollTo(mediaOf(id));
+    await page.waitForFunction((s) => ['live', 'paused'].includes(document.querySelector(s)?.dataset['3d']), mediaOf(id), { timeout: 30000 }).catch(() => {});
   }
-  const sel = '#project-detail .pd-hero-media .media';
-  const live = await page
-    .waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', sel, { timeout: 15000 })
-    .then(() => true)
-    .catch(() => false);
-  if (i === 0) {
-    check(`${id}: case study diorama goes live`, live, await page.$eval(sel, (e) => e.dataset['3d'] ?? 'none').catch(() => 'no media'));
-    await page.waitForSelector('#project-detail .pd-explorer.is-live', { timeout: 5000 }).catch(() => {});
-    const caseCh = () => page.evaluate(() => [...window.__three.slots].find((x) => x.opts.context === 'case')?.chapters?.current?.id);
-    const selected = () => page.$eval('#project-detail .pd-chapter[aria-selected="true"]', (t) => t.dataset.chapter).catch(() => null);
-    check(`${id}: the explorer is driven by the diorama`, await page.$('#project-detail .pd-explorer.is-live').then(Boolean));
-    check(`${id}: it opens at the chapter the stage was showing`, !tourAt || ((await caseCh()) === tourAt && (await selected()) === tourAt), `stage ${tourAt}, case ${await caseCh()}`);
-
-    // Every chapter: the tab, the scene and the readouts agree.
-    const tabs = await page.$$eval('#project-detail .pd-chapter', (ts) => ts.map((t) => t.dataset.chapter));
-    const bad = [];
-    for (const t of tabs) {
-      await page.click(`#project-detail .pd-chapter[data-chapter="${t}"]`);
-      await page.waitForTimeout(900);
-      // (They come with the scene's next frame, a while on a software renderer.)
-      await page.waitForFunction(() => document.querySelectorAll('#project-detail .pd-readouts dd').length > 0, null, { timeout: 8000 }).catch(() => {});
-      const reads = await page.$$eval('#project-detail .pd-readouts dd', (d) => d.length);
-      if ((await caseCh()) !== t || (await selected()) !== t || reads === 0) bad.push(`${t} (scene ${await caseCh()}, ${reads} readouts)`);
-    }
-    check(`${id}: all ${tabs.length} chapters switch the scene and show readouts`, tabs.length > 0 && bad.length === 0, bad.join(', '));
-
-    // The tablist walks with the arrow keys and keeps focus on the tab.
-    await page.focus('#project-detail .pd-chapter[aria-selected="true"]');
-    const from = await selected();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(300);
-    const to = await selected();
-    const focusOk = await page.evaluate(() => document.activeElement?.getAttribute('aria-selected') === 'true');
-    check(`${id}: ArrowRight moves to the next chapter`, to && to !== from && (await caseCh()) === to && focusOk, `${from} -> ${to}`);
-    await page.keyboard.press('Home');
-    await page.waitForTimeout(300);
-    check(`${id}: Home goes to the first chapter`, (await selected()) === tabs[0]);
-
-    // A chapter offers controls that operate its feature (the first that has any).
-    let acts = [];
-    for (const t of tabs) {
-      await page.click(`#project-detail .pd-chapter[data-chapter="${t}"]`).catch(() => {});
-      await page.waitForTimeout(400);
-      acts = await page.$$eval('#project-detail .pd-act', (bs) => bs.map((b) => b.dataset.act));
-      if (acts.length) break;
-    }
-    check(`${id}: a chapter offers controls for its feature`, acts.length > 0, acts.join(', '));
-
-    // Reset: orbit away, then the tool brings the camera home.
-    const m = await page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.15, y: r.top + r.height * 0.2 }; });
-    await page.mouse.move(m.x, m.y);
-    await page.mouse.down();
-    for (let k = 1; k <= 8; k++) await page.mouse.move(m.x + k * 30, m.y + k * 3);
-    await page.mouse.up();
-    await page.click('#project-detail [data-tool="reset"]');
-    await page.waitForTimeout(1500);
-    // Home is the current chapter's own shot.
-    const [yaw, wantYaw] = await page.evaluate(() => {
-      const r = [...window.__three.slots].find((x) => x.opts.context === 'case')?.rig;
-      return [r?.yaw.x, r?.shot?.yaw ?? 0];
-    });
-    check(`${id}: Reset brings the camera home`, Math.abs((yaw ?? 1) - wantYaw) < 0.03, `yaw ${yaw?.toFixed(3)}, shot ${wantYaw.toFixed(2)}`);
-
-    // Nothing sits on the diorama: with it in full view below the site's
-    // floating nav, every point of it hits the canvas.
-    await page.$eval(sel, (m) => m.scrollIntoView({ block: 'center' }));
-    await page.waitForTimeout(500);
-    const covered = await page.$eval(sel, (media) => {
-      const r = media.getBoundingClientRect();
-      const hits = [];
-      for (let y = 0.05; y < 1; y += 0.1) for (let x = 0.05; x < 1; x += 0.1) {
-        const px = r.left + r.width * x;
-        const py = r.top + r.height * y;
-        if (py < 0 || py > innerHeight) continue;
-        const el = document.elementFromPoint(px, py);
-        if (el && !el.matches('canvas.media-3d') && el !== media) hits.push(el.className || el.tagName);
+  const withScene = chosen(all);
+  // The live stage builds some overlays, and compiles their programs, the
+  // first time its tour shows them (the heatmap, trails): let it go round
+  // its tour once on its own before the count is taken, so they aren't
+  // mistaken for a leak later. (Left to tour, the count settles and holds.)
+  async function tourOnce(sel) {
+    await scrollTo(sel);
+    await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', sel, { timeout: 12000 }).catch(() => {});
+    await page.evaluate(async (q) => {
+      const media = document.querySelector(q);
+      const s = [...window.__three.slots].find((x) => x.media === media && x.opts.context === 'stage');
+      const ch = s?.chapters;
+      if (!ch?.tour?.length) return;
+      const seen = new Set();
+      for (let k = 0; k < 150 && seen.size < ch.tour.length; k++) {
+        seen.add(ch.current?.id);
+        await new Promise((r) => setTimeout(r, 500));
       }
-      return [...new Set(hits)];
+      await new Promise((r) => setTimeout(r, 4000)); // the last one's, too
+    }, sel);
+  }
+  for (const id of withScene) await tourOnce(mediaOf(id));
+  await scrollTo(flag);
+  await page.waitForTimeout(800);
+  const baseline = await page.evaluate(() => ({
+    ...window.__three.info(),
+    triggers: window.__portfolio.ScrollTrigger.getAll().length,
+  }));
+
+  const unopened = [];
+  async function openAndClose(i, id) {
+    const media = mediaOf(id);
+    await scrollTo(media);
+    await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', media, { timeout: 12000 }).catch(() => {});
+    const b = await page.$eval(media, (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left, y: r.top };
     });
-    check(`${id}: no control is laid over the diorama`, covered.length === 0, covered.join(', '));
+    const tourAt = await page.evaluate((q) => [...window.__three.slots].find((x) => x.media === document.querySelector(q) && x.opts.context === 'stage')?.chapters?.current?.id, media);
+    // The backdrop, clear of the diorama itself.
+    await page.mouse.click(b.x + 20, b.y + 20);
+    if (!(await caseOpen(page, id))) {
+      unopened.push(`${id} #${i + 1}`);
+      return;
+    }
+    const sel = '#project-detail .pd-hero-media .media';
+    const live = await page
+      .waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', sel, { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (i === 0) {
+      check(`${id}: case study diorama goes live`, live, await page.$eval(sel, (e) => e.dataset['3d'] ?? 'none').catch(() => 'no media'));
+      await page.waitForSelector('#project-detail .pd-explorer.is-live', { timeout: 5000 }).catch(() => {});
+      const caseCh = () => page.evaluate(() => [...window.__three.slots].find((x) => x.opts.context === 'case')?.chapters?.current?.id);
+      const selected = () => page.$eval('#project-detail .pd-chapter[aria-selected="true"]', (t) => t.dataset.chapter).catch(() => null);
+      check(`${id}: the explorer is driven by the diorama`, await page.$('#project-detail .pd-explorer.is-live').then(Boolean));
+      check(`${id}: it opens at the chapter the stage was showing`, !tourAt || ((await caseCh()) === tourAt && (await selected()) === tourAt), `stage ${tourAt}, case ${await caseCh()}`);
 
-    const small = await page.$$eval('#project-detail .pd-chapter, #project-detail .pd-tool, #project-detail .pd-act', (bs) => bs.filter((x) => x.offsetWidth < 44 || x.offsetHeight < 44).map((x) => x.dataset.chapter ?? x.dataset.tool ?? x.dataset.act));
-    check(`${id}: explorer controls are at least 44 px`, small.length === 0, small.join(', '));
-    const unnamed = await page.$$eval('#project-detail .pd-explorer button', (bs) => bs.filter((x) => !(x.getAttribute('aria-label') || x.textContent.trim())).length);
-    check(`${id}: explorer controls are named`, unnamed === 0);
-    check('canvases are hidden from assistive tech', await page.$$eval('canvas.media-3d', (cs) => cs.every((c) => c.getAttribute('aria-hidden') === 'true')));
-  }
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(600);
-  if (i === 0) {
-    check(`${id}: Escape closes the case study`, await page.evaluate(() => !document.body.classList.contains('detail-open')));
-    check(`${id}: case slot released`, await page.evaluate(() => ![...window.__three.slots].some((s) => s.opts.context === 'case')));
-  }
-}
+      // Every chapter: the tab, the scene and the readouts agree.
+      const tabs = await page.$$eval('#project-detail .pd-chapter', (ts) => ts.map((t) => t.dataset.chapter));
+      const bad = [];
+      for (const t of tabs) {
+        await page.click(`#project-detail .pd-chapter[data-chapter="${t}"]`);
+        await page.waitForTimeout(900);
+        // (They come with the scene's next frame, a while on a software renderer.)
+        await page.waitForFunction(() => document.querySelectorAll('#project-detail .pd-readouts dd').length > 0, null, { timeout: 8000 }).catch(() => {});
+        const reads = await page.$$eval('#project-detail .pd-readouts dd', (d) => d.length);
+        if ((await caseCh()) !== t || (await selected()) !== t || reads === 0) bad.push(`${t} (scene ${await caseCh()}, ${reads} readouts)`);
+      }
+      check(`${id}: all ${tabs.length} chapters switch the scene and show readouts`, tabs.length > 0 && bad.length === 0, bad.join(', '));
 
-// The first cycle compiles programs the renderer keeps for good (the shadow
-// pass's depth materials), so leaks are measured from after it.
-// Each diorama once (every check), then the rest of the cycles. Only the
-// programs may stay up after the first (they're compiled once and kept).
-for (const id of withScene) await openAndClose(0, id);
-await scrollTo(flag);
-await page.waitForTimeout(800);
-const warm = await page.evaluate(() => window.__three.info());
-baseline.programs = Math.max(baseline.programs, warm.programs);
-for (let i = 1; i < CYCLES; i++) for (const id of withScene) await openAndClose(i, id);
-check(`a click on a stage's backdrop opens its case study (${withScene.length * CYCLES} tries)`, unopened.length === 0, unopened.join(', '));
-await scrollTo(flag);
-await page.waitForTimeout(800);
-const after = await page.evaluate(() => ({
-  ...window.__three.info(),
-  triggers: window.__portfolio.ScrollTrigger.getAll().length,
-}));
-for (const k of ['geometries', 'textures', 'programs', 'slots', 'triggers']) {
-  check(`no leak after ${CYCLES} open/close: ${k}`, after[k] <= baseline[k], `${baseline[k]} -> ${after[k]}${warm[k] != null ? ` (after the first ${warm[k]})` : ''}`);
+      // The tablist walks with the arrow keys and keeps focus on the tab.
+      await page.focus('#project-detail .pd-chapter[aria-selected="true"]');
+      const from = await selected();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(300);
+      const to = await selected();
+      const focusOk = await page.evaluate(() => document.activeElement?.getAttribute('aria-selected') === 'true');
+      check(`${id}: ArrowRight moves to the next chapter`, to && to !== from && (await caseCh()) === to && focusOk, `${from} -> ${to}`);
+      await page.keyboard.press('Home');
+      await page.waitForTimeout(300);
+      check(`${id}: Home goes to the first chapter`, (await selected()) === tabs[0]);
+
+      // A chapter offers controls that operate its feature (the first that has any).
+      let acts = [];
+      for (const t of tabs) {
+        await page.click(`#project-detail .pd-chapter[data-chapter="${t}"]`).catch(() => {});
+        await page.waitForTimeout(400);
+        acts = await page.$$eval('#project-detail .pd-act', (bs) => bs.map((b) => b.dataset.act));
+        if (acts.length) break;
+      }
+      check(`${id}: a chapter offers controls for its feature`, acts.length > 0, acts.join(', '));
+
+      // Reset: orbit away, then the tool brings the camera home.
+      const m = await page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.15, y: r.top + r.height * 0.2 }; });
+      await page.mouse.move(m.x, m.y);
+      await page.mouse.down();
+      for (let k = 1; k <= 8; k++) await page.mouse.move(m.x + k * 30, m.y + k * 3);
+      await page.mouse.up();
+      await page.click('#project-detail [data-tool="reset"]');
+      await page.waitForTimeout(1500);
+      // Home is the current chapter's own shot.
+      const [yaw, wantYaw] = await page.evaluate(() => {
+        const r = [...window.__three.slots].find((x) => x.opts.context === 'case')?.rig;
+        return [r?.yaw.x, r?.shot?.yaw ?? 0];
+      });
+      check(`${id}: Reset brings the camera home`, Math.abs((yaw ?? 1) - wantYaw) < 0.03, `yaw ${yaw?.toFixed(3)}, shot ${wantYaw.toFixed(2)}`);
+
+      // Nothing sits on the diorama: with it in full view below the site's
+      // floating nav, every point of it hits the canvas.
+      await page.$eval(sel, (m) => m.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(500);
+      const covered = await page.$eval(sel, (media) => {
+        const r = media.getBoundingClientRect();
+        const hits = [];
+        for (let y = 0.05; y < 1; y += 0.1) for (let x = 0.05; x < 1; x += 0.1) {
+          const px = r.left + r.width * x;
+          const py = r.top + r.height * y;
+          if (py < 0 || py > innerHeight) continue;
+          const el = document.elementFromPoint(px, py);
+          if (el && !el.matches('canvas.media-3d') && el !== media) hits.push(el.className || el.tagName);
+        }
+        return [...new Set(hits)];
+      });
+      check(`${id}: no control is laid over the diorama`, covered.length === 0, covered.join(', '));
+
+      const small = await page.$$eval('#project-detail .pd-chapter, #project-detail .pd-tool, #project-detail .pd-act', (bs) => bs.filter((x) => x.offsetWidth < 44 || x.offsetHeight < 44).map((x) => x.dataset.chapter ?? x.dataset.tool ?? x.dataset.act));
+      check(`${id}: explorer controls are at least 44 px`, small.length === 0, small.join(', '));
+      const unnamed = await page.$$eval('#project-detail .pd-explorer button', (bs) => bs.filter((x) => !(x.getAttribute('aria-label') || x.textContent.trim())).length);
+      check(`${id}: explorer controls are named`, unnamed === 0);
+      check('canvases are hidden from assistive tech', await page.$$eval('canvas.media-3d', (cs) => cs.every((c) => c.getAttribute('aria-hidden') === 'true')));
+    }
+    await closeCase();
+    if (i === 0) {
+      check(`${id}: Escape closes the case study`, await page.evaluate(() => !document.body.classList.contains('detail-open')));
+      check(`${id}: case slot released`, await page.evaluate(() => ![...window.__three.slots].some((s) => s.opts.context === 'case')));
+    }
+  }
+
+  // The first cycle compiles programs the renderer keeps for good (the shadow
+  // pass's depth materials), so leaks are measured from after it.
+  // Each diorama once (every check), then the rest of the cycles. Only the
+  // programs may stay up after the first (they're compiled once and kept).
+  for (const id of withScene) await openAndClose(0, id);
+  await scrollTo(flag);
+  await page.waitForTimeout(800);
+  const warm = await page.evaluate(() => window.__three.info());
+  baseline.programs = Math.max(baseline.programs, warm.programs);
+  for (let i = 1; i < CYCLES; i++) for (const id of withScene) await openAndClose(i, id);
+  check(`a click on a stage's backdrop opens its case study (${withScene.length * CYCLES} tries)`, unopened.length === 0, unopened.join(', '));
+  await scrollTo(flag);
+  await page.waitForTimeout(800);
+  const after = await page.evaluate(() => ({
+    ...window.__three.info(),
+    triggers: window.__portfolio.ScrollTrigger.getAll().length,
+  }));
+  for (const k of ['geometries', 'textures', 'programs', 'slots', 'triggers']) {
+    check(`no leak after ${CYCLES} open/close: ${k}`, after[k] <= baseline[k], `${baseline[k]} -> ${after[k]}${warm[k] != null ? ` (after the first ${warm[k]})` : ''}`);
+  }
 }
 
 // ---------------------------------------------------------------- 6. pieces
-/** Mean colour of the four corner patches of an element, inside the soft edge. */
-async function corners(sel) {
-  const r = await page.$eval(sel, (e) => {
-    const b = e.getBoundingClientRect();
-    return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
-  });
-  const px = await rgb(await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.h } }), 100, 100);
-  const sum = [0, 0, 0];
-  let k = 0;
-  for (const [x0, y0] of [[6, 6], [88, 6], [6, 88], [88, 88]]) {
-    for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) {
-      const o = (y * 100 + x) * 3;
-      sum[0] += px[o];
-      sum[1] += px[o + 1];
-      sum[2] += px[o + 2];
-      k++;
+async function shelf() {
+  /**
+   * Mean colour of the four corner patches of an element, inside the soft
+   * edge. He goes round the jars here (src/sections/shelf-cameo.js) and may be
+   * standing over a corner, so he is left out of the picture it is read from,
+   * and of that alone.
+   */
+  async function corners(sel) {
+    const r = await page.$eval(sel, (e) => {
+      const b = e.getBoundingClientRect();
+      return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
+    });
+    const px = await rgb(await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.h }, style: '.sh-him { opacity: 0 !important; transition: none !important; }' }), 100, 100);
+    const sum = [0, 0, 0];
+    let k = 0;
+    for (const [x0, y0] of [[6, 6], [88, 6], [6, 88], [88, 88]]) {
+      for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) {
+        const o = (y * 100 + x) * 3;
+        sum[0] += px[o];
+        sum[1] += px[o + 1];
+        sum[2] += px[o + 2];
+        k++;
+      }
     }
+    return sum.map((s) => s / k);
   }
-  return sum.map((s) => s / k);
-}
-const fmt = (c) => c.map((v) => v.toFixed(1)).join(',');
-const near = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+  const fmt = (c) => c.map((v) => v.toFixed(1)).join(',');
+  const near = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
 
-const shelfLoops = await page.$$eval('#work-shelf .media-piece', (ms) => ms.filter((m) => m.querySelector('video')).map((m) => m.dataset.id));
-check('at least one piece has a loop', shelfLoops.length > 0, shelfLoops.join(', '));
-await page.mouse.move(2, 450);
-for (const id of shelfLoops) {
-  const tile = `#work-shelf .media[data-id="${id}"]`;
-  await scrollTo(tile, -200);
+  const shelfLoops = await page.$$eval('#work-shelf .media-piece', (ms) => ms.filter((m) => m.querySelector('video')).map((m) => m.dataset.id));
+  check('at least one piece has a loop', shelfLoops.length > 0, shelfLoops.join(', '));
   await page.mouse.move(2, 450);
-  await page.waitForTimeout(300);
-  const before = loops.length;
-  const still = await corners(tile);
-  const t = await target(tile);
-  await page.mouse.move(t.x, t.y);
-  const playing = await page
-    .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), tile, { timeout: 8000 })
-    .then(() => true)
-    .catch(() => false);
-  await page.waitForTimeout(900); // the fade
-  const t1 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-  const moving = await corners(tile);
-  await page.waitForTimeout(500);
-  const t2 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-  const fetched = loops.slice(before);
-  check(`${id}: hover plays the loop`, playing && t2 > t1, `t ${t1.toFixed(2)} -> ${t2.toFixed(2)}`);
-  check(`${id}: hover fetches the tile loop only`, fetched.length > 0 && fetched.every((u) => u.includes('/loop-720.')), [...new Set(fetched)].join(', '));
-  check(`${id}: the backdrop is the page colour, still or playing`, near(still, moving, 2) && near(still, PAGE_BG, 2) && near(moving, PAGE_BG, 2), `still ${fmt(still)}, playing ${fmt(moving)}`);
-  await page.mouse.move(2, 450);
-  await page.waitForTimeout(300);
-  const held = await page.$eval(tile, (m) => ({ paused: m.querySelector('video').paused, t: m.querySelector('video').currentTime, shown: m.classList.contains('is-playing') }));
-  await page.waitForTimeout(400);
-  const t3 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-  check(`${id}: leaving holds its pose`, held.paused && held.shown && Math.abs(t3 - held.t) < 0.01, `paused ${held.paused}, frame kept ${held.shown}`);
-}
-
-// One piece's case study: the large loop, and a Pause button that works (a
-// piece without a live jar, so the loop stays: section 6b has the jars).
-const loopOnly = shelfLoops.find((x) => !liveIds.includes(x));
-if (loopOnly) {
-  const id = loopOnly;
-  const triggers = await page.evaluate(() => window.__portfolio.ScrollTrigger.getAll().length);
-  const link = `#work-shelf .piece:has(.media[data-id="${id}"]) .plate-title a`;
-  await scrollTo(link, -300);
-  const l = await target(link);
-  await page.mouse.click(l.x, l.y);
-  const open = await page
-    .waitForFunction((pid) => location.hash === `#/project/${pid}` && document.body.classList.contains('detail-open'), id, { timeout: 5000 })
-    .then(() => true)
-    .catch(() => false);
-  check(`${id}: its label opens the case study`, open);
-  const hm = '#project-detail .pd-piece .media';
-  const plays = await page
-    .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), hm, { timeout: 8000 })
-    .then(() => true)
-    .catch(() => false);
-  const src = await page.$eval(`${hm} video`, (v) => v.currentSrc).catch(() => '');
-  check(`${id}: the case study plays the large loop`, plays && src.includes('/loop-1080.'), src.replace(/^.*\/pieces\//, '/pieces/'));
-  const btn = '#project-detail .pd-hold';
-  const b0 = await page.$eval(btn, (b) => ({ hidden: b.hidden, w: b.offsetWidth, h: b.offsetHeight, label: b.textContent.trim(), named: !!b.textContent.trim() })).catch(() => null);
-  check(`${id}: Pause is shown, named and 44 px`, !!b0 && !b0.hidden && b0.named && b0.w >= 44 && b0.h >= 44, b0 ? `${b0.label}, ${b0.w}x${b0.h}` : 'none');
-  if (b0 && !b0.hidden) {
-    await page.click(btn);
+  for (const id of chosen(shelfLoops)) {
+    const tile = `#work-shelf .media[data-id="${id}"]`;
+    await scrollTo(tile, -200);
+    await page.mouse.move(2, 450);
     await page.waitForTimeout(300);
-    const p1 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
-    await page.click(btn);
+    const before = loops.length;
+    const still = await corners(tile);
+    const t = await target(tile);
+    await page.mouse.move(t.x, t.y);
+    const playing = await page
+      .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), tile, { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    await page.waitForTimeout(900); // the fade
+    const t1 = await page.$eval(`${tile} video`, (v) => v.currentTime);
+    const moving = await corners(tile);
+    await page.waitForTimeout(500);
+    const t2 = await page.$eval(`${tile} video`, (v) => v.currentTime);
+    const fetched = loops.slice(before);
+    check(`${id}: hover plays the loop`, playing && t2 > t1, `t ${t1.toFixed(2)} -> ${t2.toFixed(2)}`);
+    check(`${id}: hover fetches the tile loop only`, fetched.length > 0 && fetched.every((u) => u.includes('/loop-720.')), [...new Set(fetched)].join(', '));
+    check(`${id}: the backdrop is the page colour, still or playing`, near(still, moving, 2) && near(still, PAGE_BG, 2) && near(moving, PAGE_BG, 2), `still ${fmt(still)}, playing ${fmt(moving)}`);
+    await page.mouse.move(2, 450);
     await page.waitForTimeout(300);
-    const p2 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
-    check(`${id}: Pause holds the loop and Play resumes it`, p1.paused && p1.label === 'Play' && !p2.paused && p2.label === 'Pause', `${p1.label}/${p1.paused} then ${p2.label}/${p2.paused}`);
+    const held = await page.$eval(tile, (m) => ({ paused: m.querySelector('video').paused, t: m.querySelector('video').currentTime, shown: m.classList.contains('is-playing') }));
+    await page.waitForTimeout(400);
+    const t3 = await page.$eval(`${tile} video`, (v) => v.currentTime);
+    check(`${id}: leaving holds its pose`, held.paused && held.shown && Math.abs(t3 - held.t) < 0.01, `paused ${held.paused}, frame kept ${held.shown}`);
   }
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(600);
-  check(`${id}: Escape closes it, and no trigger is left behind`, await page.evaluate((n0) => !document.body.classList.contains('detail-open') && window.__portfolio.ScrollTrigger.getAll().length <= n0, triggers));
+
+  // One piece's case study: the large loop, and a Pause button that works (a
+  // piece without a live jar, so the loop stays: section 6b has the jars).
+  const loopOnly = chosen(shelfLoops).find((x) => !liveIds.includes(x));
+  if (loopOnly) {
+    const id = loopOnly;
+    const triggers = await page.evaluate(() => window.__portfolio.ScrollTrigger.getAll().length);
+    const link = `#work-shelf .piece:has(.media[data-id="${id}"]) .plate-title a`;
+    await scrollTo(link, -300);
+    const l = await target(link);
+    await page.mouse.click(l.x, l.y);
+    check(`${id}: its label opens the case study`, await caseOpen(page, id));
+    const hm = '#project-detail .pd-piece .media';
+    const plays = await page
+      .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), hm, { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    const src = await page.$eval(`${hm} video`, (v) => v.currentSrc).catch(() => '');
+    check(`${id}: the case study plays the large loop`, plays && src.includes('/loop-1080.'), src.replace(/^.*\/pieces\//, '/pieces/'));
+    const btn = '#project-detail .pd-hold';
+    const b0 = await page.$eval(btn, (b) => ({ hidden: b.hidden, w: b.offsetWidth, h: b.offsetHeight, label: b.textContent.trim(), named: !!b.textContent.trim() })).catch(() => null);
+    check(`${id}: Pause is shown, named and 44 px`, !!b0 && !b0.hidden && b0.named && b0.w >= 44 && b0.h >= 44, b0 ? `${b0.label}, ${b0.w}x${b0.h}` : 'none');
+    if (b0 && !b0.hidden) {
+      await page.click(btn);
+      await page.waitForTimeout(300);
+      const p1 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
+      await page.click(btn);
+      await page.waitForTimeout(300);
+      const p2 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
+      check(`${id}: Pause holds the loop and Play resumes it`, p1.paused && p1.label === 'Play' && !p2.paused && p2.label === 'Pause', `${p1.label}/${p1.paused} then ${p2.label}/${p2.paused}`);
+    }
+    await closeCase();
+    check(`${id}: Escape closes it, and no trigger is left behind`, await page.evaluate((n0) => !document.body.classList.contains('detail-open') && window.__portfolio.ScrollTrigger.getAll().length <= n0, triggers));
+  }
 }
 
 // ---------------------------------------------------------------- 6b. live jars
-await liveJars();
-
 /** The open case study's jar: its controller's state (state() is there for QA). */
 function jarState(pg = page) {
   return pg.evaluate((s) => {
@@ -635,6 +694,22 @@ function onCanvas(fx, fy) {
   );
 }
 
+/** The numbered spots that face the camera now, where a click reaches each. */
+function spotsShown() {
+  return page.evaluate((s) => {
+    const m = document.querySelector(s);
+    const st = [...window.__three.slots].find((x) => x.media === m)?.controller?.state?.();
+    return [...m.querySelectorAll('.piece-spot')].flatMap((el, i) => {
+      if (!st?.dots[i] || st.dots[i].opacity < 0.9) return [];
+      const b = el.getBoundingClientRect();
+      const x = b.left + b.width / 2;
+      const y = b.top + b.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return hit && (hit === el || el.contains(hit)) ? [{ id: st.dots[i].id, x, y }] : [];
+    });
+  }, JAR);
+}
+
 /** A place where a tap meets the dome (its pick shape) with nothing laid over it. */
 function onDome(pg = page) {
   return pg.evaluate((s) => {
@@ -656,7 +731,8 @@ function onDome(pg = page) {
 
 /**
  * With the glass off: each part a tap can open, at the pixel deepest inside
- * it (every 5 px of the canvas, where nothing lies over it), as the page picks.
+ * it (a hundred points across the canvas and as many down it, where nothing
+ * lies over it), as the page picks.
  */
 function partPixels(pg = page) {
   return pg.evaluate((s) => {
@@ -665,7 +741,7 @@ function partPixels(pg = page) {
     const c = m?.querySelector('canvas.media-3d');
     if (!slot || !c) return {};
     const r = c.getBoundingClientRect();
-    const step = 5;
+    const step = r.width / 101;
     const at = new Map();
     for (let j = 0, y = r.top + step / 2; y < r.bottom; j++, y += step)
       for (let i = 0, x = r.left + step / 2; x < r.right; i++, x += step) {
@@ -701,6 +777,288 @@ async function partNow(part, at, pg = page) {
     [JAR, at.x, at.y]
   );
   return under === part ? at : ((await partPixels(pg))[part] ?? at);
+}
+
+// The glass comes off in two ways, and what is asked for is the same in both.
+// With a mouse, at full motion and from 1080 px, he stands beside the jar and
+// does it by hand (src/sections/case-cameo.js): 8.8 s to take it across, stand
+// it at his side and open a hand to the model, 6.3 s to put it back. Without
+// him it rises by itself (src/three/scenes/piece.js), out of the frame in 1.2 s
+// and down again in 1.4. How long each may take, in ms: about twice that for
+// him, and room for a busy computer.
+const BY_HAND = { up: 18000, down: 16000 };
+const BY_ITSELF = { up: 4000, down: 4000 };
+const LIFT = '#project-detail .pd-act[data-act="lift"]';
+
+/**
+ * Until he, beside the jar, is
+ *   ready  in the picture with nothing on, the frames he lifts the glass in here
+ *   takes  on his way with the glass
+ *   holds  standing with it at his side
+ *   out    out of the picture, which is of the model alone
+ * False if he never is, or isn't there (read from the dev server's __cameos).
+ */
+function himUntil(what, timeout) {
+  return page
+    .waitForFunction(
+      (w) => {
+        const h = window.__cameos?.caseJar;
+        if (!h?.slot) return false;
+        if (w === 'ready') return !h.away && h.alpha > 0.98 && h.has_('lift') && !h.script && !h.want && !h.holds;
+        if (w === 'takes') return h.script?.what === 'off';
+        if (w === 'holds') return h.holds && !h.script && !h.away;
+        return h.away && h.canvas.style.visibility === 'hidden';
+      },
+      what,
+      { timeout, polling: 50 }
+    )
+    .then(() => true)
+    .catch(() => false);
+}
+
+/**
+ * Where the glass is on the screen (its box through the jar's camera, in px),
+ * and whether it is in view there: all of it inside his picture, which has
+ * its lights while it is his, and inside the window. (While he has it the
+ * jar's own state says nothing of it: clear as air, it isn't drawn.) `lit`:
+ * how much of the half of it away from him his picture has drawn on.
+ */
+const glassBox = () =>
+  onJar(page, (slot) => {
+    const { camera } = slot.rig;
+    const { mesh } = slot.controller.glass;
+    const V = camera.position.constructor;
+    camera.updateMatrixWorld();
+    mesh.updateWorldMatrix(true, false);
+    const { min, max } = mesh.geometry.boundingBox;
+    const c = slot.canvas.getBoundingClientRect();
+    const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+      const v = new V(x, y, z).applyMatrix4(mesh.matrixWorld).project(camera);
+      const px = c.left + ((v.x + 1) / 2) * c.width;
+      const py = c.top + ((1 - v.y) / 2) * c.height;
+      box.left = Math.min(box.left, px);
+      box.right = Math.max(box.right, px);
+      box.top = Math.min(box.top, py);
+      box.bottom = Math.max(box.bottom, py);
+    }
+    const his = slot.media.parentElement.querySelector('.cc-him canvas');
+    if (!his) return { ...box, inView: false, lit: 0 };
+    const r = his.getBoundingClientRect();
+    // (A box round a round thing is a little larger than it.)
+    const inside = (b) => box.left > b.left - 6 && box.right < b.right + 6 && box.top > b.top - 6 && box.bottom < b.bottom + 6;
+    const k = his.width / r.width;
+    const w = Math.round(((box.right - box.left) / 2) * k);
+    const h = Math.round((box.bottom - box.top) * k);
+    const d = his.getContext('2d').getImageData(Math.round((box.left - r.left) * k), Math.round((box.top - r.top) * k), w, h).data;
+    let lit = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 24) lit++;
+    const { visibility, opacity } = getComputedStyle(his);
+    return { ...box, inView: visibility === 'visible' && opacity > 0.98 && inside(r) && inside({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }), lit: lit / (w * h) };
+  });
+
+/** Watch the jar's camera, frame by frame, till viewMoved(): the most it came nearer or looked elsewhere (its lean toward the pointer aside). */
+const watchView = () =>
+  onJar(page, (slot) => {
+    const { rig } = slot;
+    const at = () => [rig.home.distance * rig.zoom.x, ...rig.focus.map((s) => s.x)];
+    const from = at();
+    const w = (window.__qaView = { most: 0, on: true });
+    const look = () => {
+      if (!w.on) return;
+      const now = at();
+      w.most = Math.max(w.most, Math.abs(now[0] / from[0] - 1), ...now.slice(1).map((v, i) => Math.abs(v - from[i + 1])));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const viewMoved = () => page.evaluate(() => ((window.__qaView.on = false), window.__qaView.most));
+
+/** The keyboard on the jar itself, the page left where it is. */
+const focusJar = () => page.evaluate((s) => document.querySelector(s).focus({ preventScroll: true }), JAR);
+
+/** Back to the whole jar by its tab. */
+async function wholeJar(p) {
+  await page.click(`#project-detail .pd-chapter[data-chapter="${p.piece.chapters[0].id}"]`);
+  return jarUntil('focus', '===', null, 3000);
+}
+
+/**
+ * The dome: a tap takes the glass off, and the model is the thing to touch: a
+ * resting pointer names the part under it, a tap on a part opens it in the
+ * explorer. "Put the glass back" sets it down, on the whole jar. By him, or
+ * (`his` false) by itself.
+ */
+async function domeChecks(id, p, his) {
+  const who = his ? id : `${id}, without him`;
+  const wait = his ? BY_HAND : BY_ITSELF;
+  // (From the top of the page: the explorer's buttons, used before this, are further down.)
+  await page.evaluate(() => window.__portfolio.lenis.scrollTo(0, { immediate: true, force: true }));
+  await settle();
+  if (his) check(`${id}: he stands by the jar, ready for the glass`, await himUntil('ready', 30000));
+  const dome = await onDome();
+  check(`${who}: the dome can be tapped`, !!dome);
+  if (!dome) return;
+  const on = await glassBox();
+  await watchView();
+  const t0 = Date.now();
+  await page.mouse.click(dome.x, dome.y);
+  const up = await jarUntil('lift', '>', 0.999, wait.up);
+  if (his) {
+    const stands = up && (await himUntil('holds', wait.up));
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    const moved = await viewMoved();
+    const off = await glassBox();
+    const st = await jarState();
+    const beside = off.right < on.left;
+    check(
+      `${id}: a tap on the dome: he takes the glass off and stands it at his side, in view`,
+      stands && st.lifted && beside && off.inView && off.lit > 0.01,
+      `${stands ? `${secs} s` : 'he does not have it'}, ${beside ? 'clear of the jar' : 'still over the jar'}, ${off.inView ? 'in' : 'out of'} view, ${(100 * off.lit).toFixed(0)}% of its far half drawn`
+    );
+    check(`${id}: the camera stays where it is while he does`, moved < 0.002, `moved ${(100 * moved).toFixed(1)}%`);
+  } else {
+    const gone = await jarUntil('glassSeen', '===', false, 1000);
+    const st = await jarState();
+    check(`${who}: a tap on the dome lifts it right out of the frame`, up && gone && st.lifted, `lift ${st.lift.toFixed(2)}, ${st.height} m up, ${st.glassSeen ? 'in' : 'out of'} the frame`);
+  }
+  check(`${who}: "Put the glass back" shows while it is off`, await jarUntil('back', '===', true, 1500));
+  if (!his) {
+    await page.waitForTimeout(600); // the camera in on the model
+    const moved = await viewMoved();
+    check(`${who}: the camera comes in on the model`, moved > 0.02, `moved ${(100 * moved).toFixed(1)}%`);
+  }
+  // Each part where a visitor would find it: from this turn, or else an
+  // eighth of a turn on (the arrow keys), and so all the way round. The model
+  // stops where the drag above left it, and some parts face away from some
+  // turns: NeerNaadi's ticket beacons, its smallest part, cover as few as
+  // two of the scan's points at some, and none once in a full run; its
+  // drains, cut into the street's front, none at about 240 deg
+  // (build/qa/ticketprobe.mjs).
+  //   With him there the camera stays as far off as he needs, and the
+  // smallest part of all, ObserveX's weapon, is at most some 20 px2 beside its
+  // number, which lies over it and opens the same chapter: there a part may be
+  // pointed at by its number instead, and the line says which was.
+  const want = p.piece.chapters.slice(1).map((c) => c.id);
+  let parts = await partPixels();
+  const seen = new Set(Object.keys(parts));
+  const numbers = new Set(his ? (await spotsShown()).map((s) => s.id) : []);
+  const left = () => want.filter((c) => !seen.has(c) && !numbers.has(c));
+  let turns = 0;
+  while (turns < 7 && left().length) {
+    await focusJar();
+    for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight'); // 3 x 15 deg
+    await settle();
+    await page.waitForTimeout(300);
+    parts = await partPixels();
+    for (const c of Object.keys(parts)) seen.add(c);
+    if (his) for (const s of await spotsShown()) numbers.add(s.id);
+    turns++;
+  }
+  const missing = left();
+  check(
+    `${who}: every part can be pointed at with the glass off`,
+    seen.size > 0 && !missing.length,
+    seen.size && !missing.length
+      ? want.map((c) => (seen.has(c) ? c : `${c} by its number`)).join(', ') + (turns ? ` (turned ${turns * 45} deg for them)` : '')
+      : `not found: ${(seen.size ? missing : want).join(', ')}`
+  );
+  // Where the parts show from the turn it is at now.
+  const first = want.find((c) => parts[c]);
+  const second = want.findLast((c) => parts[c]);
+  if (first) {
+    const at = await partNow(first, parts[first]);
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    const named = await jarUntil('hover', '===', first, 1500);
+    const tip = await page.$eval(`${JAR} .piece-tip`, (t) => ({ in: t.classList.contains('is-in'), text: t.textContent.trim() }));
+    const title = p.piece.chapters.find((c) => c.id === first)?.title ?? first;
+    check(`${who}: a resting pointer names the part under it (${first})`, named && tip.in && tip.text.includes(title), `"${tip.text}"`);
+    await page.waitForTimeout(400);
+    check(`${who}: the model holds still with the glass off`, ['rest', 'coast'].includes((await jarState()).mode));
+  }
+  if (second) {
+    const at = await partNow(second, parts[second]);
+    await page.mouse.click(at.x, at.y);
+    const on = await jarUntil('focus', '===', second, 3000);
+    const tab = await page.$eval('#project-detail .pd-chapter[aria-selected="true"]', (b) => b.dataset.chapter).catch(() => null);
+    check(`${who}: a tap on a part opens it in the explorer (${second})`, on && tab === second, `tab ${tab}`);
+    if (his) check(`${id}: a close view is of the model alone: he steps out of it`, await himUntil('out', 4000));
+  }
+  await page.click(`${JAR} .piece-back`);
+  const down = await jarUntil('lift', '<', 0.001, wait.down);
+  const st2 = await jarState();
+  check(`${who}: "Put the glass back" sets it down, on the whole jar`, down && !st2.lifted && st2.glassSeen && st2.focus === null && !st2.back, `lift ${st2.lift.toFixed(2)}, focus ${st2.focus}`);
+  if (his) check(`${id}: and he is beside it again`, await himUntil('ready', wait.down));
+}
+
+/** Enter on the jar takes the glass off, and Enter again puts it back (by his hand: asked while he is still on his way across, he stands it down first). */
+async function enterChecks(id, his) {
+  const wait = his ? BY_HAND : BY_ITSELF;
+  await settle();
+  const ready = !his || (await himUntil('ready', 5000));
+  await focusJar();
+  await page.keyboard.press('Enter');
+  const up = await jarUntil('lift', '>', 0.97, wait.up);
+  const hand = !his || (await himUntil('takes', 500));
+  await page.keyboard.press('Enter');
+  const down = await jarUntil('lift', '<', 0.02, wait.down);
+  const done = !his || (await himUntil('ready', wait.down));
+  if (his) check(`${id}: Enter: he lifts the glass, and puts it back when asked on the way`, ready && up && hand && down && done, [!ready && 'he was not there', !up && 'not lifted', !hand && 'not by him', !down && 'not back', !done && 'he did not finish'].filter(Boolean).join(', '));
+  else check(`${id}, without him: Enter lifts the glass and sets it down`, up && down);
+}
+
+/** The explorer's "Lift the glass": pressed while it is up, and the keyboard stays on it. */
+async function buttonChecks(id, his) {
+  const who = his ? id : `${id}, without him`;
+  const wait = his ? BY_HAND : BY_ITSELF;
+  const state = () => page.$eval(LIFT, (b) => ({ pressed: b.getAttribute('aria-pressed'), kept: document.activeElement === b }));
+  const ready = !his || (await himUntil('ready', 5000));
+  await page.focus(LIFT);
+  await page.keyboard.press('Enter');
+  const up = his ? await himUntil('holds', wait.up) : await jarUntil('lift', '>', 0.97, wait.up);
+  const l1 = await state();
+  await page.keyboard.press('Enter');
+  const down = await jarUntil('lift', '<', 0.02, wait.down);
+  const done = !his || (await himUntil('ready', wait.down));
+  const l2 = await state();
+  check(
+    his ? `${id}: "Lift the glass": he takes it off and puts it back, pressed while up` : `${who}: "Lift the glass" lifts it and sets it down, pressed while up`,
+    ready && up && down && done && l1.pressed === 'true' && l2.pressed === 'false',
+    `${l1.pressed} then ${l2.pressed}${ready && up && down && done ? '' : `; ${[!ready && 'he was not there', !up && 'not up', !down && 'not back', !done && 'he did not finish'].filter(Boolean).join(', ')}`}`
+  );
+  check(`${who}: the button keeps the keyboard's focus`, l1.kept && l2.kept);
+}
+
+/**
+ * A chapter with a closer view of its own (Mission Builder's Dust): with the
+ * glass on it keeps to the usual one (close up, the glass smears); the glass
+ * lifted, it comes in once the glass is clear of the way in; set down, it
+ * backs out before the glass comes down. (He is out of a close view, so there
+ * too the glass goes by itself.)
+ */
+async function closerChecks(id, p, his) {
+  const near = p.piece.chapters.find((c) => c.view);
+  if (!near) return;
+  const who = his ? id : `${id}, without him`;
+  const zoom = () => onJar(page, (slot) => slot.rig.shot.zoom);
+  await page.click(`#project-detail .pd-chapter[data-chapter="${near.id}"]`);
+  const on = (await jarUntil('focus', '===', near.id, 3000)) && (!his || (await himUntil('out', 4000)));
+  const z0 = await zoom();
+  await page.click(LIFT);
+  const zEarly = await zoom();
+  const clear = await jarUntil('lift', '>', 0.999, BY_ITSELF.up);
+  await page.waitForTimeout(100);
+  const z1 = await zoom();
+  await page.click(LIFT);
+  const z2 = await zoom();
+  const high = (await jarState()).lift;
+  const down = await jarUntil('lift', '<', 0.001, BY_ITSELF.down);
+  check(
+    `${who}: lifted, its ${near.title} chapter comes in closer once the glass is clear, and backs out before it comes down`,
+    on && clear && down && z0 !== near.view.zoom && zEarly === z0 && z1 === near.view.zoom && z2 === z0 && high > 0.8,
+    `zoom ${z0}, ${zEarly} as it lifts, ${z1} lifted, ${z2} with the glass still ${high.toFixed(2)} up${on ? '' : `; ${his ? 'he is still in it, or ' : ''}it did not open`}`
+  );
+  await wholeJar(p);
 }
 
 async function jarChecks(id, p) {
@@ -789,72 +1147,13 @@ async function jarChecks(id, p) {
     check(`${id}: "Drag to turn" goes after the first drag`, !(await jarState()).hint);
   }
 
-  // The dome: a tap lifts it right out of the frame, and the model is the
-  // thing to touch: a resting pointer names the part under it, a tap on a
-  // part opens it in the explorer. "Put the glass back" sets it down, on the
-  // whole jar.
-  await settle();
-  const dome = await onDome();
-  check(`${id}: the dome can be tapped`, !!dome);
-  if (dome) {
-    await page.mouse.click(dome.x, dome.y);
-    const up = await jarUntil('lift', '>', 0.999, 4000);
-    const gone = await jarUntil('glassSeen', '===', false, 1000);
-    const st = await jarState();
-    check(`${id}: a tap on the dome lifts it right out of the frame`, up && gone && st.lifted, `lift ${st.lift.toFixed(2)}, ${st.height} m up, ${st.glassSeen ? 'in' : 'out of'} the frame`);
-    check(`${id}: "Put the glass back" shows while it is off`, await jarUntil('back', '===', true, 1500));
-    await page.waitForTimeout(600); // the camera in on the model
-    // Each part where a visitor would find it: from this turn, or else a
-    // quarter turn on (the arrow keys), up to three times. The model stops
-    // where the drag above left it, and some parts face away from some
-    // turns: NeerNaadi's ticket beacons, its smallest part, cover as few as
-    // two of the scan's points at some, and none once in a full run; its
-    // drains, cut into the street's front, none at about 240 deg
-    // (build/qa/ticketprobe.mjs).
-    const want = p.piece.chapters.slice(1).map((c) => c.id);
-    let parts = await partPixels();
-    const seen = new Set(Object.keys(parts));
-    let turns = 0;
-    while (turns < 3 && want.some((c) => !seen.has(c))) {
-      await page.focus(JAR);
-      for (let k = 0; k < 6; k++) await page.keyboard.press('ArrowRight'); // 6 x 15 deg
-      await settle();
-      await page.waitForTimeout(300);
-      parts = await partPixels();
-      for (const c of Object.keys(parts)) seen.add(c);
-      turns++;
-    }
-    const missing = want.filter((c) => !seen.has(c));
-    check(`${id}: every part can be pointed at with the glass off`, !missing.length, missing.length ? `not found: ${missing.join(', ')}` : `${want.join(', ')}${turns ? ` (turned ${turns * 90} deg for them)` : ''}`);
-    // Where the parts show from the turn it is at now.
-    const first = want.find((c) => parts[c]);
-    const second = want.findLast((c) => parts[c]);
-    if (first) {
-      const at = await partNow(first, parts[first]);
-      await page.mouse.move(at.x, at.y, { steps: 3 });
-      const named = await jarUntil('hover', '===', first, 1500);
-      const tip = await page.$eval(`${JAR} .piece-tip`, (t) => ({ in: t.classList.contains('is-in'), text: t.textContent.trim() }));
-      const title = p.piece.chapters.find((c) => c.id === first)?.title ?? first;
-      check(`${id}: a resting pointer names the part under it (${first})`, named && tip.in && tip.text.includes(title), `"${tip.text}"`);
-      await page.waitForTimeout(400);
-      check(`${id}: the model holds still with the glass off`, ['rest', 'coast'].includes((await jarState()).mode));
-    }
-    if (second) {
-      const at = await partNow(second, parts[second]);
-      await page.mouse.click(at.x, at.y);
-      const on = await jarUntil('focus', '===', second, 3000);
-      const tab = await page.$eval('#project-detail .pd-chapter[aria-selected="true"]', (b) => b.dataset.chapter).catch(() => null);
-      check(`${id}: a tap on a part opens it in the explorer (${second})`, on && tab === second, `tab ${tab}`);
-    }
-    await page.click(`${JAR} .piece-back`);
-    const down = await jarUntil('lift', '<', 0.001, 4000);
-    const st2 = await jarState();
-    check(`${id}: "Put the glass back" sets it down, on the whole jar`, down && !st2.lifted && st2.glassSeen && st2.focus === null && !st2.back, `lift ${st2.lift.toFixed(2)}, focus ${st2.focus}`);
-  }
+  // The glass by his hand, wherever it can be asked for; and with the rest of
+  // the controls in between, as they come.
+  await domeChecks(id, p, true);
 
   // The keyboard, on the jar itself.
   await settle();
-  await page.evaluate((s) => document.querySelector(s).focus({ preventScroll: true }), JAR);
+  await focusJar();
   const k0 = await jarState();
   await page.keyboard.press('ArrowRight');
   await settle();
@@ -863,28 +1162,11 @@ async function jarChecks(id, p) {
   await settle();
   const k2 = await jarState();
   check(`${id}: the arrow keys turn it 15 deg each way`, Math.abs(k1.angle - k0.angle - 15) < 2.5 && Math.abs(k2.angle - k1.angle + 15) < 2.5, `${(k1.angle - k0.angle).toFixed(1)}, ${(k2.angle - k1.angle).toFixed(1)} deg`);
-  await page.keyboard.press('Enter');
-  const kUp = await jarUntil('lift', '>', 0.97, 4000);
-  await page.keyboard.press('Enter');
-  const kDown = await jarUntil('lift', '<', 0.02, 4000);
-  check(`${id}: Enter lifts the glass and sets it down`, kUp && kDown);
+  await enterChecks(id, true);
 
   // A numbered spot opens its part; the whole-jar tab comes back.
   await settle();
-  const spot = await page.evaluate((s) => {
-    const m = document.querySelector(s);
-    const st = [...window.__three.slots].find((x) => x.media === m)?.controller?.state?.();
-    const els = [...m.querySelectorAll('.piece-spot')];
-    for (let i = 0; i < els.length; i++) {
-      if (!st?.dots[i] || st.dots[i].opacity < 0.9) continue;
-      const b = els[i].getBoundingClientRect();
-      const x = b.left + b.width / 2;
-      const y = b.top + b.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      if (hit && (hit === els[i] || els[i].contains(hit))) return { id: st.dots[i].id, x, y };
-    }
-    return null;
-  }, JAR);
+  const spot = (await spotsShown())[0];
   check(`${id}: a numbered spot faces the camera`, !!spot);
   if (spot) {
     await page.mouse.click(spot.x, spot.y);
@@ -896,8 +1178,7 @@ async function jarChecks(id, p) {
     }));
     const want = p.piece.chapters.find((c) => c.id === spot.id)?.title;
     check(`${id}: a spot opens its part in the explorer (${spot.id})`, on && ui.tab === spot.id && ui.title === want, `tab ${ui.tab}, "${ui.title}"`);
-    await page.click(`#project-detail .pd-chapter[data-chapter="${p.piece.chapters[0].id}"]`);
-    check(`${id}: the whole-jar tab goes back to the whole jar`, await jarUntil('focus', '===', null, 3000));
+    check(`${id}: the whole-jar tab goes back to the whole jar`, await wholeJar(p));
   }
 
   // The explorer's buttons, for touch and for the keyboard.
@@ -907,45 +1188,20 @@ async function jarChecks(id, p) {
   await settle();
   const a1 = await jarState();
   check(`${id}: "Turn right" turns it 45 deg`, Math.abs(a1.angle - a0.angle - 45) < 3, `${(a1.angle - a0.angle).toFixed(1)} deg`);
-  const lift = '#project-detail .pd-act[data-act="lift"]';
-  const liftState = () => page.$eval(lift, (b) => ({ pressed: b.getAttribute('aria-pressed'), kept: document.activeElement === b }));
-  await page.focus(lift);
-  await page.keyboard.press('Enter');
-  const lUp = await jarUntil('lift', '>', 0.97, 4000);
-  const l1 = await liftState();
-  await page.keyboard.press('Enter');
-  const lDown = await jarUntil('lift', '<', 0.02, 4000);
-  const l2 = await liftState();
-  check(`${id}: "Lift the glass" lifts it and sets it down, pressed while up`, lUp && lDown && l1.pressed === 'true' && l2.pressed === 'false', `${l1.pressed} then ${l2.pressed}`);
-  check(`${id}: the button keeps the keyboard's focus`, l1.kept && l2.kept);
+  await buttonChecks(id, true);
+  await closerChecks(id, p, true);
 
-  // A chapter with a closer view of its own (Mission Builder's Dust): with
-  // the glass on it keeps to the usual one (close up, the glass smears); the
-  // glass lifted, it comes in once the glass is clear of the way in; set
-  // down, it backs out before the glass comes down.
-  const near = p.piece.chapters.find((c) => c.view);
-  if (near) {
-    const zoom = () => page.evaluate((s) => [...window.__three.slots].find((x) => x.media === document.querySelector(s))?.rig?.shot?.zoom ?? null, JAR);
-    await page.click(`#project-detail .pd-chapter[data-chapter="${near.id}"]`);
-    const on = await jarUntil('focus', '===', near.id, 3000);
-    const z0 = await zoom();
-    await page.click(lift);
-    const zEarly = await zoom();
-    const clear = await jarUntil('lift', '>', 0.999, 4000);
-    await page.waitForTimeout(100);
-    const z1 = await zoom();
-    await page.click(lift);
-    const z2 = await zoom();
-    const high = (await jarState()).lift;
-    const down = await jarUntil('lift', '<', 0.001, 4000);
-    check(
-      `${id}: lifted, its ${near.title} chapter comes in closer once the glass is clear, and backs out before it comes down`,
-      on && clear && down && z0 !== near.view.zoom && zEarly === z0 && z1 === near.view.zoom && z2 === z0 && high > 0.8,
-      `zoom ${z0}, ${zEarly} as it lifts, ${z1} lifted, ${z2} with the glass still ${high.toFixed(2)} up`
-    );
-    await page.click(`#project-detail .pd-chapter[data-chapter="${p.piece.chapters[0].id}"]`);
-    await jarUntil('focus', '===', null, 3000);
-  }
+  // The same jar in a window with no room for him: the glass on its own.
+  await page.setViewportSize(NARROW);
+  const gone = await page.waitForFunction(() => !document.querySelector('#project-detail .pd-piece .cc-him'), null, { timeout: 5000 }).then(() => true).catch(() => false);
+  const pull = await onJar(page, (slot) => slot.rig.pull);
+  check(`${id}: in a window ${NARROW.width} px wide he isn't there, and the jar is seen from as near as without him`, gone && pull === 1, `${gone ? 'gone' : 'still there'}, seen from ${pull} times as far`);
+  await domeChecks(id, p, false);
+  await enterChecks(id, false);
+  await buttonChecks(id, false);
+  await closerChecks(id, p, false);
+  await page.setViewportSize(WIDE);
+  check(`${id}: with room for him again he is back`, await himUntil('ready', 10000));
 
   const small = await page.$$eval('#project-detail .pd-chapter, #project-detail .pd-tool, #project-detail .pd-act, #project-detail .pd-hold', (bs) =>
     bs.filter((x) => x.offsetParent && (x.offsetWidth < 44 || x.offsetHeight < 44)).map((x) => x.dataset.chapter ?? x.dataset.tool ?? x.dataset.act ?? x.className)
@@ -975,9 +1231,7 @@ async function liveJar(id, full) {
     .catch(() => false);
   if (full) check(`${id}: its case study's jar goes live`, live);
   if (live && full) await jarChecks(id, p);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(600);
+  await closeCase();
   if (full) {
     check(`${id}: Escape closes it`, await page.evaluate(() => !document.body.classList.contains('detail-open')));
     check(`${id}: its case slot is released`, await page.evaluate(() => ![...window.__three.slots].some((s) => s.opts.context === 'case')));
@@ -1010,60 +1264,71 @@ async function liveJars() {
     return;
   }
   await page.mouse.move(2, 450);
+  const run = chosen(liveIds);
   // Each one twice: every check the first time, then what closing leaves behind.
-  for (const id of liveIds) await liveJar(id, true);
+  for (const id of run) await liveJar(id, true);
   // Counted from where the next round opens each one, once the page's own
   // dioramas near there have come: a stage that goes live as the page passes
   // it is the page's, not something a jar left behind.
-  for (const id of liveIds) {
+  for (const id of run) {
     await scrollTo(`#work-shelf .piece:has(.media[data-id="${id}"]) .plate-title a`, -300);
     await quietSlots();
   }
   const warm = await quietSlots();
-  for (const id of liveIds) await liveJar(id, false);
+  for (const id of run) await liveJar(id, false);
   const after = await quietSlots();
   for (const k of ['geometries', 'textures', 'programs', 'slots']) {
     check(`live jars: opening them again leaves no ${k} behind`, after[k] <= warm[k], `${warm[k]} -> ${after[k]}`);
   }
-  await reducedChecks(liveIds[0]);
+  await reducedChecks(run[0]);
 }
 
-/** Reduced motion: a live jar's case study keeps its poster (no 3D, no loop). */
+/**
+ * Reduced motion: nothing plays by itself, but what the visitor asks for may
+ * (gate.js). A live jar's case study keeps its poster (no 3D, no loop) and
+ * offers the jar; nothing of the jar is fetched before that is used.
+ */
 async function reducedChecks(id) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: WIDE, reducedMotion: 'reduce' });
   const pg = await ctx.newPage();
   const errs = watchConsole(pg);
+  const got = [];
+  pg.on('request', (r) => is3d(r.url()) && got.push(new URL(r.url()).pathname));
   // No ?3d=force: the gate decides as it would for this visitor.
   await pg.goto(`${opts.url}/#/project/${id}`);
-  await pg.waitForFunction(() => document.body.classList.contains('detail-open'), null, { timeout: 15000 }).catch(() => {});
+  const open = await caseOpen(pg, id, 15000);
   await pg.waitForTimeout(3000);
+  const play = `${JAR} .media-3d-play`;
   const st = await pg.evaluate((s) => {
     const m = document.querySelector(s);
     const v = m?.querySelector('video');
     return {
-      open: !!m,
       canvas: !!m?.querySelector('canvas.media-3d'),
-      offer: !!m?.querySelector('.media-3d-play'),
       playing: !!v && !v.paused,
       pause: !(document.querySelector('#project-detail .pd-hold')?.hidden ?? true),
     };
   }, JAR);
+  const showing = Object.keys(st).filter((k) => st[k]);
+  check(`reduced motion: ${id}'s case study keeps its poster`, open && !showing.length, open ? showing.join(', ') : 'not open');
+  const offer = await pg.$eval(play, (b) => ({ text: b.textContent.trim(), w: b.offsetWidth, h: b.offsetHeight })).catch(() => null);
   check(
-    `reduced motion: ${id}'s case study keeps its poster`,
-    st.open && !st.canvas && !st.offer && !st.playing && !st.pause,
-    Object.entries(st)
-      .filter(([, v]) => v)
-      .map(([k]) => k)
-      .join(', ')
+    `reduced motion: it offers "Turn it in 3D", and fetches nothing 3D till that is used`,
+    offer?.text === 'Turn it in 3D' && offer.h >= 44 && !got.length,
+    [offer ? `${offer.text}, ${offer.w}x${offer.h}` : 'no offer', ...got.slice(0, 3)].join(', ')
   );
+  if (offer) {
+    await pg.click(play);
+    const live = await pg
+      .waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', JAR, { timeout: 90000 })
+      .then(() => true)
+      .catch(() => false);
+    check('reduced motion: and a click on it brings the jar', live && got.length > 0, `${got.length} requests for it`);
+  }
   check('reduced motion: no console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   await ctx.close();
 }
 
 // ---------------------------------------------------------------- 7. the phone
-await phoneChecks();
-await finish();
-
 async function phoneChecks() {
   // A computer first: the folds are open there, and their summaries hidden.
   const desk = await page.$$eval('details[data-fold]', (ds) => ds.map((d) => d.open && getComputedStyle(d.querySelector('summary')).display === 'none'));
@@ -1154,8 +1419,7 @@ async function phoneChecks() {
   const lastId = await ph.$eval('#work-shelf .piece:last-child', (p) => p.dataset.id);
   // A tap on the picture (force: the title's link covers the whole piece, which is the point).
   await ph.tap('#work-shelf .piece:last-child .media', { force: true });
-  const opened = await ph.waitForFunction(() => document.body.classList.contains('detail-open'), null, { timeout: 8000 }).then(() => true).catch(() => false);
-  check(`phone: tapping the last piece opens ${lastId}`, opened && (await ph.evaluate(() => location.hash)) === `#/project/${lastId}`);
+  check(`phone: tapping the last piece opens ${lastId}`, await caseOpen(ph, lastId, 8000));
   await ph.keyboard.press('Escape');
   await ph.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 5000 }).catch(() => {});
   await ph.waitForTimeout(700);
@@ -1295,3 +1559,12 @@ async function finish() {
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);
 }
+
+// ---------------------------------------------------------------- the run
+for (const [name, run] of Object.entries(PARTS)) {
+  if (!parts.includes(name)) continue;
+  const t0 = Date.now();
+  await run();
+  console.log(`     ${name}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+await finish();

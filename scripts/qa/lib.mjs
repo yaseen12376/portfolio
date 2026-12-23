@@ -68,13 +68,27 @@ export async function gpuName(page) {
   });
 }
 
-/** Collect console errors and warnings for a page (ANGLE's X4122, and SwiftShader lacking parallel shader compiles, are benign). */
+/**
+ * What a headless browser without WebGPU warns of when the hero's live face
+ * asks for it (the page then keeps its pictures of him): Chromium's own line,
+ * three.js's, and the site's (hero-alive.js, on the dev server only). These
+ * three and as warnings; anything else still counts, a live face that is off
+ * for any other reason too.
+ */
+const NO_WEBGPU = [
+  /^Failed to create device:\s/,
+  /^THREE\.WebGPURenderer: WebGPU is not available, running under WebGL2 backend\.$/,
+  /^\[hero-alive\] live face off: no WebGPU backend$/,
+];
+
+/** Collect console errors and warnings for a page (ANGLE's X4122, SwiftShader lacking parallel shader compiles, and a browser without WebGPU are benign). */
 export function watchConsole(page) {
   const log = [];
   page.on('console', (m) => {
     if (!['error', 'warning'].includes(m.type())) return;
     const text = m.text();
     if (/X4122|GPU stall due to ReadPixels|Automatic fallback to software WebGL|KHR_parallel_shader_compile/.test(text)) return;
+    if (m.type() === 'warning' && NO_WEBGPU.some((re) => re.test(text))) return;
     log.push(`${m.type()}: ${text}`);
   });
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`));
@@ -98,6 +112,36 @@ export async function framePNG(page) {
   const url = await page.evaluate(() => window.qa.png());
   return Buffer.from(url.split(',')[1], 'base64');
 }
+
+/**
+ * Whether an address is part of what a diorama or a live jar costs: its scene
+ * files and the three.js code. Not the gate and its clock (plain code, part of
+ * the entry by design) and not the posters, the stills everyone gets.
+ */
+export function is3d(url) {
+  const path = new URL(url).pathname;
+  if (/\/src\/three\/(gate|pace)\.js$|\/poster[^/]*\.webp$/.test(path)) return false;
+  // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
+  return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
+}
+
+/**
+ * Until project `id`'s case study is open: its picture is on the page, and the
+ * address ends in the project's id (whatever comes before it). False if it
+ * never is.
+ */
+export const caseOpen = (page, id, timeout = 5000) =>
+  page
+    .waitForFunction(
+      (pid) =>
+        document.body.classList.contains('detail-open') &&
+        document.querySelector('#project-detail .pd-hero-media .media')?.dataset.id === pid &&
+        (location.pathname + location.hash).replace(/\/$/, '').endsWith(`/${pid}`),
+      id,
+      { timeout }
+    )
+    .then(() => true)
+    .catch(() => false);
 
 export async function ensureOut(...parts) {
   const dir = resolve(OUT, ...parts);

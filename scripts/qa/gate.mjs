@@ -6,8 +6,11 @@
  *  1. reduced motion, Save-Data and no WebGL2: the whole page scrolled, every
  *     piece on the shelf hovered, and a case study of each diorama, of a
  *     piece and of each live jar opened, with zero requests for /3d/ assets,
- *     a jar's live files or three.js, and nothing offering 3D; under reduced
- *     motion and Save-Data, zero requests for a piece's loop too
+ *     a jar's live files or three.js; under reduced motion and Save-Data, zero
+ *     requests for a piece's loop too. Save-Data and no WebGL2 are offered
+ *     nothing in 3D. Reduced motion is, on every diorama and live jar
+ *     (src/three/gate.js: nothing plays by itself, but what the visitor asks
+ *     for may), and a click on an offer brings its diorama live
  *  2. a phone (390 px, touch): nothing 3D loads until "Play in 3D" is tapped,
  *     the button is at least 44 px, and a tap brings the diorama live; the
  *     shelf shows posters only, and a piece's loop plays in its case study;
@@ -22,7 +25,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { projects } from '../../src/data/projects.js';
-import { JAR, OUT, ROOT, SOFTWARE_GL, args, launch, liveJarIds, watchConsole } from './lib.mjs';
+import { JAR, OUT, ROOT, SOFTWARE_GL, args, is3d, launch, liveJarIds, watchConsole } from './lib.mjs';
 
 const opts = args();
 const ENTRY_GZIP_KB = 90;
@@ -32,15 +35,6 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` · ${detail}` : ''}`);
 };
 
-// What a diorama or a live jar costs: its scene files and the three.js code.
-// Not the gate and its clock (plain code, part of the entry by design) and not
-// the posters, the stills everyone gets.
-const is3d = (u) => {
-  const path = new URL(u).pathname;
-  if (/\/src\/three\/(gate|pace)\.js$|\/poster[^/]*\.webp$/.test(path)) return false;
-  // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
-  return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
-};
 // What a moving piece costs: its loop (the poster is the still everyone gets).
 const isLoop = (u) => /\/pieces\/[^/]+\/loop-/.test(new URL(u).pathname);
 
@@ -63,7 +57,7 @@ const bringIn = (page, sel) =>
 /**
  * Scroll the whole page slowly (so every observer fires), rest the pointer on
  * every piece, then open each diorama's case study, one piece's and each live
- * jar's. Returns how many case studies offered 3D anyway.
+ * jar's. Returns the projects whose case study offered 3D.
  */
 async function tour(page) {
   await page.waitForFunction(() => window.__portfolio, null, { timeout: 15000 });
@@ -89,18 +83,19 @@ async function tour(page) {
     await page.waitForTimeout(500);
   }
   await page.mouse.move(2, 2);
-  let offers = 0;
+  const offers = [];
   for (const id of new Set([...dioramaIds, ...loopIds.slice(0, 1), ...liveIds])) {
     await page.evaluate((pid) => (location.hash = `#/project/${pid}`), id);
     await page.waitForTimeout(2500);
-    offers += await page.$$eval('#project-detail .media-3d-play', (b) => b.length);
+    if (await page.$(`#project-detail .media[data-id="${id}"] .media-3d-play`)) offers.push(id);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(600);
   }
   return offers;
 }
 
-async function stillsOnly(name, setup) {
+/** The stills, and nothing 3D asked for. `offers`: whether this visitor may ask for it. */
+async function stillsOnly(name, { offers = false, ...setup }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(setup.context ?? {}) });
   if (setup.init) await context.addInitScript(setup.init);
   const page = await context.newPage();
@@ -112,23 +107,44 @@ async function stillsOnly(name, setup) {
     if (isLoop(r.url())) loops.push(new URL(r.url()).pathname);
   });
   await page.goto(opts.url);
-  const plays = (await tour(page)) + (await page.$$eval('.media-3d-play', (b) => b.length));
-  check(`${name}: no 3D requested or offered`, hits.length === 0 && plays === 0, hits.slice(0, 3).join(', ') || `${plays} play buttons`);
+  const cases = await tour(page);
+  const stages = await page.$$eval('#main-content .media:has(> .media-3d-play)', (ms) => ms.map((m) => m.dataset.id));
+  check(`${name}: nothing 3D requested`, hits.length === 0, hits.slice(0, 3).join(', '));
+  const all = (got, want) => got.length === want.length && want.every((id) => got.includes(id));
+  const right = offers ? all(stages, dioramaIds) && all(cases, [...dioramaIds, ...liveIds]) : !stages.length && !cases.length;
+  check(
+    `${name}: 3D is ${offers ? 'offered on every diorama and live jar' : 'not offered'}`,
+    right,
+    `${stages.length} of ${dioramaIds.length} stages, ${cases.length} of ${dioramaIds.length + liveIds.length} case studies${right ? '' : ` (${[...stages, ...cases].join(', ') || 'none'})`}`
+  );
   if (setup.noLoops) check(`${name}: no piece's loop requested`, loops.length === 0, loops.slice(0, 3).join(', '));
   const stills = await page.$$eval('#main-content .media img, #project-detail .media img', (is) => is.filter((i) => i.complete && i.naturalWidth > 0).length);
   check(`${name}: posters shown instead`, stills > 0, `${stills} stills`);
+  if (offers && stages.length) {
+    const media = `#work-stages .media[data-id="${stages[0]}"]`;
+    await bringIn(page, media);
+    await page.click(`${media} .media-3d-play`);
+    const live = await page
+      .waitForFunction((s) => ['live', 'paused'].includes(document.querySelector(s)?.dataset['3d']), media, { timeout: 30000 })
+      .then(() => true)
+      .catch(() => false);
+    check(`${name}: a click on an offer brings its diorama live (${stages[0]})`, live && hits.length > 0, `${hits.length} requests after the click`);
+  }
   check(`${name}: no console errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
   await context.close();
 }
 
 // ---------------------------------------------------------------- 1. stills only
-await stillsOnly('reduced motion', { context: { reducedMotion: 'reduce' }, noLoops: true });
+await stillsOnly('reduced motion', { context: { reducedMotion: 'reduce' }, noLoops: true, offers: true });
 await stillsOnly('Save-Data', {
   noLoops: true,
   init: () => Object.defineProperty(navigator, 'connection', { value: { saveData: true, effectiveType: '4g', addEventListener() {} }, configurable: true }),
 });
+// (Nor WebGPU: graphics that can't do the one can't do the other, and the
+// hero's live face asks for that by itself, src/hero-live/capable.js.)
 await stillsOnly('no WebGL2', {
   init: () => {
+    Object.defineProperty(Navigator.prototype, 'gpu', { value: undefined, configurable: true });
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
       return type === 'webgl2' ? null : get.call(this, type, ...rest);
