@@ -8,15 +8,13 @@
  * little about which one was meant, so it counts for less the more of them
  * have it. Below ENOUGH nothing was close, and that is the answer: null.
  */
+import { ONCE } from './addresses.js';
 import { projects } from './projects.js';
 
 const ENOUGH = 0.64;
 const CLOSE = 0.72; // a word less like another than this isn't that word misspelt
 const START = 3; // letters: the start of a word, from here
 const ALSO = 0.7; // what the words of a name's second half count for (whole ones only)
-
-/** Other addresses a project has gone by (vercel.json sends the first on). */
-const ONCE = { constructsafe: ['ppe'] };
 
 const PLACES = [
   { name: 'All work', href: '/#projects', words: ['work', 'works', 'projects', 'portfolio', 'case studies'] },
@@ -58,7 +56,7 @@ function alike(a, b) {
 
 const known = projects.map((p) => {
   const [name, more = ''] = p.title.split(':');
-  const also = ONCE[p.id] ?? [];
+  const also = [...ONCE].filter(([, id]) => id === p.id).map(([was]) => was);
   return {
     project: p,
     whole: [p.id, name, ...also].map(whole),
@@ -69,7 +67,7 @@ const known = projects.map((p) => {
 const shared = new Map();
 for (const k of known) for (const w of k.words) shared.set(w, (shared.get(w) ?? 0) + 1);
 
-/** The address as it was asked for, readable: '/project/atendance'. (A stray % in it is no reason to fail.) */
+/** The address as it was asked for, readable: '/work/atendance'. (A stray % in it is no reason to fail.) */
 export function readable(path) {
   let s = path;
   try {
@@ -85,8 +83,9 @@ export function readable(path) {
  * The project or the place nearest to an address: { project } or { name, href }, or null.
  */
 export function closest(path) {
-  // (A file's ending, and what comes after the address, say nothing.)
-  const asked = readable(path).replace(/[?#].*$/, '').replace(/\.[a-z0-9]{2,5}$/i, '');
+  // (A file's ending, and what comes after the address, say nothing; nor does
+  // /work/ before a name, where every case study is.)
+  const asked = readable(path).replace(/[?#].*$/, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/^\/work\/(?=[^/])/i, '/');
   const said = words(asked);
   if (!said.length) return null;
   const joined = said.join('');

@@ -4,8 +4,18 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "redirects": [
-    { "source": "/project/ppe", "destination": "/project/constructsafe/", "permanent": true },
-    { "source": "/project/ppe/", "destination": "/project/constructsafe/", "permanent": true }
+    { "source": "/project/ppe", "destination": "/work/constructsafe/", "permanent": true },
+    { "source": "/project/ppe/", "destination": "/work/constructsafe/", "permanent": true },
+    {
+      "source": "/project/:id(adraf|airdraw|athletevision|attendance|claims-workbench|constructsafe|courier|finmind|indoor-tracking|kps-cleano|mission-builder-3d|neernaadi|observex|retail-analytics)",
+      "destination": "/work/:id/",
+      "permanent": true
+    },
+    {
+      "source": "/project/:id(adraf|airdraw|athletevision|attendance|claims-workbench|constructsafe|courier|finmind|indoor-tracking|kps-cleano|mission-builder-3d|neernaadi|observex|retail-analytics)/",
+      "destination": "/work/:id/",
+      "permanent": true
+    }
   ],
   "headers": [
     {

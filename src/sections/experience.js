@@ -11,6 +11,7 @@ import { gsap, revealOnScroll } from '../core/motion.js';
 import { foldOnPhone } from '../core/fold.js';
 import { experience } from '../data/experience.js';
 import { esc, icons } from '../core/util.js';
+import { workHref } from '../data/addresses.js';
 
 export function renderExperience() {
   const host = document.querySelector('#experience-timeline');
@@ -38,7 +39,7 @@ export function renderExperience() {
             <div class="tl-point">
               <h4>${esc(p.title)}</h4>
               <p>${esc(p.body)}</p>
-              ${p.project ? `<a class="tl-link" href="#/project/${esc(p.project)}">Read the case study ${icons.arrowRight}</a>` : ''}
+              ${p.project ? `<a class="tl-link" href="${esc(workHref(p.project))}">Read the case study ${icons.arrowRight}</a>` : ''}
             </div>`
             )
             .join('')}

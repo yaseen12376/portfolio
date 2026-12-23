@@ -1,8 +1,13 @@
 /**
  * Project detail view.
  *
- * A client-side overlay rather than a real route, so #/project/<id> links stay
- * valid (the build also emits /project/<id>/ pages that hand over to this).
+ * Every case study has an address of its own, /work/<id>/ (src/data/addresses.js),
+ * and its links are links to it. On the page a click opens it as an overlay,
+ * without a reload, and only the address changes: the page goes on under it.
+ * Anyone who comes to that address gets the page the build wrote there
+ * (vite.config.js), which opens the same overlay. The addresses from before,
+ * #/project/<id> and /project/<id>/, open it too and become the new one.
+ *
  * Scroll position is stored in history state and restored after ScrollTrigger
  * has re-measured, because the overlay hides #main-content while it is open.
  *
@@ -11,6 +16,7 @@
  */
 import { gsap, ScrollTrigger, EASE, revealLines, countUp } from '../core/motion.js';
 import { isReducedMotion } from '../core/motion-pref.js';
+import { caseAsked, workHref, workId } from '../data/addresses.js';
 import { getProject, projects, liveMetrics } from '../data/projects.js';
 import { scrollTo, stopScroll, startScroll, resizeScroll } from '../core/smooth-scroll.js';
 import { emit } from '../core/signals.js';
@@ -160,7 +166,7 @@ function detailMarkup(p) {
         </div>
       </div>
 
-      <a class="pd-next" href="#/project/${esc(next.id)}">
+      <a class="pd-next" href="${esc(workHref(next.id))}">
         <span><span class="pd-next-label">Next project</span><span class="pd-next-title">${esc(next.title)}</span></span>
         <span class="btn-icon">${icons.arrowRight}</span>
       </a>
@@ -213,7 +219,19 @@ const main = () => document.querySelector('#main-content');
 // (The built pages under other addresses carry the home page's title with them: vite.config.js.)
 const siteTitle = document.documentElement.dataset.home || document.title;
 
+/** A case study's address on this visit: with what the visit's own said after a ?, as on any page. */
+const addressOf = (id) => workHref(id) + location.search;
+
+/** The address the page gives of itself (a phone's Share takes this one, not the bar's). */
+function callItself(path) {
+  for (const [sel, at] of [['link[rel="canonical"]', 'href'], ['meta[property="og:url"]', 'content']]) {
+    const el = document.querySelector(sel); // (404.html has neither)
+    if (el) el[at] = new URL(path, el[at]).href;
+  }
+}
+
 let isOpen = false;
+let opening = null; // the project on its way: asked for, and not yet on the screen
 let lost = false; // what is open is the page that isn't there
 let splits = [];
 let returnFocus = null;
@@ -335,8 +353,13 @@ function openLost(path) {
 export function openProject(id, { push = true, waited = false } = {}) {
   const p = getProject(id);
   if (!p || !detail()) return;
+  if (push && !waited && opening === id) return; // (a double click is one visit, and one step back)
+  opening = id;
   if (!copyLoaded || (!waited && !cameoKit && cameoMay())) {
-    Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(900)])]).then(() => openProject(id, { push, waited: true }), (e) => console.warn('[case study]', e));
+    Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(900)])]).then(() => openProject(id, { push, waited: true }), (e) => {
+      opening = null;
+      console.warn('[case study]', e);
+    });
     return;
   }
   show(p, { push });
@@ -355,10 +378,11 @@ function show(p, { push }) {
   stopScroll();
   if (push) {
     history.replaceState({ ...history.state, scrollY }, '');
-    history.pushState({ project: p.id, scrollY }, '', `#/project/${p.id}`);
+    history.pushState({ project: p.id, scrollY }, '', addressOf(p.id));
   }
 
   swapViews(isOpen ? el : main(), () => {
+    opening = null;
     el.querySelectorAll('.media').forEach(stopMedia);
     detach3d();
     killDetailTriggers();
@@ -368,6 +392,7 @@ function show(p, { push }) {
     main().style.display = 'none';
     document.body.classList.add('detail-open');
     document.title = `${shortTitle(p)} | Sheik Ahmed Yaseen`;
+    if (!p.lost) callItself(workHref(p.id));
     document.documentElement.classList.remove('is-lost');
     lost = !!p.lost;
     window.scrollTo(0, 0);
@@ -434,8 +459,8 @@ function show(p, { push }) {
     }
 
     el.querySelector('#pd-back')?.addEventListener('click', () => {
-      // Arriving directly on /project/<id>/ means there is no history to pop.
-      if (window.__openProject && history.length <= 1) window.location.href = '/';
+      // In a tab of its own there is no history to pop.
+      if (history.length <= 1) window.location.href = '/';
       else history.back();
     });
     el.querySelector(lost ? '.pd-title' : '#pd-back')?.focus({ preventScroll: true });
@@ -460,6 +485,7 @@ export function closeProject({ restoreY = 0, to = null } = {}) {
     main().style.display = '';
     document.body.classList.remove('detail-open');
     document.title = siteTitle;
+    callItself('/');
     splits.forEach((s) => s.revert());
     splits = [];
     isOpen = false;
@@ -489,28 +515,15 @@ export function closeProject({ restoreY = 0, to = null } = {}) {
   });
 }
 
-const hashProject = () => {
-  if (!location.hash.startsWith('#/project/')) return null;
-  const id = location.hash.slice('#/project/'.length);
-  try {
-    return decodeURIComponent(id);
-  } catch {
-    return id; // (a stray %)
-  }
-};
 /** A section of the page, by the address's #name. */
 const hashPlace = () => (/^#[a-z][\w-]*$/i.test(location.hash) && document.querySelector(location.hash) ? location.hash : null);
-/** /project/<id>/, where the server has no page of its own for it (the dev server). */
-const pathProject = () => location.pathname.match(/^\/project\/([\w-]+)\/?$/)?.[1] ?? null;
 /** Not the page's own address, nor one of the pages the build writes. */
 const offThePage = () => !window.__openProject && !/^\/(index\.html)?$/.test(location.pathname);
 
 /** What the address asks for: { id } a project, { path } one that isn't there, or null. */
 function asked() {
-  const hash = hashProject();
-  const id = hash ?? pathProject();
-  if (id && getProject(id)) return { id };
-  if (hash) return { path: `/project/${hash}` };
+  const it = caseAsked(location);
+  if (it) return getProject(it.id) ? { id: it.id } : { path: it.path };
   return offThePage() ? { path: location.pathname } : null;
 }
 
@@ -525,7 +538,7 @@ export function initProjectRouting() {
   history.scrollRestoration = 'manual';
 
   document.addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // (a new tab, a new window, a download: the browser's)
     if (isOpen) {
       // The header's links are for sections of the page this is over.
       const nav = e.target.closest('a[data-nav][href^="#"], #nav-logo');
@@ -533,32 +546,34 @@ export function initProjectRouting() {
       const other = lost && e.target.closest('.nf-more a, .nf-match:not([data-match])');
       if (other && other.pathname === '/') return void (e.preventDefault(), leaveFor(other.hash || null));
     }
-    const link = e.target.closest('a[href^="#/project/"], .nf-match[data-match]');
-    if (!link) return;
+    const id = workId(e.target.closest('a[href^="/work/"]')?.getAttribute('href') ?? '');
+    if (!id || !getProject(id)) return;
     e.preventDefault();
-    const id = link.dataset.match ?? link.getAttribute('href').replace('#/project/', '');
     if (lost) {
       // The address that isn't there gives way to the page, at its work: that is what's behind the case study.
       history.replaceState({ to: '#projects', scrollY: 0 }, '', '/');
-      history.pushState({ project: id, scrollY: 0 }, '', `#/project/${id}`);
+      history.pushState({ project: id, scrollY: 0 }, '', addressOf(id));
       openProject(id, { push: false });
     } else if (isOpen) {
       // Next-project link from inside a detail view: replace, don't stack.
-      history.replaceState({ project: id, scrollY: history.state?.scrollY ?? 0 }, '', `#/project/${id}`);
+      history.replaceState({ project: id, scrollY: history.state?.scrollY ?? 0 }, '', addressOf(id));
       openProject(id, { push: false });
     } else {
       openProject(id);
     }
   });
 
-  // Back/forward, and also a hand-typed or pasted #/project/<id> on a page that
+  // Back/forward, and also an old #/project/<id> typed or pasted on a page that
   // is already open: that is a same-document navigation, which fires popstate
-  // with no state. Falling back to the hash is what makes it open the project
-  // instead of being treated as "close".
+  // with no state. Falling back to the address is what makes it open the
+  // project instead of being treated as "close".
   window.addEventListener('popstate', (e) => {
+    // (A section asked for from a case study, by the skip link say, is the page's.)
+    const place = !e.state && getProject(workId(location.pathname)) ? hashPlace() : null;
+    if (place) history.replaceState({ to: place, scrollY: 0 }, '', `/${location.search}${place}`);
     const { id, path } = e.state?.project ? { id: e.state.project } : (asked() ?? {});
     if (id && getProject(id)) {
-      if (!e.state) history.replaceState({ project: id, scrollY: window.scrollY }, '');
+      if (!e.state) history.replaceState({ project: id, scrollY: window.scrollY }, '', addressOf(id));
       openProject(id, { push: false });
     } else if (path) {
       openLost(path);
@@ -580,12 +595,12 @@ export function initProjectRouting() {
   if (document.readyState === 'complete') prefetch();
   else addEventListener('load', prefetch, { once: true });
 
-  // Entry points, in order: a real /project/<id>/ page (window.__openProject is
-  // written into those builds), then a #/project/<id> hash link. Any other
-  // address than the page's own isn't there: the build's 404.html.
-  const { id, path } = window.__openProject ? { id: window.__openProject } : (asked() ?? {});
+  // Entry points: the address, by /work/<id>/ or as it was before, else the page
+  // the build wrote for a project (window.__openProject), wherever it is shown.
+  // Any other address than the page's own isn't there: the build's 404.html.
+  const { id, path } = asked() ?? { id: window.__openProject };
   if (id && getProject(id)) {
-    history.replaceState({ project: id, scrollY: 0 }, '', location.pathname + location.hash);
+    history.replaceState({ project: id, scrollY: 0 }, '', addressOf(id));
     openProject(id, { push: false });
   } else if (path) openLost(path);
 }

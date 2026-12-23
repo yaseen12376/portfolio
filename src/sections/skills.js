@@ -5,6 +5,7 @@
  */
 import { revealOnScroll } from '../core/motion.js';
 import { skillGroups } from '../data/skills.js';
+import { workHref } from '../data/addresses.js';
 import { projects } from '../data/projects.js';
 import { esc } from '../core/util.js';
 
@@ -57,7 +58,7 @@ export function initSkills() {
     const links = ids
       .map((id) => projects.find((p) => p.id === id))
       .filter(Boolean)
-      .map((p) => `<a href="#/project/${esc(p.id)}">${esc(shortTitle(p))}</a>`);
+      .map((p) => `<a href="${esc(workHref(p.id))}">${esc(shortTitle(p))}</a>`);
     group.querySelector('.tool-where').innerHTML = links.length
       ? `${esc(tool.dataset.name)} is used in ${joinAnd(links)}.`
       : '';

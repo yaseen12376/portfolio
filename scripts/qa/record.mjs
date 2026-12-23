@@ -18,6 +18,7 @@
 import { readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { workHref } from '../../src/data/addresses.js';
 import { projects } from '../../src/data/projects.js';
 import { JAR, SOFTWARE_GL, args, ensureOut, launch, liveJarIds, onJar, watchConsole } from './lib.mjs';
 import { smoothFilm } from './smooth.mjs';
@@ -93,7 +94,7 @@ async function recordJar() {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, deviceScaleFactor: 2 });
     const page = await context.newPage();
     const log = watchConsole(page);
-    await page.goto(`${opts.url}/?3d=force#/project/${id}`);
+    await page.goto(`${opts.url}${workHref(id)}?3d=force`);
     await live(page);
     await pause(page, 3000);
     const b = await box(page);
@@ -201,7 +202,7 @@ async function recordJar() {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     const log = watchConsole(page);
-    await page.goto(`${opts.url}/${SOFTWARE_GL ? '?swgl' : ''}#/project/${id}`);
+    await page.goto(`${opts.url}${workHref(id)}${SOFTWARE_GL ? '?swgl' : ''}`);
     await page.waitForSelector(`${JAR} .media-3d-play`, { timeout: 15000 });
     await page.$eval(JAR, (m) => m.scrollIntoView({ block: 'center' }));
     await pause(page, 1500);
@@ -270,8 +271,8 @@ async function recordDiorama() {
     await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', card, { timeout: 30000 });
     await pause(page, 1500);
     await page.locator(card).click({ position: { x: 16, y: 16 } });
-    // (A pinned stack card that isn't the current one doesn't open on a click: go by its address.)
-    if (!(await page.evaluate(() => location.hash.startsWith('#/project/')))) await page.evaluate((pid) => (location.hash = `#/project/${pid}`), id);
+    // (A pinned stack card that isn't the current one doesn't open on a click: go by its link.)
+    if (!(await page.evaluate(() => location.pathname.startsWith('/work/')))) await page.$eval(`#work-catalogue a[href="${workHref(id)}"]`, (a) => a.click());
     await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', hero, { timeout: 30000 });
     await pause(page, 1200);
     await page.evaluate((s) => window.__portfolio.lenis.scrollTo(document.querySelector(s), { force: true, offset: -24, duration: 1.2 }), '#project-detail .pd-hero-media');

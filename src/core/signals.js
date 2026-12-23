@@ -38,6 +38,7 @@
  *   tab:return      { away }                  ms the tab was hidden
  *   motion:change   { level }
  */
+import { workId } from '../data/addresses.js';
 import { onMotionChange, motionLevel } from './motion-pref.js';
 
 export const IDLE = { drowsy: 60_000, asleep: 150_000 };
@@ -193,8 +194,8 @@ export function initSignals() {
 
   // Projects: hover with intent, or keyboard focus. Delegated, so it covers
   // the stages, the shelf and the catalogue, and anything rendered later.
-  const projectOf = (t) => t?.closest?.('[data-id].stage, [data-id].piece, .cat-row a[href^="#/project/"]');
-  const idOf = (el) => el.dataset.id ?? decodeURIComponent(el.getAttribute('href').slice('#/project/'.length));
+  const projectOf = (t) => t?.closest?.('[data-id].stage, [data-id].piece, .cat-row a[href^="/work/"]');
+  const idOf = (el) => el.dataset.id ?? workId(el.getAttribute('href'));
   let intent = 0;
   let pending = null;
   const enter = (el, via) => {

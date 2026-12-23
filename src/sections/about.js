@@ -7,6 +7,7 @@
 import { gsap, revealOnScroll, countUp } from '../core/motion.js';
 import { profile } from '../data/profile.js';
 import { esc, icons } from '../core/util.js';
+import { workHref } from '../data/addresses.js';
 
 const PROOF = [
   {
@@ -52,7 +53,7 @@ export function renderAbout() {
       <div class="proof${p.soft ? ' proof-soft' : ''}">
         ${p.value ? `<span class="proof-value">${esc(p.value)}</span>` : `<span class="proof-word">${esc(p.word)}</span>`}
         <p class="proof-label">${esc(p.label)}</p>
-        <a class="proof-link" href="#/project/${esc(p.project)}">View project ${icons.arrowRight}</a>
+        <a class="proof-link" href="${esc(workHref(p.project))}">View project ${icons.arrowRight}</a>
       </div>`
     ).join('');
   }

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { workHref } from './src/data/addresses.js';
 import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
@@ -18,13 +19,15 @@ const esc = (s) =>
 /**
  * Emit a real HTML page per project at build time.
  *
- * The detail view is a client-side overlay, which is fine for in-session
- * navigation but means each case study has no URL of its own: not shareable,
- * not indexable, and no preview card when the link is pasted somewhere. This
- * writes /project/<id>/index.html for each one: correct <title>, description and
- * canonical, real content in the markup for crawlers, and a tiny inline script
- * that hands over to the SPA overlay so the experience is identical once the
- * bundle loads.
+ * On the page a case study opens as an overlay, without a reload, and only the
+ * address changes, to /work/<id>/ (src/sections/project-detail.js). This writes
+ * what is at that address for whoever comes to it: /work/<id>/index.html, with
+ * its own <title>, description and canonical (so it can be shared and indexed,
+ * and has a preview card), real content in the markup for crawlers, and a tiny
+ * inline script that names the project, so that the overlay opens there too.
+ *
+ * (The addresses until December 2026, /project/<id>/, are sent on by the host:
+ * vercel.json. The dev server answers both with the page itself, which reads them.)
  */
 function projectPages() {
   return {
@@ -66,8 +69,8 @@ function projectPages() {
           .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}" />`)
           .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}" />`)
           .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}" />`)
-          .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${SITE}/project/${p.id}/" />`)
-          .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${SITE}/project/${p.id}/" />`)
+          .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${SITE}${workHref(p.id)}" />`)
+          .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${SITE}${workHref(p.id)}" />`)
           // Seed the overlay from the path, and give crawlers real prose.
           .replace(
             '<div id="project-detail" class="project-detail hidden" aria-hidden="true"></div>',
@@ -76,14 +79,15 @@ function projectPages() {
     <script>window.__openProject = ${JSON.stringify(p.id)};</script>`
           );
 
-        await mkdir(resolve(outDir, 'project', p.id), { recursive: true });
-        await writeFile(resolve(outDir, 'project', p.id, 'index.html'), out);
+        await mkdir(resolve(outDir, 'work', p.id), { recursive: true });
+        await writeFile(resolve(outDir, 'work', p.id, 'index.html'), out);
       }
+      await writeFile(resolve(outDir, 'work', 'index.html'), workHtml(template));
 
       await writeFile(resolve(outDir, '404.html'), lostHtml(template));
 
-      const urls = ['', ...projects.map((p) => `project/${p.id}/`), 'resume/']
-        .map((u) => `  <url><loc>${SITE}/${u}</loc><changefreq>monthly</changefreq></url>`)
+      const urls = ['/', ...projects.map((p) => workHref(p.id)), '/resume/']
+        .map((u) => `  <url><loc>${SITE}${u}</loc><changefreq>monthly</changefreq></url>`)
         .join('\n');
       // writeFile, not this.emitFile: emitFile is a generateBundle-phase API
       // and is a silent no-op this late.
@@ -91,6 +95,39 @@ function projectPages() {
         resolve(outDir, 'sitemap.xml'),
         `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
       );
+    },
+  };
+}
+
+/**
+ * /work/, the case studies' addresses without a case study: the page's Work
+ * section. It goes straight on to it, and says as much to whoever only reads
+ * the head of it (a preview card, a search engine).
+ */
+function workHtml(template) {
+  const head = template.match(/<title>[\s\S]*?<\/title>|<meta (?:charset|name|property)=[^>]*>|<link rel="(?:canonical|icon)"[^>]*>/g);
+  return `<!DOCTYPE html>
+<html lang="en" style="background: #09090b">
+<head>
+  ${head.join('\n  ')}
+  <script>location.replace('/' + location.search + '#projects')</script>
+  <noscript><meta http-equiv="refresh" content="0; url=/#projects" /></noscript>
+</head>
+<body></body>
+</html>
+`;
+}
+
+/** And on the dev server. */
+function workPage() {
+  return {
+    name: 'work-page',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!/^\/work\/?$/.test(req.url.split('?')[0])) return next();
+        res.setHeader('Content-Type', 'text/html');
+        res.end(workHtml(readFileSync(resolve('index.html'), 'utf8')));
+      });
     },
   };
 }
@@ -120,7 +157,7 @@ function lostHtml(template) {
       <article class="pd-static">
         <h1>Page not found</h1>
         <p>There is no page at this address. The link may be old or mistyped.</p>
-        <ul>${projects.map((p) => `<li><a href="/project/${esc(p.id)}/">${esc(p.title)}</a></li>`).join('')}</ul>
+        <ul>${projects.map((p) => `<li><a href="${esc(workHref(p.id))}">${esc(p.title)}</a></li>`).join('')}</ul>
         <p><a href="/">Home</a></p>
       </article>
     </noscript>`,
@@ -292,7 +329,7 @@ function livePack() {
 }
 
 export default defineConfig({
-  plugins: [projectPages(), resumeGuard(), publicVersions(), clipParts(), leaveOut(), livePack()],
+  plugins: [projectPages(), workPage(), resumeGuard(), publicVersions(), clipParts(), leaveOut(), livePack()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.

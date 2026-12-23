@@ -15,6 +15,7 @@
  */
 import { on, IDLE } from '../core/signals.js';
 import { scrollTo } from '../core/smooth-scroll.js';
+import { workHref } from '../data/addresses.js';
 import { getProject } from '../data/projects.js';
 import { shortTitle } from '../sections/projects.js';
 import { say } from '../ui/bubble.js';
@@ -67,7 +68,7 @@ function greeting({ n, stop }) {
     const el = p ? document.querySelector(`.stage[data-id="${CSS.escape(p.id)}"]`) : document.getElementById(stop.id);
     const name = p ? shortTitle(p) : SECTIONS[stop.id];
     if (name && (el || p)) {
-      const link = () => (stop.kind === 'case' || !el ? { href: `#/project/${p.id}`, label: 'Open it again', onClick: () => up?.away() } : jump(el, 'Take me there'));
+      const link = () => (stop.kind === 'case' || !el ? { href: workHref(p.id), label: 'Open it again', onClick: () => up?.away() } : jump(el, 'Take me there'));
       return { key: 'memory', text: `Back again. Last time you stopped at ${name}.`, link };
     }
   }
