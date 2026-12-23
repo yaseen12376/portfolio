@@ -220,8 +220,9 @@ visit('him', DESK, async (p, { got }) => {
     return Math.round(him.left - Math.max(...['.pd-title', '.nf-match'].map((s) => document.querySelector(s).getBoundingClientRect().right)));
   });
   check('he stands clear of the words', words > -160, `${words} px`); // (his picture has room round him)
-  await p.hover('.nf-lift');
-  const lift = await (await p.waitForResponse((r) => /case-cameo\/lift/.test(r.url()), { timeout: 30000 })).finished();
+  // (Listening first: from this computer the file can be there before the pointer is.)
+  const [came] = await Promise.all([p.waitForResponse((r) => /case-cameo\/lift/.test(r.url()), { timeout: 30000 }), p.hover('.nf-lift')]);
+  const lift = await came.finished();
   check('a pointer on it fetches that', lift === null, String(lift));
   await p.waitForTimeout(600);
   await p.click('.nf-lift');

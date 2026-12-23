@@ -104,7 +104,7 @@ export function loadCaseCameo() {
 }
 
 // ------------------------------------------------------------------ him
-/** Him in one of the two views: his picture, and which frame of it he is at. */
+/** Him in one of the views: his picture, and which frame of it he is at. */
 class Him {
   constructor(view) {
     const { M, parts } = got;
@@ -243,7 +243,9 @@ class Him {
     if (key === this.drawn || !this.frames.ready(f.n)) return;
     this.drawn = key;
     const put = (n) => ctx.drawImage(this.frames.get(n), ...M.frames[n].at);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(...(this.view.from ?? [0, 0])); // (`lost` is wider than the jar's view, which its frames are measured in)
     put(f.n);
     if (twin && this.lids === 1) put(twin);
     else if (twin) closing(ctx, M.frames[twin].eyes, this.lids, () => put(twin));
@@ -268,9 +270,12 @@ function askAll() {
 }
 
 // -------------------------------------------------------- beside the jar
+/** Beside the empty jar his other hand reaches further out. */
+const jarView = (lost) => (lost && got.M.views.lost ? 'lost' : 'jar');
+
 class ByTheJar extends Him {
   constructor(figure, cameo) {
-    super('jar');
+    super(jarView(cameo.lost));
     this.lost = cameo.lost;
     this.asks = new Promise((ok) => (this.wanted = ok));
     for (const e of ['pointerenter', 'focusin']) figure.addEventListener(e, this.wanted, { once: true });
@@ -657,7 +662,7 @@ class CaseCameo {
   /** Him and the jar, clear of the words and the header; false where there's no room. */
   fit() {
     const { figure, el } = this;
-    const reach = (this.lost && got.M.sets.match?.reach) || got.M.views.jar.reach;
+    const { reach } = got.M.views[jarView(this.lost)];
     this.unfit();
     const was = figure.getBoundingClientRect();
     // (It may be on its way up, as the page comes in.)

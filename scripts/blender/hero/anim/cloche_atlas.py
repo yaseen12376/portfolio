@@ -365,9 +365,12 @@ def at_ease(K):
 # 'But this one is', over an empty jar (the page for an address that isn't there): what 'present' does as far as his open hand,
 # and from there across, to the words on his other side: as the one hand goes home behind him the other opens, his weight goes
 # over to the other foot, his eyes and his head go first. Then to you, a nod, and at ease again.
+SETS_OFF = ((0.15, 0.50), (0.44, 0.87))                  # (his weight goes over 0.14 before the first foot does: any earlier, and he starts at full speed)
+
+
 def across(K):
     n = 54; g = Glass(n, K['beside'].glass); o, w = K['offer'], K['way']
-    return *free(o, w, n, g, guide='', hold={**scoop(o, w, -0.55, (0, 14, 23, 32, 48), False), **scoop(o, w, -0.42, (5, 18, 27, 37, n), s='R')}, head=(0.0, 0.56), trunk=(0.06, 0.86), arms=(0.04, 1.0)), g
+    return *free(o, w, n, g, guide='', hold={**scoop(o, w, -0.55, (0, 14, 23, 32, 48), False), **scoop(o, w, -0.42, (5, 18, 27, 37, n), s='R')}, feet=SETS_OFF, head=(0.0, 0.56), trunk=(0.06, 0.86), arms=(0.04, 1.0)), g
 
 
 def to_you(K):
@@ -379,7 +382,7 @@ def here(K):
 
 
 def rests(K):
-    n = 48; g = Glass(n, K['beside'].glass); return *free(K['here'], K['beside'], n, g, guide='', hold=scoop(K['here'], K['beside'], -0.52, (0, 15, 24, 32, n - 2), False, 'R'), arms=(0.04, 0.96), trunk=(0.12, 0.96)), g
+    n = 48; g = Glass(n, K['beside'].glass); return *free(K['here'], K['beside'], n, g, guide='', hold=scoop(K['here'], K['beside'], -0.52, (0, 15, 24, 32, n - 2), False, 'R'), feet=SETS_OFF, arms=(0.04, 0.96), trunk=(0.12, 0.96)), g
 
 
 # 'Shows you to the next one': out of the way, with a slight bow, his hand going out toward the arrow; upright: after you.
