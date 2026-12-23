@@ -48,10 +48,12 @@ import {
   Vector3,
 } from 'three/webgpu';
 import {
+  Break,
   Fn,
   If,
   Loop,
   abs,
+  any,
   asin,
   attribute,
   cameraPosition,
@@ -739,7 +741,11 @@ function shading(s, ptsAttr, transAttr) {
     Loop(STRAND.steps, ({ i }) => {
       // Start a cell and a half out: a point's own cell isn't in its way.
       const x = p.add(dir.mul(float(i).mul(step).add(vs * 1.5)));
-      tau.addAssign(texture3D(tex, x.sub(o).div(ext), 0).r);
+      // Out of the grid there is no more hair to come (its rim is empty cells):
+      // most rays leave it long before the last step.
+      const u = x.sub(o).div(ext).toVar();
+      If(any(u.lessThan(vec3(0))).or(any(u.greaterThan(vec3(1)))), () => { Break(); });
+      tau.addAssign(texture3D(tex, u, 0).r);
     });
     const T = exp(tau.mul(step).mul(STRAND.density).negate());
     if (!centre) return T;
