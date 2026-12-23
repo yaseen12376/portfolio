@@ -40,7 +40,7 @@ export class Slot {
    * @param {HTMLElement} media  the .media box
    * @param {{ id: string, base: string, context: 'stage'|'card'|'case', tier: string, resume?: object,
    *           meta?: { chapters?: object[], tour?: string[] }, onOpen?: (chapter?: string) => void,
-   *           onLive?: (slot: Slot) => void }} opts
+   *           onLive?: (slot: Slot) => void, onToy?: (key: string, value?: string) => void }} opts
    */
   constructor(media, opts) {
     this.media = media;
@@ -244,6 +244,7 @@ export class Slot {
 
   toy(key, value) {
     this.media.dataset['3dToy'] = value == null ? key : `${key}:${value}`;
+    this.opts.onToy?.(key, value);
   }
 
   setActive(on) {

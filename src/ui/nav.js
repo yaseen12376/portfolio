@@ -66,6 +66,8 @@ export function initNav() {
       if (!href?.startsWith('#') || href.startsWith('#/')) return;
       e.preventDefault();
       setMenu(false);
+      // (Over the page, a case study: project-detail.js closes it first.)
+      if (document.body.classList.contains('detail-open')) return;
       const target = document.querySelector(href);
       if (target) scrollTo(target, { offset: 0 });
     });
@@ -74,7 +76,7 @@ export function initNav() {
   document.querySelector('#nav-logo')?.addEventListener('click', (e) => {
     e.preventDefault();
     setMenu(false);
-    scrollTo(0);
+    if (!document.body.classList.contains('detail-open')) scrollTo(0);
   });
 
   const navLinks = [...document.querySelectorAll('.nav-links a[data-nav]')];

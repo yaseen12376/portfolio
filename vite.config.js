@@ -61,7 +61,7 @@ function projectPages() {
       ${p.repo ? `<p><a href="${esc(p.repo)}">View code on GitHub</a></p>` : ''}
     </article>`;
 
-        const out = template
+        const out = withHome(template)
           .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
           .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}" />`)
           .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}" />`)
@@ -80,6 +80,8 @@ function projectPages() {
         await writeFile(resolve(outDir, 'project', p.id, 'index.html'), out);
       }
 
+      await writeFile(resolve(outDir, '404.html'), lostHtml(template));
+
       const urls = ['', ...projects.map((p) => `project/${p.id}/`), 'resume/']
         .map((u) => `  <url><loc>${SITE}/${u}</loc><changefreq>monthly</changefreq></url>`)
         .join('\n');
@@ -91,6 +93,43 @@ function projectPages() {
       );
     },
   };
+}
+
+/** The page under another address: it keeps the home page's title for when what is over it closes (project-detail.js). */
+const withHome = (html) => html.replace('<html lang="en"', `<html lang="en" data-home="${html.match(/<title>([\s\S]*?)<\/title>/)[1].trim()}"`);
+
+/**
+ * 404.html: what the host answers any unknown address with. The home page
+ * again, with the page for an address that isn't there opened over it
+ * (src/sections/not-found.js), and without the entrance: whoever lands here is
+ * told at once. It says as much without scripts.
+ */
+function lostHtml(template) {
+  const steps = [
+    [/<html lang="en"/, '<html class="is-lost" lang="en"'],
+    [/<title>[\s\S]*?<\/title>/, '<title>Page not found | Sheik Ahmed Yaseen</title>\n  <meta name="robots" content="noindex" />'],
+    [/<meta name="description"[^>]*>/, '<meta name="description" content="There is no page at this address." />'],
+    [/<link rel="canonical"[^>]*>\n?/, ''],
+    [/<meta property="og:url"[^>]*>\n?/, ''],
+    [/<meta property="og:title"[^>]*>/, '<meta property="og:title" content="Page not found | Sheik Ahmed Yaseen" />'],
+    [/<script>try\{if\(localStorage\.getItem\('portfolio-last-seen'\)\)/, '<script>try{if(true)'],
+    [
+      /<div id="project-detail" class="project-detail hidden" aria-hidden="true"><\/div>/,
+      (div) => `${div}
+    <noscript>
+      <article class="pd-static">
+        <h1>Page not found</h1>
+        <p>There is no page at this address. The link may be old or mistyped.</p>
+        <ul>${projects.map((p) => `<li><a href="/project/${esc(p.id)}/">${esc(p.title)}</a></li>`).join('')}</ul>
+        <p><a href="/">Home</a></p>
+      </article>
+    </noscript>`,
+    ],
+  ];
+  return steps.reduce((html, [what, by]) => {
+    if (!what.test(html)) throw new Error(`404.html: nothing in index.html like ${what}`);
+    return html.replace(what, by);
+  }, withHome(template));
 }
 
 /**

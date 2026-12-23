@@ -12,7 +12,7 @@ What the references say of it (cloche service; animating weight), and where it i
                                           as his arm needs: a loose wrist
   no scraping                             it goes straight up off its base, and straight down onto the floor
 
-usage: python cloche_atlas.py <keys.json> <out.pkl> lift|present|next [part,part | -]   (those again, the rest as they were; OPENBLAS_NUM_THREADS=1)
+usage: python cloche_atlas.py <keys.json> <out.pkl> lift|present|match|next [part,part | -]   (those again, the rest as they were; OPENBLAS_NUM_THREADS=1)
        python cloche_atlas.py --draw <out.pkl> <the page's picture> <frames dir> [every nth]     (next: the page's end, at twice its size)
        python cloche_atlas.py --check <out.pkl>"""
 import os, sys, json, math, pickle, time
@@ -333,11 +333,13 @@ def away(K):
 
 
 # 'Presents the piece': he leans in to look, straightens and turns to you, and opens his hand toward it.
-def scoop(a, b, cx, ts, out=True):
-    """His near hand from behind his back to an open palm (or back): round his hip, its fingers down, forward, and up as the palm
+def scoop(a, b, cx, ts, out=True, s='L'):
+    """A hand (s: the near one) from behind his back to an open palm (or back): round his hip, its fingers down, forward, and up as the palm
     turns open: not through the air by his shoulder, which looks like a wave. cx: where the middle of him is; ts: the frames of its stops."""
     w = [((cx + 0.74, 0.50, ZS + 1.72), (-0.75, 0.45, 0.30), (-0.25, -0.05, -0.97)), ((cx + 0.88, 0.02, ZS + 1.74), (-0.95, -0.10, 0.10), (0.08, -0.30, -0.95)), ((cx + 0.96, -0.46, ZS + 1.94), (-0.50, -0.35, 0.79), (0.62, -0.62, -0.48))]
-    return dict(L=[(ts[0], 'air', a)] + [(t, 'way', q) for t, q in zip(ts[1:4], w if out else w[::-1])] + [(ts[4], 'air', b)])
+    if s == 'R':
+        w = [((2 * cx - p[0], *p[1:]), *((-d[0], *d[1:]) for d in q)) for p, *q in w]
+    return {s: [(ts[0], 'air', a)] + [(t, 'way', q) for t, q in zip(ts[1:4], w if out else w[::-1])] + [(ts[4], 'air', b)]}
 
 
 def look_in(K):
@@ -358,6 +360,26 @@ def offered(K):
 
 def at_ease(K):
     n = 48; g = Glass(n, K['beside'].glass); return *free(K['offer'], K['beside'], n, g, guide='', hold=scoop(K['offer'], K['beside'], -0.70, (0, 15, 24, 32, n - 2), False), arms=(0.04, 0.96), trunk=(0.12, 0.96)), g
+
+
+# 'But this one is', over an empty jar (the page for an address that isn't there): what 'present' does as far as his open hand,
+# and from there across, to the words on his other side: as the one hand goes home behind him the other opens, his weight goes
+# over to the other foot, his eyes and his head go first. Then to you, a nod, and at ease again.
+def across(K):
+    n = 54; g = Glass(n, K['beside'].glass); o, w = K['offer'], K['way']
+    return *free(o, w, n, g, guide='', hold={**scoop(o, w, -0.55, (0, 14, 23, 32, 48), False), **scoop(o, w, -0.42, (5, 18, 27, 37, n), s='R')}, head=(0.0, 0.56), trunk=(0.06, 0.86), arms=(0.04, 1.0)), g
+
+
+def to_you(K):
+    n = 32; g = Glass(n, K['beside'].glass); return *free(K['way'], K['here'], n, g, guide='', head=(0.0, 0.78), trunk=(0.04, 0.92), arms=(0.04, 1.0), past=0.05), g
+
+
+def here(K):
+    n = 58; g = Glass(n, K['beside'].glass); return *breathe(K['here'], n, nod=(18, 5.0)), g
+
+
+def rests(K):
+    n = 48; g = Glass(n, K['beside'].glass); return *free(K['here'], K['beside'], n, g, guide='', hold=scoop(K['here'], K['beside'], -0.52, (0, 15, 24, 32, n - 2), False, 'R'), arms=(0.04, 0.96), trunk=(0.12, 0.96)), g
 
 
 # 'Shows you to the next one': out of the way, with a slight bow, his hand going out toward the arrow; upright: after you.
@@ -383,6 +405,7 @@ def home(K):
 
 ACTS = dict(lift=dict(to_it=(0, to_it), lift=(9, lift), over_to=(4, over_to), shown=(5, shown), take=(4, take), back=(4, back), away=(8, away)),
             present=dict(look_in=(0, look_in), peering=(4, peering), turns=(3, turns), offered=(5, offered), at_ease=(3, at_ease)),
+            match=dict(look_in=(0, look_in), peering=(4, peering), turns=(3, turns), offered=(5, offered), across=(14, across), to_you=(6, to_you), here=(5, here), rests=(3, rests)),
             next=dict(waits=(0, waits), steps_aside=(2, steps_aside), rises=(8, rises), after_you=(5, after_you), home=(3, home)))
 
 

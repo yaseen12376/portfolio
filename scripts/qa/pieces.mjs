@@ -258,6 +258,11 @@ for (const id of ids.filter((x) => site[x]?.live)) {
     check(`${id}: its page hook finds what it needs`, want.length === 0, want.join('; ') || `piece.${hook.key}`);
   }
 
+  if (id === 'notfound') {
+    // The jar of the page that isn't there (src/sections/not-found.js): no project's, and nothing in it.
+    check(`${id}: nothing under its glass`, !Object.keys(pc.spots ?? {}).length && !pc.clip);
+    continue;
+  }
   const chapters = projects.find((p) => p.piece?.id === id)?.piece?.chapters ?? [];
   const ids2 = chapters.map((c) => c.id);
   const marks = Object.keys(pc.spots ?? {});

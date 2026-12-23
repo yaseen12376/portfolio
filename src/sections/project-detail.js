@@ -5,6 +5,9 @@
  * valid (the build also emits /project/<id>/ pages that hand over to this).
  * Scroll position is stored in history state and restored after ScrollTrigger
  * has re-measured, because the overlay hides #main-content while it is open.
+ *
+ * An address that isn't there opens here too: an empty jar, and the way to
+ * what was probably meant (not-found.js).
  */
 import { gsap, ScrollTrigger, EASE, revealLines, countUp } from '../core/motion.js';
 import { isReducedMotion } from '../core/motion-pref.js';
@@ -13,13 +16,15 @@ import { scrollTo, stopScroll, startScroll, resizeScroll } from '../core/smooth-
 import { emit } from '../core/signals.js';
 import { esc, icons, brandIcons } from '../core/util.js';
 import { mediaMarkup, metricMarkup, playMedia, holdMedia, stopMedia, shortTitle, pieceFor } from './projects.js';
-import { attach3d, snapshot3d } from '../three/gate.js';
+import { attach3d, mode3d, snapshot3d } from '../three/gate.js';
 
 /**
  * A piece whose case study can turn it in 3D: it has a live build
  * (src/data/pieces.json) and chapters to explore it by. { id, v } or null.
  */
 const livePiece = (p) => {
+  // (The empty jar is only live where it is so by itself: there's nothing in it to turn.)
+  if (p.lost) return p.piece.live && mode3d(document.documentElement.dataset.tier || detectTier()) === 'auto' ? { id: p.piece.id, v: p.piece.live } : null;
   if (p.scene3d || !p.piece?.chapters?.length) return null;
   const pc = pieceFor(p);
   return pc?.live ? { id: pc.id, v: pc.live } : null;
@@ -52,6 +57,9 @@ export const loadCaseCopy = () =>
     }
   ));
 import { detectTier, isCoarsePointer } from '../core/device.js';
+
+// The page for an address that isn't there: fetched for whoever ends up on one.
+let lostKit = null;
 
 // Him, beside the jar and by the arrow at the end (case-cameo.js): for a mouse,
 // at full motion, on a wide screen. Fetched with the copy; a case study that is
@@ -99,6 +107,7 @@ function railMarkup(p) {
 }
 
 function detailMarkup(p) {
+  if (p.lost) return lostKit.lostMarkup(p, { size: desktop() ? 1080 : 720 });
   const idx = projects.findIndex((x) => x.id === p.id);
   const next = projects[(idx + 1) % projects.length];
   const metrics = liveMetrics(p);
@@ -201,9 +210,11 @@ function pieceWentLive(slot, media) {
 
 const detail = () => document.querySelector('#project-detail');
 const main = () => document.querySelector('#main-content');
-const siteTitle = document.title;
+// (The built pages under other addresses carry the home page's title with them: vite.config.js.)
+const siteTitle = document.documentElement.dataset.home || document.title;
 
 let isOpen = false;
+let lost = false; // what is open is the page that isn't there
 let splits = [];
 let returnFocus = null;
 
@@ -307,16 +318,34 @@ function morphFrom(rect, media, pull = 1) {
   return true;
 }
 
+/** The page for an address that isn't there. */
+function openLost(path) {
+  Promise.all([import('./not-found.js'), Promise.race([loadCameo(), wait(900)])]).then(
+    ([kit]) => {
+      lostKit = kit;
+      show(kit.lostPage(path), { push: false });
+    },
+    (e) => {
+      console.warn('[not found]', e);
+      document.documentElement.classList.remove('is-lost'); // (the home page is better than nothing)
+    }
+  );
+}
+
 export function openProject(id, { push = true, waited = false } = {}) {
   const p = getProject(id);
-  const el = detail();
-  if (!p || !el) return;
+  if (!p || !detail()) return;
   if (!copyLoaded || (!waited && !cameoKit && cameoMay())) {
     Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(900)])]).then(() => openProject(id, { push, waited: true }), (e) => console.warn('[case study]', e));
     return;
   }
+  show(p, { push });
+}
 
-  emit('project:open', { id: p.id });
+function show(p, { push }) {
+  const el = detail();
+  if (!el) return;
+  if (!p.lost) emit('project:open', { id: p.id });
   const scrollY = isOpen ? history.state?.scrollY ?? 0 : window.scrollY;
   const sourceMedia = !isOpen ? main().querySelector(`.media[data-id="${p.id}"]`) : null;
   const resume = snapshot3d(sourceMedia);
@@ -339,10 +368,12 @@ export function openProject(id, { push = true, waited = false } = {}) {
     main().style.display = 'none';
     document.body.classList.add('detail-open');
     document.title = `${shortTitle(p)} | Sheik Ahmed Yaseen`;
+    document.documentElement.classList.remove('is-lost');
+    lost = !!p.lost;
     window.scrollTo(0, 0);
     const media = el.querySelector('.pd-hero-media .media');
     const jar = livePiece(p);
-    cameo = cameoKit?.caseCameo?.(el, { jar: !!jar && !!media?.classList.contains('media-piece') }) ?? null;
+    cameo = cameoKit?.caseCameo?.(el, { jar: !!jar && !!media?.classList.contains('media-piece'), lost }) ?? null;
     resizeScroll();
     ScrollTrigger.refresh();
     playPiece(el, media);
@@ -353,7 +384,7 @@ export function openProject(id, { push = true, waited = false } = {}) {
 
     // The live diorama fades in over the poster once the morph has landed, so
     // the two never move at once. A piece's live jar fades in over its loop.
-    explorerFor(el, p, null);
+    if (!lost) explorerFor(el, p, null);
     const attach = () => {
       if (!isOpen || !media?.isConnected || caseDiorama) return;
       if (jar ? !media.classList.contains('media-piece') : !media.hasAttribute('data-scene')) return;
@@ -362,8 +393,10 @@ export function openProject(id, { push = true, waited = false } = {}) {
         tier: document.documentElement.dataset.tier || detectTier(),
         resume,
         ...(jar ? { piece: jar, phase: () => loopPhase(media), pull: cameo?.pull } : {}),
+        ...(lost ? { onToy: (key, value) => key === 'lift' && lostKit.saysLift(el, value === 'up') } : {}),
         onLive: (slot) => {
-          explorerFor(el, p, slot).then((x) => x?.attach(slot));
+          if (lost) lostKit.bindLift(el, slot);
+          else explorerFor(el, p, slot).then((x) => x?.attach(slot));
           if (jar) cameo?.attach(slot);
           if (jar) pieceWentLive(slot, media);
         },
@@ -381,19 +414,21 @@ export function openProject(id, { push = true, waited = false } = {}) {
       const title = el.querySelector('.pd-title');
       if (title) splits.push(revealLines(title, { trigger: null }));
       // (A header picture that morphs in is already moving; it doesn't rise too.)
-      gsap.from(el.querySelectorAll(`.pd-head .proj-meta, .pd-short${morph ? '' : ', .pd-hero-media'}`), {
+      gsap.from(el.querySelectorAll(`.pd-head .proj-meta, .pd-short, .nf-match, .nf-more${morph ? '' : ', .pd-hero-media'}`), {
         autoAlpha: 0, y: 22, duration: 0.7, stagger: 0.07, delay: 0.1,
       });
-      const blocks = gsap.from(el.querySelectorAll('.pd-block'), {
-        autoAlpha: 0, y: 30, duration: 0.7, stagger: 0.06,
-        scrollTrigger: { trigger: el.querySelector('.pd-layout'), start: 'top 85%', once: true },
-      });
-      detailTriggers.push(blocks.scrollTrigger);
+      if (!lost) {
+        const blocks = gsap.from(el.querySelectorAll('.pd-block'), {
+          autoAlpha: 0, y: 30, duration: 0.7, stagger: 0.06,
+          scrollTrigger: { trigger: el.querySelector('.pd-layout'), start: 'top 85%', once: true },
+        });
+        detailTriggers.push(blocks.scrollTrigger);
 
-      // The facts rail fills in row by row beside the prose.
-      gsap.from(el.querySelectorAll('.pd-rail dl > div'), {
-        autoAlpha: 0, x: 14, duration: 0.6, stagger: 0.05, delay: 0.4,
-      });
+        // The facts rail fills in row by row beside the prose.
+        gsap.from(el.querySelectorAll('.pd-rail dl > div'), {
+          autoAlpha: 0, x: 14, duration: 0.6, stagger: 0.05, delay: 0.4,
+        });
+      }
       // (No parallax on the header picture: a live diorama or a playing loop
       // sits exactly over it, and a drifting poster would show at the seams.)
     }
@@ -403,13 +438,14 @@ export function openProject(id, { push = true, waited = false } = {}) {
       if (window.__openProject && history.length <= 1) window.location.href = '/';
       else history.back();
     });
-    el.querySelector('#pd-back')?.focus({ preventScroll: true });
+    el.querySelector(lost ? '.pd-title' : '#pd-back')?.focus({ preventScroll: true });
     isOpen = true;
     startScroll();
   });
 }
 
-export function closeProject({ restoreY = 0 } = {}) {
+/** Back to the page: where it was left, or `to` a section of it. */
+export function closeProject({ restoreY = 0, to = null } = {}) {
   const el = detail();
   if (!el || !isOpen) return;
   stopScroll();
@@ -427,6 +463,7 @@ export function closeProject({ restoreY = 0 } = {}) {
     splits.forEach((s) => s.revert());
     splits = [];
     isOpen = false;
+    lost = false;
 
     // While the detail was open #main-content was display:none, so the
     // document had collapsed to the overlay's height. Flush layout to get the
@@ -438,32 +475,74 @@ export function closeProject({ restoreY = 0 } = {}) {
 
     const restore = () => {
       resizeScroll();
-      scrollTo(restoreY, { immediate: true });
+      scrollTo((to && document.querySelector(to)) || restoreY, { immediate: true });
     };
     requestAnimationFrame(() => {
       restore();
       // Pin spacers can settle a frame late; re-assert once they have.
       requestAnimationFrame(() => {
         restore();
-        returnFocus?.focus?.({ preventScroll: true });
+        if (!to) returnFocus?.focus?.({ preventScroll: true });
       });
     });
     startScroll();
   });
 }
 
-const hashProject = () =>
-  location.hash.startsWith('#/project/') ? decodeURIComponent(location.hash.slice('#/project/'.length)) : null;
+const hashProject = () => {
+  if (!location.hash.startsWith('#/project/')) return null;
+  const id = location.hash.slice('#/project/'.length);
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id; // (a stray %)
+  }
+};
+/** A section of the page, by the address's #name. */
+const hashPlace = () => (/^#[a-z][\w-]*$/i.test(location.hash) && document.querySelector(location.hash) ? location.hash : null);
+/** /project/<id>/, where the server has no page of its own for it (the dev server). */
+const pathProject = () => location.pathname.match(/^\/project\/([\w-]+)\/?$/)?.[1] ?? null;
+/** Not the page's own address, nor one of the pages the build writes. */
+const offThePage = () => !window.__openProject && !/^\/(index\.html)?$/.test(location.pathname);
+
+/** What the address asks for: { id } a project, { path } one that isn't there, or null. */
+function asked() {
+  const hash = hashProject();
+  const id = hash ?? pathProject();
+  if (id && getProject(id)) return { id };
+  if (hash) return { path: `/project/${hash}` };
+  return offThePage() ? { path: location.pathname } : null;
+}
+
+/** Off to a section of the page (or its top) from what is open over it. */
+function leaveFor(to) {
+  // (The address that isn't there isn't one to come back to.)
+  history[lost ? 'replaceState' : 'pushState']({ to, scrollY: 0 }, '', '/');
+  closeProject({ to });
+}
 
 export function initProjectRouting() {
   history.scrollRestoration = 'manual';
 
   document.addEventListener('click', (e) => {
-    const link = e.target.closest('a[href^="#/project/"]');
-    if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    const id = link.getAttribute('href').replace('#/project/', '');
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (isOpen) {
+      // The header's links are for sections of the page this is over.
+      const nav = e.target.closest('a[data-nav][href^="#"], #nav-logo');
+      if (nav && !nav.hash.startsWith('#/')) return void (e.preventDefault(), leaveFor(nav.hash || null));
+      const other = lost && e.target.closest('.nf-more a, .nf-match:not([data-match])');
+      if (other && other.pathname === '/') return void (e.preventDefault(), leaveFor(other.hash || null));
+    }
+    const link = e.target.closest('a[href^="#/project/"], .nf-match[data-match]');
+    if (!link) return;
+    e.preventDefault();
+    const id = link.dataset.match ?? link.getAttribute('href').replace('#/project/', '');
+    if (lost) {
+      // The address that isn't there gives way to the page, at its work: that is what's behind the case study.
+      history.replaceState({ to: '#projects', scrollY: 0 }, '', '/');
+      history.pushState({ project: id, scrollY: 0 }, '', `#/project/${id}`);
+      openProject(id, { push: false });
+    } else if (isOpen) {
       // Next-project link from inside a detail view: replace, don't stack.
       history.replaceState({ project: id, scrollY: history.state?.scrollY ?? 0 }, '', `#/project/${id}`);
       openProject(id, { push: false });
@@ -477,19 +556,22 @@ export function initProjectRouting() {
   // with no state. Falling back to the hash is what makes it open the project
   // instead of being treated as "close".
   window.addEventListener('popstate', (e) => {
-    const id = e.state?.project ?? hashProject();
+    const { id, path } = e.state?.project ? { id: e.state.project } : (asked() ?? {});
     if (id && getProject(id)) {
       if (!e.state) history.replaceState({ project: id, scrollY: window.scrollY }, '');
       openProject(id, { push: false });
+    } else if (path) {
+      openLost(path);
     } else {
-      closeProject({ restoreY: e.state?.scrollY ?? 0 });
+      closeProject({ restoreY: e.state?.scrollY ?? 0, to: e.state?.to ?? (e.state ? null : hashPlace()) });
     }
   });
 
   document.addEventListener('keydown', (e) => {
     // Escape leaves full screen first (the browser handles that), and a toy
     // that used the key has marked it handled.
-    if (e.key !== 'Escape' || !isOpen || e.defaultPrevented || document.fullscreenElement) return;
+    // (And from the page that isn't there, back may be out of the site.)
+    if (e.key !== 'Escape' || !isOpen || lost || e.defaultPrevented || document.fullscreenElement) return;
     history.back();
   });
 
@@ -499,10 +581,11 @@ export function initProjectRouting() {
   else addEventListener('load', prefetch, { once: true });
 
   // Entry points, in order: a real /project/<id>/ page (window.__openProject is
-  // written into those builds), then a #/project/<id> hash link.
-  const id = window.__openProject || hashProject();
+  // written into those builds), then a #/project/<id> hash link. Any other
+  // address than the page's own isn't there: the build's 404.html.
+  const { id, path } = window.__openProject ? { id: window.__openProject } : (asked() ?? {});
   if (id && getProject(id)) {
     history.replaceState({ project: id, scrollY: 0 }, '', location.pathname + location.hash);
     openProject(id, { push: false });
-  }
+  } else if (path) openLost(path);
 }

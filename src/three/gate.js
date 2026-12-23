@@ -150,7 +150,7 @@ export const sceneMeta = (project) => (cal ? null : project?.scene3d ?? null);
  * project's piece.chapters.
  * @param {HTMLElement} media
  * @param {object} project
- * @param {{ context: 'stage'|'card'|'case', tier: string, onOpen?: () => void, onLive?: (slot) => void, resume?: object,
+ * @param {{ context: 'stage'|'card'|'case', tier: string, onOpen?: () => void, onLive?: (slot) => void, onToy?: (key, value) => void, resume?: object,
  *           piece?: { id: string, v: string }, pull?: number, phase?: () => ({ t: number, d: number, playing: boolean } | null) }} opts
  */
 export function attach3d(media, project, opts) {

@@ -22,6 +22,9 @@ round it has turned (spin, degrees, seen from above).
 'Presents the piece', as a case study opens (from beside, and back to it):
   peer     he leans in to look at it, as in a museum, hands behind his back
   offer    he opens his near palm toward it, and looks at you
+'But this one is', on the page for an address that isn't there (from offer, over an empty jar; back to beside):
+  way      his other palm open toward the words on his other side (the closest match), his eyes on it
+  here     the same, looking at you
 'Shows you to the next one', by the arrow at the end of the page (no jar; seen level):
   ease     hands behind his back
   aside    a step out of the way with a slight bow, his open hand going out toward the arrow, his eyes on it
@@ -151,6 +154,10 @@ K_ = [
     dict(BASE, name='peer', glass=ON, feet=dict(L=plant(-0.24, -0.46, 16), R=plant(-0.88, -0.36, -12)), pelvis=(-0.50, 0.0, 1.44), hips_az=20, chest_az=30, torso=(11, 9), shoulders=0.03, w=0.76, head=(40, -13, -7), eyes=(5, -12), face=SEEN, bias=EASY('R', -20.0)),
     dict(BASE, name='offer', glass=ON, feet=dict(L=plant(-0.24, -0.46, 16), R=plant(-0.88, -0.36, -12)), pelvis=(-0.62, 0.04, 1.455), hips_az=12, chest_az=18, torso=(2, 0), shoulders=-0.02, w=0.48, **{'from': FROM}, head=(0, 5, -5), eyes='cam', face=WARM, behind=BACK['R'], bias=EASY('L', -20.0),
          hand_L='open', hands=dict(L=('at', (0.34, -0.76, ZS + 2.30), (0.10, -0.40, 0.91), (0.90, -0.38, -0.05), 10.0))),
+    dict(BASE, name='way', glass=ON, feet=dict(L=plant(-0.24, -0.46, 16), R=plant(-0.88, -0.36, -12)), pelvis=(-0.44, 0.04, 1.45), hips_az=-8, chest_az=-20, torso=(-4, 2), shoulders=0.05, w=0.66, **{'from': FROM}, head=(-25, -10, 5), eyes=(-10, -9), face=WARM, behind=BACK['L'], bias=EASY('R', -22.0),
+         hand_R='open', hands=dict(R=('at', (-1.50, -0.78, ZS + 2.16), (-0.08, -0.42, 0.90), (-0.92, -0.36, -0.10), 10.0))),
+    dict(BASE, name='here', glass=ON, feet=dict(L=plant(-0.24, -0.46, 16), R=plant(-0.88, -0.36, -12)), pelvis=(-0.44, 0.04, 1.455), hips_az=-6, chest_az=-14, torso=(-2, 0), shoulders=0.03, w=0.66, **{'from': FROM}, head=(0, 5, 5), eyes='cam', face=WARM, behind=BACK['L'], bias=EASY('R', -22.0),
+         hand_R='open', hands=dict(R=('at', (-1.46, -0.80, ZS + 2.24), (-0.10, -0.40, 0.91), (-0.91, -0.38, -0.04), 10.0))),
     dict(BASE, name='ease', glass=None, feet=dict(L=plant(0.32, -0.44, 16), R=plant(-0.32, -0.36, -12)), pelvis=(-0.06, 0.04, 1.455), hips_az=6, chest_az=4, torso=(1, 0), shoulders=-0.03, w=0.30, head=(-4, 1, -3), eyes='cam', face=WARM, bias=EASY('L', -20.0)),
     dict(BASE, name='aside', glass=None, feet=dict(L=plant(0.10, -0.46, 24), R=plant(-0.66, -0.24, -18)), pelvis=(-0.42, 0.10, 1.43), hips_az=16, chest_az=24, torso=(-1, 13), shoulders=0.05, w=0.26, **{'from': FROM}, head=(34, -9, -7), eyes=(8, -6), face=WARM, behind=BACK['R'], bias=EASY('L', -22.0),
          hand_L='open', hands=dict(L=('at', (0.86, -0.72, ZS + 2.02), (0.05, -0.42, 0.90), (0.95, -0.28, -0.12), 10.0))),

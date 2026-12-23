@@ -548,6 +548,7 @@ export async function create({ stage, rig, slot, emit }) {
       .filter(([id]) => meta.some((c) => c.id === id))
       .map(([id, s]) => [id, { id, ...s, n: meta.findIndex((c) => c.id === id) + 1 }])
   );
+  const bare = !Object.keys(pc.spots ?? {}).length; // nothing in it (the page that isn't there)
   // Which spot a tap on a part opens: the export's numbers (spots[id].part).
   const partIds = new Map([...spots.values()].filter((s) => s.part).map((s) => [s.part, s.id]));
 
@@ -812,7 +813,7 @@ export async function create({ stage, rig, slot, emit }) {
 
   // The jar takes the keyboard when focused (the explorer's buttons are the
   // way in for everyone else).
-  const label = `${stage.data.label ?? 'The model'} under glass, in 3D. The left and right arrow keys turn it; Enter lifts the glass off or puts it back.`;
+  const label = bare ? 'An empty glass jar, in 3D. Enter lifts the glass off or puts it back.' : `${stage.data.label ?? 'The model'} under glass, in 3D. The left and right arrow keys turn it; Enter lifts the glass off or puts it back.`;
   const hadTab = media.getAttribute('tabindex');
   media.tabIndex = 0;
   media.setAttribute('role', 'group');
@@ -1002,7 +1003,8 @@ export async function create({ stage, rig, slot, emit }) {
     follow(held ? 0 : dt);
 
     // "Drag to turn", until someone has; lifted, "Tap a part", until someone has.
-    const kind = L.want ? (!tapped && L.up > TAP_HINT_AFTER ? 'tap' : null) : !dragged && sinceLive > HINT_AFTER && T.still > HINT_AFTER - 0.5 ? 'drag' : null;
+    // (Neither, with nothing in it to turn or to tap.)
+    const kind = bare ? null : L.want ? (!tapped && L.up > TAP_HINT_AFTER ? 'tap' : null) : !dragged && sinceLive > HINT_AFTER && T.still > HINT_AFTER - 0.5 ? 'drag' : null;
     if (kind && kind !== hintKind) {
       hintKind = kind;
       hint.innerHTML = HINTS[kind];
@@ -1130,6 +1132,11 @@ export async function create({ stage, rig, slot, emit }) {
     },
     get lifted() {
       return lift.want > 0;
+    },
+    /** The glass off, or back on: asked for by the page (its own button). */
+    lift(on) {
+      input();
+      setLift(on);
     },
     /** Neither on its way up nor down. */
     get settled() {

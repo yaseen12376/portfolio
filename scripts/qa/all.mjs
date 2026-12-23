@@ -17,6 +17,8 @@
  *   perf      frame cost on the discrete and integrated GPUs
  *   pieces    the pieces under glass as shipped: budgets, backdrops, seams (Node)
  *   claims    nothing forbidden in the repo or the build, no dashes in the copy (Node)
+ *   closest   what a wrong address leads to (Node)
+ *   not-found the page for one, on the build served as the host does: every way in and out
  *   resume    the résumé PDF as a parser reads it: two A4 pages printed from
  *             the current data, in order, with working links, and the phone
  *             number on the PDF alone, nowhere else in the build (Node)
@@ -30,7 +32,7 @@ import { args } from './lib.mjs';
 
 const opts = args();
 const skip = new Set(String(opts.skip ?? '').split(',').filter(Boolean));
-const SUITES = ['crowd', 'features', 'sim', 'parity', 'framing', 'site', 'gate', 'perf', 'pieces', 'claims', 'resume'];
+const SUITES = ['crowd', 'features', 'sim', 'parity', 'framing', 'site', 'gate', 'perf', 'pieces', 'claims', 'closest', 'not-found', 'resume'];
 const summary = [];
 
 for (const name of SUITES) {

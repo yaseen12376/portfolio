@@ -24,6 +24,8 @@
     "qa:perf": "node scripts/qa/perf.mjs",
     "qa:pieces": "node scripts/qa/pieces.mjs",
     "qa:claims": "node scripts/qa/claims.mjs",
+    "qa:closest": "node scripts/qa/closest.mjs",
+    "qa:not-found": "node scripts/qa/not-found.mjs",
     "qa:resume": "node scripts/qa/resume.mjs",
     "qa:shots": "node scripts/qa/shots.mjs",
     "qa:board": "node scripts/qa/board.mjs",

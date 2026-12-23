@@ -10,6 +10,10 @@
  *   next     at the page's end, once a visit: out of the way of the arrow with
  *            a slight bow, his hand out toward it: after you
  *
+ * On the page for an address that isn't there (not-found.js) the jar is empty:
+ * he looks in, shows you, and then opens his other hand to the closest match
+ * (match: from where it parts with `present`, whose frames it begins with).
+ *
  * ── Two pictures, one glass ─────────────────────────────────────────────
  * He is a picture (scripts/blender/hero/build_cloche.py, packed by
  * scripts/pack_cameo_cloche.py) over the live jar (src/three/scenes/piece.js).
@@ -267,6 +271,9 @@ function askAll() {
 class ByTheJar extends Him {
   constructor(figure, cameo) {
     super('jar');
+    this.lost = cameo.lost;
+    this.asks = new Promise((ok) => (this.wanted = ok));
+    for (const e of ['pointerenter', 'focusin']) figure.addEventListener(e, this.wanted, { once: true });
     Object.assign(this, { figure, cameo, loop: 'stands', want: false, holds: false, t: 0, shown: 0, slot: null, away: false, inView: true });
     const { box } = this.view;
     this.root.style.cssText = `left:${100 * box[0]}%;top:${100 * box[1]}%;width:${100 * box[2]}%;height:${100 * box[3]}%`;
@@ -291,8 +298,13 @@ class ByTheJar extends Him {
   async load() {
     try {
       await this.frames.fetch('stands');
-      const first = once(SEEN.present);
-      if (first) await this.frames.fetch('present');
+      const first = this.untold;
+      if (first) await Promise.all(this.telling.map((part) => this.frames.fetch(part)));
+      // (Few stay to lift the glass off nothing: its 32 MB wait till he has shown them, or for a pointer on the jar.)
+      if (this.lost) {
+        await this.asks;
+        if (!here.has(this)) return;
+      }
       await this.frames.fetch('lift');
       if (!first) this.frames.fetch('present').catch(() => {});
     } catch (e) {
@@ -302,6 +314,16 @@ class ByTheJar extends Him {
 
   has_(part) {
     return this.frames.got.has(part);
+  }
+
+  /** What he shows by himself is still to be shown: a piece, once a visit; an empty jar, each time. */
+  get untold() {
+    return this.lost ? !this.cameo.told : once(SEEN.present);
+  }
+
+  /** The parts it is in. */
+  get telling() {
+    return this.lost && this.M.sets.match ? ['present', 'match'] : ['present'];
   }
 
   attach(slot) {
@@ -324,7 +346,11 @@ class ByTheJar extends Him {
       const { turns, offered, at_ease } = this.M.sets.present.at;
       const { n } = this.M.sets.present;
       const on = [...this.run('present', turns, offered), ...this.run('present', offered + 1, at_ease - 1, FPS, 4), ...this.run('present', at_ease, n - 1)];
-      this.now({ what: 'coming', f: f.i <= turns ? this.undo('present', f.i, 0) : quicker(on.filter((q) => q.i > f.i)) });
+      if (f.set === 'match') {
+        const { here: there, rests } = this.M.sets.match.at;
+        const rest = [...this.run('match', 0, there), ...this.run('match', there + 1, rests - 1, FPS, 4), ...this.run('match', rests, this.M.sets.match.n - 1)];
+        this.now({ what: 'coming', f: quicker(rest.filter((q) => q.i > f.i)) });
+      } else this.now({ what: 'coming', f: f.i <= turns ? this.undo('present', f.i, 0) : quicker(on.filter((q) => q.i > f.i)) });
     } else if (s?.what === 'off' && !on && f.set === 'lift' && f.i < this.lift.moves[0]) {
       // Not touched yet: never mind, then.
       this.now({ what: 'never mind', f: this.undo('lift', f.i, 0) });
@@ -346,10 +372,17 @@ class ByTheJar extends Him {
     if (this.want && !this.holds) return { what: 'off', f: this.run('lift', 1, at.take), end: () => this.hold(true) };
     if (!this.want && this.holds) return { what: 'back', f: this.run('lift', at.take + 1, n - 1), end: () => this.hold(false) };
     if (!this.holds && this.due()) {
-      did(SEEN.present);
-      return { what: 'present', own: true, f: this.run('present', 1, this.M.sets.present.n - 1) };
+      if (this.lost) this.cameo.told = true;
+      else did(SEEN.present);
+      return { what: 'present', own: true, f: this.showing(), end: this.wanted };
     }
     return null;
+  }
+
+  showing() {
+    const { present, match } = this.M.sets;
+    if (!this.lost || !match) return this.run('present', 1, present.n - 1);
+    return [...this.run('present', 1, match.at.from - 1), ...this.run('match', 0, match.n - 1)];
   }
 
   hold(yes) {
@@ -359,7 +392,7 @@ class ByTheJar extends Him {
   }
 
   due() {
-    return this.shown > SOON && !this.want && this.alpha > 0.98 && !this.still && (this.slot ? !this.slot.controller.lifted : this.shown > 3.5) && this.has_('present') && once(SEEN.present);
+    return this.shown > SOON && !this.want && this.alpha > 0.98 && !this.still && (this.slot ? !this.slot.controller.lifted : this.shown > 3.5) && this.telling.every((part) => this.has_(part)) && this.untold;
   }
 
   /** Which frame of 'lift' the glass is as in. */
@@ -458,7 +491,7 @@ class ByTheJar extends Him {
     if (s && this.i < s.f.length - 14) return [];
     const { take } = this.lift.at;
     const first = (s ? s.what === 'off' : this.holds) ? this.run('lift', take + 1, take + 6) : this.run('lift', 1, 6);
-    if (!s && once(SEEN.present)) first.push(...this.run('present', 1, 6));
+    if (!s && this.untold) first.push(...this.run('present', 1, 6));
     return first.map((f) => f.n);
   }
 
@@ -566,15 +599,18 @@ class ByTheArrow extends Him {
 // ------------------------------------------------------------- on the page
 /**
  * Him on one case study's page (its markup is in place), or null where he
- * isn't wanted or there's nothing to show. `jar`: it has a live jar to stand by.
+ * isn't wanted or there's nothing to show. `jar`: it has a live jar to stand by;
+ * `lost`: there's nothing in it.
  */
-export function caseCameo(el, { jar }) {
-  return got && caseCameoWanted() ? new CaseCameo(el, jar) : null;
+export function caseCameo(el, { jar, lost = false }) {
+  return got && caseCameoWanted() ? new CaseCameo(el, jar, lost) : null;
 }
 
 class CaseCameo {
-  constructor(el, jar) {
+  constructor(el, jar, lost) {
     this.el = el;
+    this.lost = lost;
+    this.told = false;
     this.figure = jar ? el.querySelector('.pd-piece') : null;
     this.card = el.querySelector('.pd-next');
     this.held = false;
@@ -621,7 +657,7 @@ class CaseCameo {
   /** Him and the jar, clear of the words and the header; false where there's no room. */
   fit() {
     const { figure, el } = this;
-    const { reach } = got.M.views.jar;
+    const reach = (this.lost && got.M.sets.match?.reach) || got.M.views.jar.reach;
     this.unfit();
     const was = figure.getBoundingClientRect();
     // (It may be on its way up, as the page comes in.)
@@ -632,10 +668,14 @@ class CaseCameo {
       r.selectNodeContents(q);
       return Math.max(...[...r.getClientRects()].map((b) => b.right));
     });
+    const card = el.querySelector('.nf-match');
+    if (card) words.push(card.getBoundingClientRect().right);
     const left = Math.max(...words) + GAP.words;
     const right = document.documentElement.clientWidth - GAP.edge;
     const top = (document.querySelector('.nav-island')?.getBoundingClientRect().bottom ?? 62) + GAP.top;
-    const P = Math.min(was.width, (right - left) / (JAR_RIGHT - reach[0]), (innerHeight - GAP.foot - top) / (reach[3] - reach[1]));
+    // (The empty jar has its button under it: in view as well, where the window isn't too low for that.)
+    const foot = this.lost ? clamp(innerHeight - 620, GAP.foot, 62) : GAP.foot;
+    const P = Math.min(was.width, (right - left) / (JAR_RIGHT - reach[0]), (innerHeight - foot - top) / (reach[3] - reach[1]));
     if (!(P >= LEAST)) return false;
     figure.classList.add('has-him');
     figure.style.width = `${P}px`;

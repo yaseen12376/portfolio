@@ -279,6 +279,30 @@
    "drawCalls": 51
   }
  },
+ "notfound": {
+  "v": "9fd97ebe",
+  "frames": 0,
+  "fps": 24,
+  "kb": {
+   "poster-720.webp": 15,
+   "poster-1080.webp": 27
+  },
+  "live": {
+   "v": "0e0622a8",
+   "kb": {
+    "scene.glb": 70,
+    "lightmap.webp": 87,
+    "gloss.webp": 59,
+    "albedo.webp": 23,
+    "env.webp": 3,
+    "model_color.webp": 14,
+    "model_color-1k.webp": 4,
+    "model_orm.webp": 13
+   },
+   "triangles": 8607,
+   "drawCalls": 6
+  }
+ },
  "observex": {
   "v": "b980e0c2",
   "frames": 144,
