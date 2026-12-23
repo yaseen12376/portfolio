@@ -4,7 +4,7 @@
  *   node scripts/qa/site.mjs [--url http://localhost:3000] [--cycles 5] [--cal]
  *                            [--only stages,jars] [--ids courier,observex]
  *
- * All of it takes some twenty minutes. --only runs the parts it names, in this
+ * All of it takes some twenty-five minutes. --only runs the parts it names, in this
  * order: exhibition (0), stages (1), orbit (2), cases (3-5), shelf (6), jars
  * (6b), phone (7). --ids keeps the parts that go project by project (stages,
  * cases, shelf, jars) to the projects it names; on its own it runs just those
@@ -671,9 +671,26 @@ function jarUntil(key, op, value, timeout = 6000, pg = page) {
     .catch(() => false);
 }
 
-/** Until it is done turning where it was sent: at rest, or turning by itself again. */
-function settle() {
-  return jarUntil('mode', 'in', ['rest', 'idle'], 5000);
+/**
+ * Until it is done turning where it was sent (at rest, or turning by itself
+ * again) and the camera has come to rest too: it eases back from a close view
+ * for a second or more, and a place found on the way is not there any more by
+ * the time it is tapped.
+ */
+async function settle() {
+  // (Two frames on, so that what was asked of it just now has begun.)
+  const from = await onJar(page, (slot) => slot.frames);
+  return page
+    .waitForFunction(
+      ([s, n]) => {
+        const slot = [...window.__three.slots].find((x) => x.media === document.querySelector(s));
+        return !!slot?.controller && slot.frames > n + 1 && ['rest', 'idle'].includes(slot.controller.state().mode) && !slot.rig.moving;
+      },
+      [JAR, from],
+      { timeout: 5000, polling: 50 }
+    )
+    .then(() => true)
+    .catch(() => false);
 }
 
 /** A place on the jar's canvas with nothing laid over it, near fractions of its box. */
@@ -789,6 +806,7 @@ async function partNow(part, at, pg = page) {
 const BY_HAND = { up: 18000, down: 16000 };
 const BY_ITSELF = { up: 4000, down: 4000 };
 const LIFT = '#project-detail .pd-act[data-act="lift"]';
+const HOLD = '#project-detail .pd-hold'; // Pause, then Play
 
 /**
  * Until he, beside the jar, is
@@ -877,6 +895,13 @@ const viewMoved = () => page.evaluate(() => ((window.__qaView.on = false), windo
 /** The keyboard on the jar itself, the page left where it is. */
 const focusJar = () => page.evaluate((s) => document.querySelector(s).focus({ preventScroll: true }), JAR);
 
+/** An eighth of a turn on, by the arrow keys. */
+async function eighthOn() {
+  await focusJar();
+  for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight'); // 3 x 15 deg
+  await settle();
+}
+
 /** Back to the whole jar by its tab. */
 async function wholeJar(p) {
   await page.click(`#project-detail .pd-chapter[data-chapter="${p.piece.chapters[0].id}"]`);
@@ -922,9 +947,12 @@ async function domeChecks(id, p, his) {
     const st = await jarState();
     check(`${who}: a tap on the dome lifts it right out of the frame`, up && gone && st.lifted, `lift ${st.lift.toFixed(2)}, ${st.height} m up, ${st.glassSeen ? 'in' : 'out of'} the frame`);
   }
-  check(`${who}: "Put the glass back" shows while it is off`, await jarUntil('back', '===', true, 1500));
+  const offered = await jarUntil('back', '===', true, 1500);
+  check(`${who}: "Put the glass back" shows while it is off`, offered);
+  // (Nothing below can be asked of a glass that is still on, or be undone without the button.)
+  if (!up || !offered) return;
+  await settle();
   if (!his) {
-    await page.waitForTimeout(600); // the camera in on the model
     const moved = await viewMoved();
     check(`${who}: the camera comes in on the model`, moved > 0.02, `moved ${(100 * moved).toFixed(1)}%`);
   }
@@ -946,9 +974,7 @@ async function domeChecks(id, p, his) {
   const left = () => want.filter((c) => !seen.has(c) && !numbers.has(c));
   let turns = 0;
   while (turns < 7 && left().length) {
-    await focusJar();
-    for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight'); // 3 x 15 deg
-    await settle();
+    await eighthOn();
     await page.waitForTimeout(300);
     parts = await partPixels();
     for (const c of Object.keys(parts)) seen.add(c);
@@ -963,9 +989,21 @@ async function domeChecks(id, p, his) {
       ? want.map((c) => (seen.has(c) ? c : `${c} by its number`)).join(', ') + (turns ? ` (turned ${turns * 45} deg for them)` : '')
       : `not found: ${(seen.size ? missing : want).join(', ')}`
   );
-  // Where the parts show from the turn it is at now.
-  const first = want.find((c) => parts[c]);
-  const second = want.findLast((c) => parts[c]);
+  // (Glass on, it turns by itself again after 4 s left alone. By his hand it has been longer than that.)
+  if (!his) await page.waitForTimeout(4500);
+  check(`${who}: the model holds still with the glass off`, ['rest', 'coast'].includes((await jarState()).mode));
+  // Pointed at and tapped with the model's own motion paused, as a visitor can:
+  // it goes on with the glass off, and takes a part out from under the pointer
+  // between the look and the move (Indoor Tracking's phone rides past any one
+  // point in under a second; NeerNaadi's zones and floods show in places as
+  // dots that come and go). Of the parts in view, the two that show most
+  // solidly, or the one if no other is more than a few dots.
+  await page.click(HOLD);
+  await jarUntil('held', '===', true, 1500);
+  await settle();
+  parts = await partPixels();
+  const [first, next] = want.filter((c) => parts[c]).sort((a, b) => parts[b].n - parts[a].n);
+  const second = next && parts[next].n > 5 ? next : first;
   if (first) {
     const at = await partNow(first, parts[first]);
     await page.mouse.move(at.x, at.y, { steps: 3 });
@@ -973,8 +1011,6 @@ async function domeChecks(id, p, his) {
     const tip = await page.$eval(`${JAR} .piece-tip`, (t) => ({ in: t.classList.contains('is-in'), text: t.textContent.trim() }));
     const title = p.piece.chapters.find((c) => c.id === first)?.title ?? first;
     check(`${who}: a resting pointer names the part under it (${first})`, named && tip.in && tip.text.includes(title), `"${tip.text}"`);
-    await page.waitForTimeout(400);
-    check(`${who}: the model holds still with the glass off`, ['rest', 'coast'].includes((await jarState()).mode));
   }
   if (second) {
     const at = await partNow(second, parts[second]);
@@ -983,7 +1019,8 @@ async function domeChecks(id, p, his) {
     const tab = await page.$eval('#project-detail .pd-chapter[aria-selected="true"]', (b) => b.dataset.chapter).catch(() => null);
     check(`${who}: a tap on a part opens it in the explorer (${second})`, on && tab === second, `tab ${tab}`);
     if (his) check(`${id}: a close view is of the model alone: he steps out of it`, await himUntil('out', 4000));
-  }
+  } else check(`${who}: a part can be pointed at with the model paused`, false, 'none in view');
+  await page.click(HOLD); // (Play)
   await page.click(`${JAR} .piece-back`);
   const down = await jarUntil('lift', '<', 0.001, wait.down);
   const st2 = await jarState();
@@ -1040,23 +1077,31 @@ async function closerChecks(id, p, his) {
   const near = p.piece.chapters.find((c) => c.view);
   if (!near) return;
   const who = his ? id : `${id}, without him`;
-  const zoom = () => onJar(page, (slot) => slot.rig.shot.zoom);
   await page.click(`#project-detail .pd-chapter[data-chapter="${near.id}"]`);
   const on = (await jarUntil('focus', '===', near.id, 3000)) && (!his || (await himUntil('out', 4000)));
-  const z0 = await zoom();
+  // How high the glass is each time the view changes, frame by frame in the
+  // page: asked from here, the answer comes late on a busy computer.
+  await onJar(page, (slot) => {
+    const w = (window.__qaShots = { on: true, seen: [] });
+    const look = () => {
+      if (!w.on) return;
+      const { zoom } = slot.rig.shot;
+      if (w.seen.at(-1)?.zoom !== zoom) w.seen.push({ zoom, lift: slot.controller.state().lift });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await page.click(LIFT);
-  const zEarly = await zoom();
   const clear = await jarUntil('lift', '>', 0.999, BY_ITSELF.up);
   await page.waitForTimeout(100);
-  const z1 = await zoom();
   await page.click(LIFT);
-  const z2 = await zoom();
-  const high = (await jarState()).lift;
   const down = await jarUntil('lift', '<', 0.001, BY_ITSELF.down);
+  const seen = await page.evaluate(() => ((window.__qaShots.on = false), window.__qaShots.seen));
+  const [from, close, back] = seen;
   check(
     `${who}: lifted, its ${near.title} chapter comes in closer once the glass is clear, and backs out before it comes down`,
-    on && clear && down && z0 !== near.view.zoom && zEarly === z0 && z1 === near.view.zoom && z2 === z0 && high > 0.8,
-    `zoom ${z0}, ${zEarly} as it lifts, ${z1} lifted, ${z2} with the glass still ${high.toFixed(2)} up${on ? '' : `; ${his ? 'he is still in it, or ' : ''}it did not open`}`
+    on && clear && down && seen.length === 3 && from.zoom !== near.view.zoom && close.zoom === near.view.zoom && close.lift > 0.5 && back.zoom === from.zoom && back.lift > 0.8,
+    `zoom ${seen.map((x) => `${x.zoom} with the glass ${x.lift.toFixed(2)} up`).join(', ')}${on ? '' : `; ${his ? 'he is still in it, or ' : ''}it did not open`}`
   );
   await wholeJar(p);
 }
@@ -1116,20 +1161,19 @@ async function jarChecks(id, p) {
   check(`${id}: "Drag to turn" shows while nobody has`, offered && hint === 'Drag to turn', hint);
 
   // Pause holds the turn it makes by itself; Play lets it go again.
-  const hold = '#project-detail .pd-hold';
-  await page.click(hold);
+  await page.click(HOLD);
   await page.waitForTimeout(1500);
   const h0 = await jarState();
   await page.waitForTimeout(600);
   const h1 = await jarState();
-  const paused = await page.$eval(hold, (b) => b.textContent.trim());
+  const paused = await page.$eval(HOLD, (b) => b.textContent.trim());
   check(`${id}: Pause holds the jar`, h1.held && Math.abs(h1.angle - h0.angle) < 0.3 && paused === 'Play', `${paused}, moved ${Math.abs(h1.angle - h0.angle).toFixed(2)} deg`);
-  await page.click(hold);
+  await page.click(HOLD);
   await page.waitForTimeout(1500);
   const h2 = await jarState();
   await page.waitForTimeout(800);
   const h3 = await jarState();
-  const playing = await page.$eval(hold, (b) => b.textContent.trim());
+  const playing = await page.$eval(HOLD, (b) => b.textContent.trim());
   check(`${id}: Play lets it turn again`, !h3.held && h3.angle - h2.angle > 2 && playing === 'Pause', `${playing}, ${(h3.angle - h2.angle).toFixed(1)} deg in 0.8 s`);
 
   // A drag across 40% of the box turns it 90 degrees (225 a whole box).
@@ -1164,10 +1208,18 @@ async function jarChecks(id, p) {
   check(`${id}: the arrow keys turn it 15 deg each way`, Math.abs(k1.angle - k0.angle - 15) < 2.5 && Math.abs(k2.angle - k1.angle + 15) < 2.5, `${(k1.angle - k0.angle).toFixed(1)}, ${(k2.angle - k1.angle).toFixed(1)} deg`);
   await enterChecks(id, true);
 
-  // A numbered spot opens its part; the whole-jar tab comes back.
+  // A numbered spot opens its part; the whole-jar tab comes back. (Where the
+  // jar has got to by now depends on how long all this took, and from some
+  // turns every spot faces away: Indoor Tracking's three, from about 215 to
+  // 260 deg. Then on round until one shows.)
   await settle();
-  const spot = (await spotsShown())[0];
-  check(`${id}: a numbered spot faces the camera`, !!spot);
+  let spot = (await spotsShown())[0];
+  let eighths = 0;
+  for (; !spot && eighths < 7; eighths++) {
+    await eighthOn();
+    spot = (await spotsShown())[0];
+  }
+  check(`${id}: a numbered spot faces the camera`, !!spot, eighths ? `turned ${eighths * 45} deg for one` : '');
   if (spot) {
     await page.mouse.click(spot.x, spot.y);
     const on = await jarUntil('focus', '===', spot.id, 3000);
@@ -1477,15 +1529,18 @@ async function phoneChecks() {
           await ph.touchscreen.tap(dome.x, dome.y);
           const off = (await jarUntil('lift', '>', 0.999, 4000, ph)) && (await jarUntil('glassSeen', '===', false, 1000, ph));
           check('phone: a tap lifts the glass right off', off);
-          await ph.waitForTimeout(600);
+          await ph.tap(HOLD); // (the model's own motion paused, as in 6b)
+          await jarUntil('held', '===', true, 1500, ph);
+          await ph.waitForTimeout(1500); // the camera in on the model
           const parts = await partPixels(ph);
-          const pid = Object.keys(parts)[0];
+          const pid = Object.keys(parts).sort((a, b) => parts[b].n - parts[a].n)[0]; // (the one that shows most solidly)
           check('phone: the parts can be tapped with the glass off', !!pid, Object.keys(parts).join(', '));
           if (pid) {
             const at = await partNow(pid, parts[pid], ph);
             await ph.touchscreen.tap(at.x, at.y);
             check(`phone: a tap on a part opens it (${pid})`, await jarUntil('focus', '===', pid, 3000, ph));
           }
+          await ph.tap(HOLD); // (Play)
           await ph.tap(`${JAR} .piece-back`);
           check('phone: "Put the glass back" sets it down', await jarUntil('lift', '<', 0.001, 4000, ph));
           await ph.waitForTimeout(400);
