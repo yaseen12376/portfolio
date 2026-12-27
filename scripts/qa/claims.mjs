@@ -8,7 +8,10 @@
  *     deployment and repo names, the real claim files' references, and the
  *     name of the colleague who ran that engagement. The list is kept as
  *     SHA-256 hashes of lowercase words and word pairs, so this file never
- *     spells them out, and a hit is reported by number, not by the word
+ *     spells them out, and a hit is reported by number, not by the word.
+ *     (A banned number may turn up among the thousands of coordinates in the
+ *     pose data Blender writes, scripts/blender/hero/anim/*.json: there the
+ *     JSON's own numbers are passed over. Its keys and strings are not.)
  *  2. no em or en dash in site copy: every string the data modules export,
  *     and the text and attributes of the pages (source and built)
  *  3. no TODO_ placeholder in a built page: the data keeps them for blanks the
@@ -62,6 +65,11 @@ const hashOf = (s) => {
   }
   return h;
 };
+
+// Pose data written by a machine: angles and coordinates by the thousand.
+const POSES = /^scripts\/blender\/hero\/anim\/[^/]+\.json$/;
+/** A JSON text without its bare numbers, each a `_` (so the words round one don't become a pair); its strings stay as they are, digits and all. */
+const withoutNumbers = (json) => json.replace(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g, (m) => (m[0] === '"' ? m : ' _ '));
 
 /** Forbidden words in a text, as "line:#n" (never the word itself). */
 function forbidden(text) {
@@ -121,7 +129,7 @@ for (const rel of new Set(listed)) {
   const text = await readText(join(ROOT, rel));
   if (text == null) continue;
   scanned++;
-  for (const h of forbidden(text)) repoHits.push(`${rel}:${h}`);
+  for (const h of forbidden(POSES.test(rel) ? withoutNumbers(text) : text)) repoHits.push(`${rel}:${h}`);
 }
 check(`no forbidden word in the repo (${scanned} text files)`, repoHits.length === 0, repoHits.slice(0, 8).join(', '));
 
