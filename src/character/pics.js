@@ -12,6 +12,7 @@ export class Pics {
   constructor(dir) {
     this.dir = dir;
     this.parts = new Map();
+    this.halts = new Map(); // a file -> what stops it
   }
 
   /** The file of picture n (from 1) of a row, as a Blob. priority: of its part, by whoever asks for it first. */
@@ -22,12 +23,19 @@ export class Pics {
     return this.parts.get(key)((n - 1) % PART);
   }
 
+  /** Nobody will want file p of a row any more: if it is still on its way, the line is free for others. */
+  stop(row, p) {
+    this.halts.get(`${row}/${p}`)?.abort();
+  }
+
   part(key, url, priority) {
+    const halt = new AbortController();
+    this.halts.set(key, halt);
     const here = [];
     const due = [];
     let over = null; // why nothing more will come
     const read = () =>
-      fetch(url, { priority }).then((r) => {
+      fetch(url, { priority, signal: halt.signal }).then((r) => {
         if (!r.ok) throw new Error(`${url}: ${r.status}`);
         return unpack(r, (i, file) => {
           here[i] ??= file;
@@ -41,7 +49,10 @@ export class Pics {
       due.length = 0;
     };
     read()
-      .catch(() => new Promise((r) => setTimeout(r, 1200)).then(read)) // once more: a phone changes networks
+      .catch((e) => {
+        if (halt.signal.aborted) throw e;
+        return new Promise((r) => setTimeout(r, 1200)).then(read); // once more: a phone changes networks
+      })
       .then(() => end(new Error(`${url}: no such picture`)), (e) => {
         this.parts.delete(key); // (whoever wants it later asks again)
         end(e);
