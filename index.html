@@ -9,12 +9,12 @@
   <meta property="og:title" content="Sheik Ahmed Yaseen | AI &amp; Computer Vision Engineer" />
   <meta property="og:description" content="Computer vision systems that run on real cameras, in real buildings, all day." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/og-image.png" />
+  <meta property="og:image" content="/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:url" content="https://portfolio-nu-swart-gv2up4w1vw.vercel.app/" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="/og-image.png" />
+  <meta name="twitter:image" content="/og-image.jpg" />
   <link rel="canonical" href="https://portfolio-nu-swart-gv2up4w1vw.vercel.app/" />
 
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -22,7 +22,7 @@
   <link rel="apple-touch-icon" href="/favicon-180.png" />
 
   <!-- The poster is the LCP element: paint it as early as possible. -->
-  <link rel="preload" as="image" href="/hero/poster.webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="/him/hero/poster.webp" fetchpriority="high" />
   <link rel="stylesheet" href="/style.css" />
 
   <!-- Reveal initial-states are scoped to .js so nothing is invisible without JS.
@@ -103,20 +103,22 @@
 
   <main id="main-content">
 
-    <!-- HERO: pinned canvas frame sequence with copy scrubbed over it. -->
-    <section id="hero" aria-label="Introduction">
+    <!-- HERO: a room in layers that the scroll turns, his name between it and him (src/sections/hero-layers.js). -->
+    <section id="hero" class="is-layered" aria-label="Introduction">
       <div class="hero-stage">
-        <img class="hero-poster" src="/hero/poster.webp" alt="Stylised 3D cartoon avatar of Sheik Ahmed Yaseen in a red sweater" fetchpriority="high" decoding="async" />
-        <canvas id="hero-canvas" aria-hidden="true"></canvas>
+        <img class="hero-poster" src="/him/hero/poster.webp" alt="Sheik Ahmed Yaseen as a 3D character, in round glasses and a red sweater, deep in thought" fetchpriority="high" decoding="async" />
+        <div class="hl-shade" aria-hidden="true"></div>
+        <div class="hl-name container">
+          <h1 class="hero-title">
+            <span class="hero-line"><span class="hero-name-line">Sheik Ahmed</span></span>
+            <span class="hero-line"><span class="hero-name-line">Yaseen</span></span>
+          </h1>
+        </div>
         <div class="hero-vignette" aria-hidden="true"></div>
 
         <div class="hero-content">
           <div class="container hero-inner">
             <div class="hero-copy">
-              <h1 class="hero-title">
-                <span class="hero-line"><span class="hero-name-line">Sheik Ahmed</span></span>
-                <span class="hero-line"><span class="hero-name-line">Yaseen</span></span>
-              </h1>
               <p class="hero-sub reveal-hero">AI and computer vision engineer. I build detection systems that run on real cameras, in real buildings, all day.</p>
               <div class="hero-ctas reveal-hero">
                 <a href="#projects" class="btn btn-primary" data-nav>
@@ -195,7 +197,7 @@
       <div class="container about-grid">
         <div class="about-copy">
           <p class="eyebrow" aria-hidden="true"><span class="eyebrow-n">II</span><span class="eyebrow-t">About</span></p>
-          <!-- He stands at the end of its second line and sets "system," straight (src/sections/about-cameo.js). -->
+          <!-- He stands at the end of its second line and sets "system," straight (src/sections/about-layers.js). -->
           <div class="ab-head">
             <h2 class="section-title" id="about-title">I build the <br>whole <span class="ab-word">system,</span> <br>not just <br>the model.</h2>
           </div>
@@ -234,7 +236,7 @@
       <div class="container contact-grid">
         <div class="contact-copy">
           <p class="eyebrow" aria-hidden="true"><span class="eyebrow-n">V</span><span class="eyebrow-t">Contact</span></p>
-          <!-- He stands in this heading (src/sections/contact-stage.js): "Get in" behind his head, "touch" in front of him. -->
+          <!-- He stands in this heading (src/sections/contact-layers.js): "Get in" behind his head, "touch" in front of him. -->
           <h2 class="section-title contact-title" id="contact-title"><span class="cs-back">Get in</span> <span class="cs-front">touch</span></h2>
           <p class="section-lede">Hiring for computer vision or ML engineering, or have cameras that should understand what they see? Email is fastest.</p>
           <div class="email-pill">

@@ -34,6 +34,3 @@ export function detectTier() {
   return 'high';
 }
 
-/** Which encoded frame set a tier should download. */
-export const frameSetFor = (tier) => (tier === 'mid' ? 'mobile' : 'desktop');
-

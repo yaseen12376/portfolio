@@ -1,0 +1,67 @@
+/**
+ * His pictures in rows (the Hero's steps, About's film, his looks): a second
+ * of them to a file (clip-parts.js), asked for one by one. Whoever wants
+ * picture n gets it as soon as it is here, before the rest of its file.
+ *
+ * Put together from single pictures by scripts/publish-him.mjs.
+ */
+import { asset } from '../core/asset.js';
+import { PART, partName, unpack } from './clip-parts.js';
+
+export class Pics {
+  constructor(dir) {
+    this.dir = dir;
+    this.parts = new Map();
+  }
+
+  /** The file of picture n (from 1) of a row, as a Blob. priority: of its part, by whoever asks for it first. */
+  get(row, n, priority = 'low') {
+    const p = Math.floor((n - 1) / PART);
+    const key = `${row}/${p}`;
+    if (!this.parts.has(key)) this.parts.set(key, this.part(key, asset(`${this.dir}/${row}/${partName(p)}`), priority));
+    return this.parts.get(key)((n - 1) % PART);
+  }
+
+  part(key, url, priority) {
+    const here = [];
+    const due = [];
+    let over = null; // why nothing more will come
+    const read = () =>
+      fetch(url, { priority }).then((r) => {
+        if (!r.ok) throw new Error(`${url}: ${r.status}`);
+        return unpack(r, (i, file) => {
+          here[i] ??= file;
+          due[i]?.forEach(([ok]) => ok(here[i]));
+          delete due[i];
+        });
+      });
+    const end = (why) => {
+      over = why;
+      due.flat().forEach(([, no]) => no(why));
+      due.length = 0;
+    };
+    read()
+      .catch(() => new Promise((r) => setTimeout(r, 1200)).then(read)) // once more: a phone changes networks
+      .then(() => end(new Error(`${url}: no such picture`)), (e) => {
+        this.parts.delete(key); // (whoever wants it later asks again)
+        end(e);
+      });
+    return (i) => {
+      if (here[i]) return Promise.resolve(here[i]);
+      if (over) return Promise.reject(over);
+      return new Promise((ok, no) => (due[i] ??= []).push([ok, no]));
+    };
+  }
+}
+
+/**
+ * The order a scroll's n pictures are packed in for small screens: the first
+ * and every other one, then those between. A phone leaves it at the first
+ * half (its scroll is short), a tablet goes on. -> [picture, picture, …]
+ */
+export function halfFirst(n) {
+  const order = [0];
+  for (let k = 1; k < n; k += 2) order.push(k);
+  for (let k = 2; k < n; k += 2) order.push(k);
+  return order;
+}

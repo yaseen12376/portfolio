@@ -46,9 +46,6 @@ const reel = (state, style = '') => `<div class="reel" data-state="${state}" sty
 /** Laid over the page by the browser: built side by side, two dozen in the time of the slowest. */
 const together = () => `
   ${BLURS.map(soft).join('')}
-  <i class="trk-c" data-c="tl" style="${OFF}"></i>
-  <i class="trk-c" data-c="br" style="opacity:0.6;${OFF}"></i>
-  <i class="trk-tag" style="${OFF}"><b></b>Aa</i>
   <i class="fd-faded" style="${OFF}">Aa</i>
   ${reel('still')}${reel('paused')}${reel('paused', OFF)}`;
 
@@ -56,7 +53,6 @@ const together = () => `
 const IN_TURN = [
   `<svg width="30" height="30" viewBox="0 0 24 24"><path fill="#fff6" d="M12 0C5 0 0 5 0 12c0 5 3 10 8 11 1 0 1 0 1-1v-3c-4 1-4-1-4-1l5-9zM14 3l6 9-8 4z" /><path fill="none" stroke="#fff8" stroke-width="1.5" d="M4 12c4-9 12-9 16 0" /></svg>`,
   '<i class="fd-room"></i>', // Contact's wall and floor
-  '<div class="has-lean"><div class="form-wrap"><textarea rows="1">a</textarea></div></div>',
   `<div class="fd-clip"><img src="${DOT}" alt="" /></div>`,
   '<div class="fd-clip"><b>Aa</b></div>',
   `<img class="fd-faded" src="${DOT}" alt="" width="20" height="20" />`,

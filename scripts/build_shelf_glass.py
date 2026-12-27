@@ -1,5 +1,5 @@
 """What each jar of the collection hides of someone walking behind it (src/sections/shelf-cameo.js):
-public/shelf-cameo/glass/<piece>.webp, STEPS pictures of it as it turns, in a COLS wide sheet, all
+build/assets/character/shelf/glass/<piece>.webp, STEPS pictures of it as it turns, in a COLS wide sheet, all
 of them only alpha: how much of him is gone there. All of him behind what is in the jar and its
 wooden base, a little behind the glass, more where it shines. What is in a jar is what its picture
 has that the empty jar's hasn't.
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-OUT = f'{ROOT}/public/shelf-cameo/glass'
+OUT = f'{ROOT}/build/assets/character/shelf/glass'
 STEPS, COLS, SIZE = 36, 6, 240
 PITCH, FOV, FRAME, MID = 20.0, 21.0, 1.92, 0.50         # the jars' camera (scripts/blender/pieces/_kit.py)
 DOME, WALL, BASE, BASE_H = 0.431, 0.60, 0.57, 0.13

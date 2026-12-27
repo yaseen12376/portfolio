@@ -84,7 +84,7 @@ export class CameraRig {
   /**
    * @param {{ bounds, dir, fov, margin? }} view  from scene.json
    * @param {{ maxYaw?: number, maxPitch?: number, parallax?: number, insets?: {t,r,b,l}, pull?: number }} o
-   *   pull: a fixed view from this many times as far (someone stands beside the jar: src/sections/case-cameo.js)
+   *   pull: a fixed view from this many times as far (someone stands beside the jar: src/sections/case-him.js)
    */
   constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false, pull = 1 } = {}) {
     this.view = view;

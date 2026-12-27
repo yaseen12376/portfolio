@@ -97,7 +97,7 @@ export const resizeScroll = () => lenis?.resize();
 export function bindFocusScroll() {
   document.addEventListener('focusin', (e) => {
     const el = e.target;
-    if (!lenis || !el?.getBoundingClientRect) return;
+    if (!lenis || !el?.getBoundingClientRect || el.closest('dialog')) return; // (a dialog is over the page, not in it)
     const r = el.getBoundingClientRect();
     // Only rescue focus that is genuinely off-screen. Testing whether the
     // element fits entirely in the viewport would drag the page every time a

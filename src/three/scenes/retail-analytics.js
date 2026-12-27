@@ -1136,12 +1136,20 @@ export async function create(ctx) {
     const t = ((x - ax) * ex + (z - az) * ez) / (len * len);
     return { d: d * out, t };
   };
-  b.crowd.onMove((a) => {
+  b.crowd.onMove((a, prev) => {
     if (!counted(a)) {
       a.side = null;
       return;
     }
-    const { d, t } = sideOf(a.pos.x, a.pos.y);
+    let { d, t } = sideOf(a.pos.x, a.pos.y);
+    // (A giant's hand in the doorway: whoever is still outside comes to a stop on the doorstep.)
+    if (giant.inTheWay && a.side === 'out' && t > -0.4 && t < 1.4 && d < sideOf(prev.x, prev.z).d) {
+      const on = Math.min(1, Math.max(0, (d - 0.4) / 0.5));
+      a.pos.set(prev.x + (a.pos.x - prev.x) * on, prev.z + (a.pos.y - prev.z) * on);
+      a.fig.root.position.set(a.pos.x, 0, a.pos.y); // (the next step is measured from it)
+      a.vel.multiplyScalar(on);
+      ({ d, t } = sideOf(a.pos.x, a.pos.y));
+    }
     // A line with no hysteresis and no confirmation frames counts every time
     // the feet cross it: someone hovering in the doorway racks up phantoms.
     const raw = d > 0 ? 'out' : 'in';

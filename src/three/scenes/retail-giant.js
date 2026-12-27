@@ -29,6 +29,7 @@ const FALL = 0.55;
 const PULSE = 0.21; // s: a crossing's flash, up and down again
 const FACE = [2.1, 5.4, -1.9]; // where his face is while he plays, store metres
 const LINGER = 4; // s the last note stays after the act
+const ONE = 2; // s after 'home' that he holds up one finger: the count is still his
 
 // Someone near the door, once the hand comes in: a look up, away, and up
 // again, and the nearest points him out.
@@ -64,7 +65,7 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
   curtain.visible = false;
   scene.add(curtain);
 
-  const g = { on: false, inside: false, naive: 0, note: '', noteFor: 0, then: '', up: false, level: 0, pulse: 0, ending: 0, quiet: 0 };
+  const g = { on: false, inside: false, naive: 0, note: '', noteFor: 0, then: '', up: false, tells: 0, level: 0, pulse: 0, ending: 0, quiet: 0 };
   const listeners = new Set();
   let last = null; // the last shopper over the line: { dir, t }
 
@@ -91,7 +92,7 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
   }
 
   function reset() {
-    Object.assign(g, { on: false, inside: false, naive: 0, up: false, level: 0, pulse: 0, ending: 0 });
+    Object.assign(g, { on: false, inside: false, naive: 0, up: false, tells: 0, level: 0, pulse: 0, ending: 0 });
     say('');
     curtain.visible = false;
   }
@@ -134,8 +135,11 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
       g.naive = 0;
       say('+1 out', 1.2);
     },
-    curtain_off: () => (g.up = false),
-    home: () => say('giant visitor · counted once'),
+    curtain_off: () => Object.assign(g, { up: false, tells: Infinity }),
+    home() {
+      g.tells = ONE;
+      say('giant visitor · counted once');
+    },
     end: () => (g.ending = LINGER),
     cancel() {
       if (g.inside) count('out');
@@ -149,6 +153,16 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
     },
     get inside() {
       return g.inside;
+    },
+    /** Whether shoppers wait outside while his hand is in the doorway (the new character's act: the count must stand still while he tries to fool it). */
+    keepsDoor: false,
+    /** His hand is in the doorway, or he's telling the count: nobody comes in just now. */
+    get inTheWay() {
+      return this.keepsDoor && (g.up || g.tells > 0);
+    },
+    /** The store's own count of who came in. */
+    get entries() {
+      return store.entries;
     },
     /** 0..1: how far the marks on everyone else are faded out, so his count reads. */
     get quiet() {
@@ -169,6 +183,7 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
       for (const fn of listeners) fn(dir);
     },
     update(dt) {
+      g.tells = Math.max(0, g.tells - dt);
       g.quiet = Math.min(1, Math.max(0, g.quiet + (g.on && !g.ending ? dt : -dt) / 0.4));
       if (!g.on) return;
       if ((g.noteFor -= dt) <= 0) say(g.then);

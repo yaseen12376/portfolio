@@ -31,18 +31,17 @@ import { initTabFace } from './ui/tab-face.js';
 import { initPrint } from './ui/print.js';
 import { initConsoleHello } from './ui/console-hello.js';
 
-import { initHero, playHeroIntro } from './sections/hero.js';
+import { initHeroLayers, playHeroIntro, curtainUp } from './sections/hero-layers.js';
 import { renderProjects, initProjects } from './sections/projects.js';
 import { renderAbout, initAbout } from './sections/about.js';
-import { initAboutCameo } from './sections/about-cameo.js';
+import { initAboutLayers } from './sections/about-layers.js';
 import { renderSkills, initSkills } from './sections/skills.js';
 import { initShelfCameo } from './sections/shelf-cameo.js';
-import { initToolkitCameo } from './sections/toolkit-cameo.js';
+import { initToolkitLayers } from './sections/toolkit-layers.js';
 import { renderExperience, initExperience } from './sections/experience.js';
-import { initExperienceCameo } from './sections/experience-cameo.js';
+import { initExperienceLayers } from './sections/experience-layers.js';
 import { initContact } from './sections/contact.js';
-// The lean on the form card and the résumé act (the heading stage of contact-stage.js was the rejected motion test).
-import { initContactLean } from './sections/contact-lean.js';
+import { initContactLayers } from './sections/contact-layers.js';
 import { initCredits } from './sections/footer-credits.js';
 import { initProjectRouting } from './sections/project-detail.js';
 
@@ -103,11 +102,11 @@ function boot() {
   initNav();
   initMotionSwitch();
   initContact();
-  initContactLean();
-  initAboutCameo();
+  initContactLayers();
+  initAboutLayers();
   initShelfCameo();
-  initToolkitCameo();
-  initExperienceCameo();
+  initToolkitLayers();
+  initExperienceLayers();
   const { visit } = initExtras();
   initCredits({ take: visit });
   initTabFace();
@@ -136,7 +135,7 @@ function boot() {
       document.documentElement.dataset.tier = tier;
       const opts = { tier, desktop, reduced: reduce };
 
-      const hero = initHero({ tier, reduced: reduce });
+      const hero = initHeroLayers({ tier, reduced: reduce });
       // Kept, not discarded: matchMedia reverts the triggers on a breakpoint
       // change, but only this cleanup releases what the triggers were driving.
       const cleanupProjects = initProjects(opts);
@@ -159,6 +158,7 @@ function boot() {
   // measured against a page that hasn't been laid out yet.
   preloader.done.then(() => {
     playHeroIntro({ reduced });
+    curtainUp();
     initProjectRouting();
   });
 

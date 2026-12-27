@@ -21,6 +21,7 @@
  */
 import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
 
+
 import { gsap } from '../core/motion.js';
 import { turn } from './pace.js';
 import { Post } from './post.js';
@@ -82,6 +83,9 @@ function gpuTimer(gl) {
   };
 }
 
+/** (A slot whose picture keeps to its box.) */
+const NONE = { x: 0, y: 0 };
+
 class Engine {
   constructor() {
     this.slots = new Set();
@@ -96,7 +100,7 @@ class Engine {
     this.quality = 0; // 0 best; each step trades detail for frame time
     this.renderer = new WebGLRenderer({
       antialias: false, // the scene target is multisampled; the composite needs none
-      alpha: false,
+      alpha: true, // (a store or a jar that stands in a room: slot opts.clear)
       powerPreference: 'high-performance',
       // QA without a GPU: ?3d=force skips the gate too, ?swgl only lets a
       // software renderer through (so a phone QA run still has to tap).
@@ -154,8 +158,9 @@ class Engine {
     // (A canvas's new size waits for all that the graphics card has been asked: least, after a picture.)
     await turn();
     const { w, h } = slot.px;
-    if (w && h) this.ensureCanvas(w, h);
-    await prepare(this.post, scene, camera, w, h, controller.overlay);
+    const side = slot.side ?? NONE;
+    if (w && h) this.ensureCanvas(w + side.x, h + side.y);
+    await prepare(this.post, scene, camera, w + side.x, h + side.y, controller.overlay);
   }
 
   add(slot) {
@@ -228,13 +233,21 @@ class Engine {
   draw(slot) {
     const { w, h } = slot.px;
     if (!w || !h) return;
-    this.ensureCanvas(w, h);
+    // With something of it out of its box, to the left or above (slot opts.reach), that much more is seen there.
+    const side = slot.side ?? NONE;
+    const more = slot.side && slot.controller?.reaching ? side : NONE;
+    const [W, H] = [w + more.x, h + more.y];
+    this.ensureCanvas(w + side.x, h + side.y);
+    if (more.x || more.y) slot.camera.setViewOffset(w, h, -more.x, -more.y, W, H);
     // A scene can draw something over itself that looks through it (a jar's glass).
     const overlay = slot.controller?.overlay ?? null;
-    this.post.render(slot.scene, slot.camera, w, h, { ...slot.postParams, ...this.qualityPost(), overlay });
+    this.post.render(slot.scene, slot.camera, W, H, { ...slot.postParams, ...this.qualityPost(), overlay });
+    if (more.x || more.y) slot.camera.clearViewOffset();
+    slot.wide?.classList.toggle('is-reaching', more !== NONE);
     // WebGL's origin is bottom-left: the w x h we drew sits at the bottom of
     // the renderer's canvas, rows H-h..H from the top.
-    slot.ctx.drawImage(this.renderer.domElement, 0, this.canvasSize.h - h, w, h, 0, 0, w, h);
+    if (slot.postParams.clear) slot.ctx.clearRect(0, 0, w + side.x, h + side.y);
+    slot.ctx.drawImage(this.renderer.domElement, 0, this.canvasSize.h - H, W, H, side.x - more.x, side.y - more.y, W, H);
     // Flat overlays on the finished frame (detection boxes), crisp at these pixels.
     slot.controller?.draw2d?.(slot.ctx, w, h, slot.camera);
     slot.frames++;

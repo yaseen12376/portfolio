@@ -1,0 +1,50 @@
+/* The light on him and the nearest layer, in Contact and Experience (src/sections/stage-light.js). */
+
+/* Both have the place of the hall's picture: --w wide, 2.4 : 1. The section says where that is (--sl-x: its left edge, --sl-y: its top; --sl-top: how far down it the stage begins, --sl-h: how high the stage is). */
+.sl-beam,
+.sl-near {
+  position: absolute;
+  left: var(--sl-x);
+  top: var(--sl-y);
+  width: var(--sl-w);
+  aspect-ratio: 2.4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease-standard);
+}
+/* (the room goes dark at the stage's top; so does the light in it, or it would end in a straight line there as the page scrolls) */
+.sl-beam { z-index: 0; }
+.sl-beam:not(.is-work) { mask-image: linear-gradient(180deg, transparent var(--sl-top), #000 calc(var(--sl-top) + 1.6em), #000 calc(var(--sl-top) + var(--sl-h) - 0.9em), transparent calc(var(--sl-top) + var(--sl-h))); }
+.sl-beam.is-there { opacity: var(--sl-light, 0.5); }
+.sl-near { z-index: 6; will-change: transform; }
+.sl-near.is-there { opacity: 1; }
+:is(.sl-beam, .sl-near) > img { position: absolute; max-width: none; }
+/* (on a wide, low screen the room goes on below the hall's picture: the glass does too, and the camera's stand goes into the dark) */
+.sl-near:not(.is-work) > .is-pane { scale: 1 1.7; }
+.sl-near:not(.is-work) > .is-watch { mask-image: linear-gradient(180deg, #000 84%, transparent 99%); }
+
+/* The glass goes past the stage above and below: two dark corners take it out of sight before that (small, and they stand still: a mask on what moves would cost every frame). */
+:is(.xl-stage, .ct-stage)::after {
+  --dark: var(--bg, #09090b) 24%, rgb(9 9 11 / 0.55) 56%, transparent;
+  content: '';
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2.6em;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 100% 100% at 0 0, var(--dark)) 0 0 / 100% 1.7em no-repeat,
+    radial-gradient(ellipse 100% 100% at 0 100%, var(--dark)) 0 100% / 100% 1.2em no-repeat;
+}
+.ct-stage::after { left: auto; right: 0; scale: -1 1; }
+
+/* They were drawn for a screen 14.4em wide: what is near stays at the edge of whatever is there. */
+.sl-near.is-contact > .is-watch { translate: calc(7.8em - 50vw) 0.25em; }
+.sl-near.is-contact > .is-pane { translate: calc(50vw - 6.78em); }
+.sl-near.is-experience > .is-pane { translate: calc(6.62em - 50vw); }
+.sl-near.is-experience > .is-watch { translate: calc(50vw - 7.7em) 0.45em; } /* (clear of his shoes) */
+
+@media (max-width: 899.98px) { .sl-beam, .sl-near, :is(.xl-stage, .ct-stage)::after { display: none; } }
+@media print { .sl-beam, .sl-near, :is(.xl-stage, .ct-stage)::after { display: none !important; } }

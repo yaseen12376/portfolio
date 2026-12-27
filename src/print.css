@@ -44,7 +44,34 @@
   .shelf-head, .shelf, .shelf-title, .hint-hover, .hint-touch, .proof-link, .tl-link, .tl-line, .cat-go, .fold-sum, .eyebrow,
   .tool .count, .tool-where, .tk, .xp, .xp-room, canvas, video, iframe, .cameo-bubble, .pd-bar, .pd-hero-media, .pd-explorer, .pd-next, .fold-more, .btn { display: none !important; }
 
-  .timeline.has-him { border-top-color: var(--line) !important; } /* (his line is drawn for the screen) */
+  /* (the rooms the sections stand in, and what is said twice there) */
+  :is(.al-hall, .al-shade, .al-depth, .xl-hall, .xl-line, .xl-knot, .xl-seat, .tl-hall, .tl-bench, .tl-again, .wl-hall, .wl-shade, .wl-count, .sl-hall, .sl-near) { display: none !important; }
+
+  /* The headings stand where the rooms put them: on paper they are in line again. */
+  :is(.al-stage, .al-words, .al-front, .xl-stage, .xl-words, .xl-mask, .xl-roles, .tl-word) {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+  }
+
+  .timeline { border-top-color: var(--line) !important; }
+  .al-words .section-title br { display: none; }
+  .tl-row::before { content: none !important; }
+  .tl-period { position: static !important; font: 500 8.4pt/1 var(--mono) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text-3) !important; }
+  .tl-org { font-size: 11pt !important; color: var(--text) !important; }
+  .tl-role { font-size: 9.4pt !important; color: var(--text-2) !important; }
+  .tl-point h4 { color: var(--text) !important; }
+  :is(.tl-point p, .proof-label) { color: var(--text-2) !important; }
 
   .container, .stage, .stage-inner, .stage-text { width: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
   .section { margin: 0 !important; padding: 4mm 0 0 !important; border: 0 !important; background: none !important; }
@@ -55,23 +82,22 @@
   p, li, dd { orphans: 3; widows: 3; }
   a { color: inherit !important; text-decoration: none !important; }
 
-  /* Him, and the card he leans on. The frame is 986 x 928; its card's left
-     edge is at 87.1 %, from 0.5 % to 91 % down. */
+  /* Him, and the card he leans on. His picture is 891 x 1218; his arm is
+     against it at 92 % of its width, and he stands at 90 % of its height. */
   .print-only { display: block; }
   .print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; padding-bottom: 3mm; border-bottom: 0.3mm solid var(--line-strong); }
   .print-who { flex: 1; padding-top: 3mm; }
   .print-head p { margin: 0; }
   .print-name { font: 800 30pt/0.95 var(--font-display); }
   .print-role { margin: 1.5mm 0 2.5mm !important; color: var(--accent); font-size: 11pt; font-weight: 600; }
-  .print-lean { position: relative; flex: none; width: 103mm; height: 50mm; }
-  /* (his shadow on the floor runs out under the text: faded before it) */
-  .print-lean img { position: absolute; left: -14mm; top: 0; z-index: 1; height: 50mm; width: auto; mask-image: linear-gradient(90deg, transparent 26%, #000 48%); }
+  .print-lean { position: relative; flex: none; width: 88mm; height: 52mm; }
+  .print-lean img { position: absolute; left: -10mm; top: 0; z-index: 1; height: 52mm; width: auto; }
   .print-card {
     position: absolute;
-    left: calc(-14mm + 50mm * 986 / 928 * 0.871);
+    left: calc(-10mm + 52mm * 891 / 1218 * 0.92);
     right: 0;
-    top: 0.25mm;
-    height: 45.25mm;
+    top: 1mm;
+    height: 45.8mm;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -134,6 +160,11 @@
   .pd-inner { width: auto !important; max-width: none !important; margin: 0 !important; padding: 5mm 0 0 !important; }
   .pd-head { display: block !important; margin: 0 0 3mm !important; padding: 0 !important; }
   .pd-title { margin: 1mm 0 !important; font-size: 22pt !important; line-height: 1.05 !important; }
+  :is(.cr-room, .cr-name, .cr-mirror, .cr-him, .cr-key, .pd-piece, .media-piece, .pd-hold) { display: none !important; }
+  .pd-head-split { display: block !important; min-height: 0 !important; }
+  .pd-head-text { width: auto !important; padding: 0 !important; }
+  .cr-title { height: auto !important; } /* (the name is as large as the room on the screen, and only said here) */
+  .cr-said { position: static !important; width: auto !important; height: auto !important; margin: 0 !important; overflow: visible !important; clip-path: none !important; font-size: inherit !important; }
   .pd-short { max-width: none !important; margin: 0 !important; font-size: 10.5pt !important; }
   .pd-layout { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
   .pd-rail { position: static !important; margin: 0 0 3mm !important; padding: 2mm 0 !important; border: 0 !important; border-block: 0.25mm solid var(--line) !important; }

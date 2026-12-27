@@ -1,10 +1,10 @@
 /**
- * Work: he leans on the Retail store, forearms crossed on the roof of its
- * brick entrance, and watches it run.
+ * Work: he stands over the Retail store like an architect over his model, a
+ * hand on its roof, and watches it run.
  *
  * ── How he is drawn ─────────────────────────────────────────────────────
  * Pre-rendered on a transparent film from the diorama's own home view
- * (scripts/blender/hero/clips.py WORK_CAM), the store standing in the render
+ * (scripts/blender/character/anim/acts/work.py), the store standing in the render
  * as a shadow catcher: what the building hides of him is already cut away,
  * and his shadow on its roof is in the picture. So he only lines up while the
  * diorama stays on that view: while he is here its camera is held
@@ -12,30 +12,28 @@
  * turning it by hand are in the case study.
  *
  * ── What he does ────────────────────────────────────────────────────────
- * Five short moves that all start and end on one frame (anim/solve_work_idle.py),
- * chained by the shared player (src/character/clip-player.js `bouts`), so the
- * idle never comes round as a loop:
+ * Three moves that all start and end on one frame, chained by the shared
+ * player (src/character/clip-player.js `bouts`), so the idle never comes round
+ * as a loop:
  *   floor   his eyes hop between the shoppers; what he does between the rest
  *   door    he follows someone in over the counting line: "Line counting"
- *   scan    his eyes sweep the floor: "Heatmap and journeys"
- *   settle  his weight goes onto one elbow
  *   you     he glances up at you: a while after the store appears, now and
  *           then after that, and when the pointer comes to him
  * A chapter's own move cuts in as the store turns to it; the others only
  * where they fit before the next one.
  *
  * ── The act: counted by his own system ──────────────────────────────────
- * Two of his fingers walk into the store as a tiny person and dance on the
- * counting line. A line with no hysteresis counts them again and again; the
- * store's counts them once. Once a visit by itself, when the store turns to
+ * He puts one fingertip over the counting line, is counted, and moves it to
+ * and fro to fool it. A line with no hysteresis counts it again and again; the
+ * store's counts it once. Once a visit by itself, when the store turns to
  * "Line counting": he waits for a shopper to cross, so what he notices has
  * just happened. Any time he is clicked (a real button over him).
- * The frames his fingers cross on are in the manifest (`events`); each is
+ * The frames his finger crosses on are in the manifest (`events`); each is
  * passed to the store as it plays (scenes/retail-giant.js), which does the
  * counting and shows it. The tour waits until he is done.
  *
  * Desktop only, and only over the live diorama (never its still picture).
- * Reduced motion: he leans there without moving, and the act is told in five
+ * Reduced motion: he stands there without moving, and the act is told in five
  * stills. Motion off: he isn't here, and the diorama isn't either.
  */
 import { asset } from '../core/asset.js';
@@ -45,14 +43,14 @@ import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
 import { ClipPlayer } from '../character/clip-player.js';
 
-const BASE = '/work-cameo/';
+const BASE = '/him/work/';
 const WIDE = '(min-width: 900px)';
 
 // What he does when the store turns to a chapter.
-const FOR_CHAPTER = { line: 'door', heat: 'scan' };
+const FOR_CHAPTER = { line: 'door' };
 
 // Seconds before a move may come again by itself.
-const REST = { you: 20, settle: 13, door: 16, scan: 16 };
+const REST = { you: 20, door: 16 };
 const GREET = 5; // the first glance up: not before he has been here this long
 const SPILL = 1.1; // a move may run this far into the next chapter
 const CROSS = 6; // the act waits this long for a shopper to cross the line, then starts anyway
@@ -114,7 +112,7 @@ class WorkCameo {
       fps: M.fps,
       clips,
       // in the order he's likely to need them
-      fetch: ['floor', 'you', 'door', 'act', 'scan', 'settle'].filter((b) => clips[b]).map((b) => [b, 0]),
+      fetch: ['floor', 'you', 'door', 'act'].filter((b) => clips[b]).map((b) => [b, 0]),
       pin: M.act ? [['act', 0, 8]] : [],
       onEvent: (name, clip) => {
         if (clip !== 'act') return;
@@ -131,8 +129,7 @@ class WorkCameo {
     this.media.parentElement.addEventListener('pointermove', (e) => this.near(e), sig);
     this.mq.addEventListener('change', () => this.apply(), sig);
     this.offMotion = onMotionChange(() => this.apply());
-    // (a frame of the act took two minutes; its idle, one)
-    this.offSpot = addSpot('work', { frame: 'two minutes', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
+    this.offSpot = addSpot('work', { frame: 'fourteen seconds', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
   }
 
   /** The store is live (again, after a lost context): he takes his place on it. */
@@ -144,6 +141,7 @@ class WorkCameo {
     this.offChapters = slot.chapters?.on((type, data) => {
       if (type === 'chapter') this.chapter(data.id, data.picked);
     });
+    if (this.store) this.store.keepsDoor = true;
     this.offCross = this.store?.onCross(() => this.waiting && this.begin());
     // Nothing is fetched for a visitor who never gets this far: his first
     // frame comes now, the rest behind it.
@@ -358,7 +356,6 @@ class WorkCameo {
     if (b !== 'floor') return 'floor'; // a quiet one between any two
     // The store stays on a chapter (someone is looking at it): its move again.
     if (this.due && this.can(this.due) && fits(this.due)) return this.take(this.due);
-    if (this.can('settle') && fits('settle')) return this.take('settle');
     return 'floor';
   }
 

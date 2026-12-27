@@ -1,14 +1,12 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { workHref } from './src/data/addresses.js';
 import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
-import { PART, pack, partName } from './src/character/clip-parts.js';
-import { packLive, packVersion } from './scripts/lib/live-pack.mjs';
 import { resumeHash } from './scripts/lib/resume.mjs';
 
 const SITE = 'https://portfolio-nu-swart-gv2up4w1vw.vercel.app';
@@ -198,7 +196,7 @@ function resumeGuard() {
 }
 
 /** Folders of public/ whose links carry a version (vercel.json names them too: browsers keep what is in them for a year). */
-const VERSIONED = ['hero', 'about-cameo', 'work-cameo', 'contact-lean', 'shelf-cameo', 'toolkit-cameo', 'experience-cameo', 'case-cameo', 'outtakes', 'tab'];
+const VERSIONED = ['him', 'outtakes'];
 
 /** Every folder with files in it (and those inside it) -> a short hash of those files, names and all. */
 function folderVersions(dir, at, out = {}) {
@@ -236,8 +234,6 @@ function publicVersions() {
     config(_, { command }) {
       const folders = command === 'build' ? VERSIONED.filter((d) => existsSync(resolve('public', d))) : [];
       for (const d of folders) folderVersions(resolve('public', d), `/${d}`, versions);
-      // (The live face's files are packed: another way of packing is another file.)
-      for (const at in versions) if (at.startsWith('/hero/live')) versions[at] += packVersion().slice(0, 4);
       return { define: { __VERSIONS__: JSON.stringify(versions) } };
     },
     transform(code, id) {
@@ -248,88 +244,8 @@ function publicVersions() {
   };
 }
 
-/**
- * The clips that go to the page a second to a file (src/character/clip-parts.js),
- * and which of their frames stay files of their own as well: the ones he is
- * first seen in (ClipPlayer.poster), one of them also printed (src/ui/print.js).
- */
-const CLIPS = {
-  'about-cameo': ['think/f_0000.webp', 'easy/f_0000.webp'],
-  'work-cameo': ['floor/f_0000.webp'],
-  'contact-lean': ['idle/f_0149.webp'],
-};
-
-function clipParts() {
-  const frames = (dir) => {
-    const files = readdirSync(dir).filter((f) => /^f_\d+\.webp$/.test(f)).sort();
-    files.forEach((f, i) => {
-      if (Number(f.slice(2, -5)) !== i) throw new Error(`${dir}: frame ${i} is missing`);
-    });
-    return files;
-  };
-  const part = (dir, p) => pack(frames(dir).slice(p * PART, (p + 1) * PART).map((f) => readFileSync(join(dir, f))));
-  return {
-    name: 'clip-parts',
-    // Packed from public/, where the encoders go on writing frames; their copies in the build go.
-    async writeBundle(options) {
-      const out = options.dir ?? resolve('dist');
-      for (const [act, alone] of Object.entries(CLIPS)) {
-        for (const clip of readdirSync(resolve('public', act), { withFileTypes: true }).filter((d) => d.isDirectory())) {
-          const [from, to] = [resolve('public', act, clip.name), join(out, act, clip.name)];
-          const files = frames(from);
-          await mkdir(to, { recursive: true });
-          for (let p = 0; p * PART < files.length; p++) await writeFile(join(to, partName(p)), Buffer.concat(part(from, p)));
-          await Promise.all(files.filter((f) => !alone.includes(`${clip.name}/${f}`)).map((f) => rm(join(to, f), { force: true })));
-        }
-      }
-    },
-    configureServer(server) {
-      const link = new RegExp(`^/(${Object.keys(CLIPS).join('|')})/(\\w+)/p${PART}_(\\d+)\\.bin$`);
-      server.middlewares.use((req, res, next) => {
-        const [, act, clip, p] = link.exec(req.url.split('?')[0]) ?? [];
-        if (!act) return next();
-        try {
-          const file = Buffer.concat(part(resolve('public', act, clip), Number(p)));
-          res.setHeader('Content-Type', 'application/octet-stream');
-          res.setHeader('Cache-Control', 'no-cache');
-          res.end(file);
-        } catch (err) {
-          next(err);
-        }
-      });
-    },
-  };
-}
-
-/** What is in public/ but no visitor's page asks for: kept in the repo, left out of the build. */
-function leaveOut() {
-  return {
-    name: 'leave-out',
-    async writeBundle(options) {
-      const out = options.dir ?? resolve('dist');
-      // The heading's motion test, turned down (src/sections/contact-stage.js).
-      await rm(join(out, 'contact-stage'), { recursive: true, force: true });
-    },
-  };
-}
-
-/** The live face's files as the page gets them (src/hero-live/packed.js), in place of the ones Blender wrote. */
-function livePack() {
-  return {
-    name: 'live-pack',
-    async writeBundle(options) {
-      const [from, to] = [resolve('public/hero/live'), join(options.dir ?? resolve('dist'), 'hero/live')];
-      if (!existsSync(from)) return;
-      const files = await packLive(from);
-      await rm(to, { recursive: true, force: true });
-      await mkdir(join(to, 'bake'), { recursive: true });
-      await Promise.all(files.map(([name, file]) => writeFile(join(to, name), file)));
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [projectPages(), workPage(), resumeGuard(), publicVersions(), clipParts(), leaveOut(), livePack()],
+  plugins: [projectPages(), workPage(), resumeGuard(), publicVersions()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.
@@ -339,10 +255,12 @@ export default defineConfig({
     port: Number(process.env.PORT) || 3000,
     host: true,
     allowedHosts: true,
+    // (Blender's working files: gigabytes that the page never loads, rewritten while a render runs.)
+    watch: { ignored: ['**/build/3d/**', '**/build/review/**'] },
   },
   build: {
     outDir: 'dist',
-    // The hero frames are already compressed WebP; inlining them as base64
+    // The pictures are already compressed WebP; inlining them as base64
     // would only make them bigger and unfetchable on demand.
     assetsInlineLimit: 4096,
     // The manifest lets scripts/qa check what the entry chunk pulls in.

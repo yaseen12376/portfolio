@@ -2,7 +2,7 @@
  * The tab's icon is his face. Leave for another tab and he looks off to the
  * side; stay away a minute and he nods off; come back and he's awake.
  *
- * The icons are his own render (scripts/make_tab_faces.py). They take over
+ * The icons are his own render (scripts/make-tab-faces.mjs). They take over
  * from the site's monogram once the page is quiet, so they cost the first
  * load nothing, and with motion off he just looks at you.
  */
@@ -10,6 +10,7 @@ import { asset } from '../core/asset.js';
 import { on } from '../core/signals.js';
 import { motionLevel } from '../core/motion-pref.js';
 
+const DIR = '/him/tab';
 const FACES = ['awake', 'aside', 'drowsy', 'asleep'];
 const NOD_OFF = 60_000;
 
@@ -24,7 +25,7 @@ async function start() {
   const src = Object.fromEntries(
     await Promise.all(
       FACES.map(async (f) => {
-        const blob = await fetch(asset(`/tab/${f}.png`)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f))));
+        const blob = await fetch(asset(`${DIR}/${f}.png`)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(f))));
         return [f, await new Promise((res) => Object.assign(new FileReader(), { onload: (e) => res(e.target.result) }).readAsDataURL(blob))];
       })
     )

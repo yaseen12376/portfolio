@@ -4,7 +4,7 @@
  *   reel.vtt     the voice behind the camera
  *   poster.webp  the still before it plays
  *
- * Needs the dev server, ffmpeg, and the footage in _source-frames/.
+ * Needs the dev server, ffmpeg, and the footage: qa/outtakes/record.mjs films it off the page into build/assets/character/outtakes/.
  * usage: node scripts/build-outtakes.mjs [--sheet out.jpg: every 12th frame, on one sheet] [--poster: the still alone]
  */
 import { spawn } from 'node:child_process';

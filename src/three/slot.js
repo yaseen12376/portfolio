@@ -10,7 +10,7 @@
  *   data-3d-chapter  the chapter showing
  *   data-3d-frames   frames drawn (QA: proves the canvas is being fed)
  */
-import { MathUtils, Raycaster, Vector2 } from 'three';
+import { MathUtils, Raycaster, Vector2, Vector3 } from 'three';
 
 import { esc } from '../core/util.js';
 import { CameraRig } from './camera-rig.js';
@@ -34,6 +34,21 @@ const INSETS = {
   case: { t: 0.04, r: 0.04, b: 0.04, l: 0.04 },
   stage: { t: 0.07, r: 0.07, b: 0.07, l: 0.07 },
 };
+
+/** A jar's base has its shadow on a disc of floor under it, in one mesh with it. In a room of the page's the floor is there already: without the disc. */
+function liftOffFloor(scene) {
+  scene.updateMatrixWorld(true);
+  scene.traverse((m) => {
+    if (!m.isMesh || m.material?.name !== 'baked' || !m.geometry.index) return;
+    const { position } = m.geometry.attributes;
+    const v = new Vector3();
+    const flat = Uint8Array.from({ length: position.count }, (_, k) => Math.abs(v.fromBufferAttribute(position, k).applyMatrix4(m.matrixWorld).y) < 0.002);
+    const old = m.geometry.index.array;
+    const keep = [];
+    for (let k = 0; k < old.length; k += 3) if (!(flat[old[k]] && flat[old[k + 1]] && flat[old[k + 2]])) keep.push(old[k], old[k + 1], old[k + 2]);
+    m.geometry.setIndex(keep); // (the model is this slot's own: loaded afresh for it)
+  });
+}
 
 export class Slot {
   /**
@@ -59,8 +74,19 @@ export class Slot {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'media-3d';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.ctx = this.canvas.getContext('2d', { alpha: false });
+    this.ctx = this.canvas.getContext('2d', { alpha: !!opts.clear });
     media.appendChild(this.canvas);
+    // What goes out of its box (a jar's glass, set down beside it) is drawn there too: on a canvas that much larger, which
+    // takes no pointer. (To its left and over it, in parts of the box.)
+    if (opts.reach) {
+      this.wide = document.createElement('canvas');
+      this.wide.className = 'media-3d media-3d-wide';
+      this.wide.setAttribute('aria-hidden', 'true');
+      const { left, top } = opts.reach;
+      this.wide.style.cssText = `left:${-100 * left}%;top:${-100 * top}%;width:${100 * (1 + left)}%;height:${100 * (1 + top)}%;max-width:none;max-height:none;pointer-events:none;--left:${left};--top:${top}`;
+      this.ctx = this.wide.getContext('2d');
+      media.appendChild(this.wide);
+    }
 
     const sig = { signal: this.abort.signal };
     this.ro = new ResizeObserver(() => this.resize());
@@ -141,6 +167,18 @@ export class Slot {
     this.postParams = { ...stage.data.post, ...(context === 'case' ? stage.data.post?.case : null) };
     // A jar's glass is reflection over the empty dark (piece-glass.js).
     if (piece) this.postParams.premul = true;
+    // It stands in a room of the page's (src/sections/case-him.js): nothing behind it but that.
+    if (piece && this.opts.clear) {
+      this.postParams.clear = true;
+      this.postParams.vignette = 0;
+      liftOffFloor(stage.scene);
+    }
+    // Or a stage that stands in one (src/sections/work-layers.js).
+    if (!piece && this.opts.clear) {
+      this.postParams.clear = true;
+      this.postParams.premul = true;
+      this.postParams.vignette = 0;
+    }
     this.labels = new Labels(this.media);
     // Its pictures go to the graphics card a little a frame (all at once, the
     // first picture would wait for every one), while the rest is made. A jar
@@ -282,8 +320,13 @@ export class Slot {
     this.px = { w, h };
     this.canvas.width = w;
     this.canvas.height = h;
+    if (this.wide) {
+      this.side = { x: Math.round(w * this.opts.reach.left), y: Math.round(h * this.opts.reach.top) };
+      this.wide.width = w + this.side.x;
+      this.wide.height = h + this.side.y;
+    }
     if (this.live) {
-      this.engine.ensureCanvas(w, h);
+      this.engine.ensureCanvas(w + (this.side?.x ?? 0), h + (this.side?.y ?? 0));
       this.engine.draw(this);
     }
   }
@@ -531,6 +574,7 @@ export class Slot {
     this.teardownScene();
     this.media.classList.remove('is-3d-live');
     this.canvas.remove();
+    this.wide?.remove();
     this.caption?.remove();
     if (document.fullscreenElement === this.media) document.exitFullscreen?.();
     delete this.media.dataset['3d'];

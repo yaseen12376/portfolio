@@ -1,10 +1,10 @@
 /**
  * The credits in the footer. Facts only.
  *
- * The hair's line is not decoration: it is CC BY 4.0, which asks for the
- * maker, the work, the licence and that it was changed, wherever he is
- * shown. Everything else borrowed is CC0 (scripts/blender/assets.json).
- * The render time is measured: 259 frames in 32,859 s (the Work act).
+ * The movement's line is not decoration: his movement began as recordings
+ * from CMU's motion capture library, which asks to be named. Everything else
+ * borrowed is CC0. The render time is measured: the case studies' scene, all
+ * eight takes of it.
  */
 const link = (text, href) => ({ text, href });
 
@@ -13,17 +13,17 @@ export const credits = [
   { role: 'Starring', names: ['Sheik Ahmed Yaseen, as himself'] },
   { role: 'Modelled and rigged', names: ['In Blender'] },
   { role: 'Lit and rendered', names: ['In Cycles, on one laptop graphics card'] },
-  { role: 'His live face', names: ['In three.js, on WebGPU'] },
-  { role: 'Longest scene', names: ['9 hours to render, 11 seconds to watch'] },
+  { role: 'Longest scene', names: ['12 hours to render, one minute to watch'] },
   {
-    role: 'Hair',
+    role: 'Movement',
     names: [
-      link('Realtime male Fashion Hair collection 07', 'https://sketchfab.com/3d-models/bf63cecf02aa4af7a5768529299c9cca'),
-      ' by Vincent Freelance, ',
-      link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
-      ', restyled',
+      'Posed by hand, over recordings from ',
+      link('mocap.cs.cmu.edu', 'http://mocap.cs.cmu.edu/'),
+      ' (made with funding from NSF EIA-0196217)',
     ],
   },
+  { role: 'Hair', names: ['His own: every strand placed by code'] },
+  { role: 'First shapes', names: ['Blender Studio’s human base meshes'] },
   { role: 'Scanned surfaces', names: ['Poly Haven and ambientCG'] },
   { role: 'Page', names: ['GSAP, Lenis and Vite, with Phosphor icons'] },
   { role: 'Lettering', names: ['Big Shoulders Display, Geist and Geist Mono'] },

@@ -139,6 +139,9 @@ const frag = (steps) => /* glsl */ `
   #define STEPS ${steps}
   #define REFINE 5
   uniform float eta;          // each surface's index
+  uniform float ray;          // what a ray is bent by (eta, or, of a glass carried off, less: held())
+  uniform float air;          // how much it is a thin wall with air on both sides: 0 on its base, 1 carried
+  uniform float fade;         // 1, or less where he who holds it comes and goes
   // The room outside: rectangles (centre, unit axes, half sizes) and the
   // radiance each sends, in the scene's linear units.
   uniform vec3 lPos[N_LIGHTS];
@@ -488,6 +491,12 @@ const frag = (steps) => /* glsl */ `
     return t;
   }
 
+  /** The cut edge of a glass off its base, at a height over its foot. */
+  vec3 footEdge(float y) {
+    float w = clamp(fwidth(y), 1e-4, 0.008); // (at the glass's outline it jumps)
+    return vec3(0.50, 0.48, 0.62) * (1.0 - smoothstep(0.010, 0.010 + 1.5 * w, y));
+  }
+
   // The jar seen along -V where that meets its outer surface, at P (N the
   // normal there, facing V): the room in the near wall's two surfaces, and
   // through them, bent as glass of index eta^2, the inside, then the far
@@ -499,11 +508,16 @@ const frag = (steps) => /* glsl */ `
     float r1 = fresnel(c0, eta);
     float c1 = sqrt(max(0.0, 1.0 - (1.0 - c0 * c0) / (eta * eta)));
     float rNear = pair(r1, fresnel(c1, eta));
-    vec3 L = outsideLight(P, reflect(-V, N)) * rNear;
+    // (Carried: at its very outline a wall mirrors what is just behind it, which the page shows; its lights are thinner; and
+    // the cut edge at its foot catches some.)
+    float thin = mix(1.0, smoothstep(0.03, 0.34, c0), air);
+    rNear *= thin;
+    vec3 L = outsideLight(P, reflect(-V, N)) * rNear * mix(1.0, 0.42, air);
+    if (air > 0.0) L += (footEdge(pj.y) + vec3(0.30, 0.29, 0.40) * smoothstep(0.0, 0.16, c0) * (1.0 - smoothstep(0.16, 0.5, c0))) * air;
     float tNear = 1.0 - rNear;
 
     // On into the inside.
-    vec3 T = refract(-V, N, 1.0 / (eta * eta));
+    vec3 T = refract(-V, N, 1.0 / (ray * ray));
     vec3 dj = mat3(toJar) * T;
     float tOut = exitT(pj, dj);
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -583,15 +597,21 @@ const frag = (steps) => /* glsl */ `
       vec3 nj = q.y > jar.y ? normalize(q - vec3(0.0, jar.y, 0.0)) : normalize(vec3(q.x, 0.0, q.z));
       vec3 No = normalize(mat3(fromJar) * nj);
       float cf = clamp(dot(T, No), 1e-4, 1.0);
-      float s2 = (1.0 - cf * cf) * eta * eta;
-      float rFar = s2 >= 1.0 ? 1.0 : pair(fresnel(cf, 1.0 / eta), fresnel(sqrt(1.0 - s2), 1.0 / eta));
+      float s2 = (1.0 - cf * cf) * ray * ray;
+      float rFar = s2 >= 1.0 ? 1.0 : pair(fresnel(cf, 1.0 / ray), fresnel(sqrt(1.0 - s2), 1.0 / ray));
+      if (air > 0.0) rFar = mix(rFar, pair(fresnel(cf, eta), fresnel(sqrt(1.0 - (1.0 - cf * cf) / (eta * eta)), eta)), air);
       // What it turns back sees the inside again (groundLight): round the
       // outline, where most of it turns back, the dome's warm rim. (Where
       // only a few per cent does, the render shows nothing: a veil of the
       // lit ground over the whole dome would be this model's alone.)
       seen = groundLight(E, reflect(T, No)) * (rFar * smoothstep(0.06, 0.3, rFar));
+      // (Carried, the room comes in by its open foot and through its wall, and is in the far one as well.)
+      if (air > 0.0) {
+        rFar *= mix(1.0, smoothstep(0.03, 0.34, cf), air);
+        seen.rgb = seen.rgb * (1.0 - air) + (outsideLight(E, reflect(T, No)) * rFar * 0.22 + footEdge(q.y) * 0.6) * air;
+      }
       if (rFar < 0.999) {
-        vec3 T2 = refract(T, -No, eta * eta);
+        vec3 T2 = refract(T, -No, ray * ray);
         // Out of the jar (it is convex: nothing inside it is met again).
         vec2 none;
         vec3 h2 = march(E, T2, clipBox(E, T2, outMin, outMax, vec2(0.0, 1.2)), jit, false, none);
@@ -654,7 +674,7 @@ const frag = (steps) => /* glsl */ `
     }
     vec4 seen = vec4(0.0);
     if (on) seen = jarAt(P, N, V);
-    gl_FragColor = vec4(front + seen.rgb * pass, 1.0 - pass * (1.0 - seen.a));
+    gl_FragColor = vec4(front + seen.rgb * pass, 1.0 - pass * (1.0 - seen.a)) * fade;
   }`;
 
 const _v = new Vector3();
@@ -708,6 +728,9 @@ export class PieceGlass {
     const room = roomLights(piece);
     this.uniforms = {
       eta: { value: this.eta },
+      ray: { value: this.eta },
+      air: { value: 0 },
+      fade: { value: 1 },
       lPos: { value: room.pos },
       lX: { value: room.x },
       lY: { value: room.y },
@@ -1083,15 +1106,20 @@ export class PieceGlass {
   }
 
   /**
-   * In someone's hands (src/sections/case-cameo.js): how much it still bends
+   * In someone's hands (src/sections/case-him.js): how much it still bends
    * what is behind it (1: as it stands on its base; 0: as clear as air), and
    * whether the room's white lights on it are its own to draw. In his hands
    * they are in the picture of him, over his fingers and under his sleeve;
    * the low light in the piece's own colour (the kit's `rim`) stays here.
+   * With `wall` (src/sections/case-him.js, none of it is in his pictures) what
+   * bends nothing any more is still glass: a thin wall that mirrors the room.
    */
-  held(bend = 1, own = true) {
+  held(bend = 1, own = true, wall = false, alpha = 1) {
     const u = this.uniforms;
-    u.eta.value = 1 + (this.eta - 1) * bend;
+    u.ray.value = 1 + (this.eta - 1) * bend;
+    u.eta.value = wall ? this.eta : u.ray.value;
+    u.air.value = wall ? 1 - bend : 0;
+    u.fade.value = alpha;
     this.lit ??= u.lRad.value.map((v) => v.clone());
     u.lRad.value.forEach((v, i) => (own || i === this.rimLight ? v.copy(this.lit[i]) : v.set(0, 0, 0)));
   }

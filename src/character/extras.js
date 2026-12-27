@@ -9,7 +9,7 @@
  *     midnight to five     he's struggling to stay awake too
  *   woken from a nap       "Just resting my eyes."
  *   the window shaken      "I felt that." (where the live face sways with it)
- *   the detector's view    he disputes its confidence (hero-seen.js)
+ *   the detector's view    he disputes its confidence (hero-detector.js)
  *   a right-click on him   how long that frame took to render. The browser's
  *                          own menu opens as always.
  */

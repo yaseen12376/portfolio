@@ -1,0 +1,103 @@
+/* The Retail store's stage in layers (src/sections/work-layers.js). */
+
+.stage.is-layered { isolation: isolate; overflow: clip; --wl: clamp(56px, min(6.94vw, 11.1svh), 136px); }
+
+/* ── the hall ── */
+.wl-hall { position: absolute; inset: 0; z-index: -3; background: #0a0716; }
+.wl-hall::after { content: ''; position: absolute; inset: 0; background: rgb(8 5 18 / 0.3); }
+.wl-room {
+  --w: max(24.5 * var(--wl), 118vw);
+  position: absolute;
+  left: calc(50% + 2.6 * var(--wl) - var(--w) / 2);
+  top: calc(50% + 2.75 * var(--wl) - var(--w) / 2.4);
+  width: var(--w);
+  max-width: none;
+  height: auto;
+  aspect-ratio: 2.4;
+  will-change: transform;
+}
+/* The light on him, over the hall; the camera over that, in the gap between the title and the count. */
+.stage.is-layered { --sl-w: max(24.5 * var(--wl), 118vw); --sl-x: calc(50% + 2.6 * var(--wl) - var(--sl-w) / 2); --sl-y: calc(50% + 2.75 * var(--wl) - var(--sl-w) / 2.4); --sl-light: 0.5; }
+.sl-beam.is-work { z-index: -1; }
+/* (it hangs from the top of the screen, however high that is; the lit edge of the glass stays at the screen's right) */
+.sl-near.is-work { z-index: 2; inset: 0; width: auto; aspect-ratio: auto; }
+.sl-near.is-work > .is-watch { left: calc(50% - 1.1 * var(--wl)) !important; top: calc(-0.1 * var(--wl)) !important; width: calc(1.35 * var(--wl)) !important; height: calc(1.88 * var(--wl)) !important; }
+.sl-near.is-work > .is-pane { left: calc(100% - 0.6 * var(--wl)) !important; top: 0 !important; width: calc(8.7 * var(--wl)) !important; height: 100% !important; mask-image: linear-gradient(180deg, transparent, #000 calc(1.7 * var(--wl)), #000 calc(100% - 1.5 * var(--wl)), transparent); }
+.wl-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--bg, #09090b) 0%, rgb(9 9 11 / 0.35) 13%, transparent 28%),
+    linear-gradient(0deg, var(--bg, #09090b) 0%, rgb(9 9 11 / 0.55) 16%, transparent 40%),
+    linear-gradient(90deg, rgb(9 9 11 / 0.82) 0%, rgb(9 9 11 / 0.5) 30%, transparent 52%);
+}
+
+/* The diorama's own box is gone: it stands in the room. */
+.stage.is-layered :is(.stage-media, .media, .media-3d) { background: none; }
+.stage.is-layered .media { overflow: visible; border-color: transparent; box-shadow: none; }
+/* (and has a shadow in it; he too, once he is there) */
+.wl-ground { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1; max-width: none; pointer-events: none; opacity: 0; transition: opacity 0.9s var(--ease); }
+.stage.is-layered.is-seen .wl-ground.is-store, .stage.is-layered.has-cameo .wl-ground.is-his { opacity: 1; }
+/* (Its still picture has the dark painted in: only what is lighter than the hall shows of it.) */
+.stage.is-layered .media:not(.is-3d-live) { mix-blend-mode: lighten; }
+.stage.is-layered .media > :is(img, picture, video) { transition: opacity 0.6s var(--ease); }
+.stage.is-layered .media.is-3d-live > :is(img, picture, video) { opacity: 0; }
+.stage.is-layered .media::after { content: none; }
+
+/* ── the count: stands behind the shop, in the gap between its back corner and his head ──
+   (its foot is all the roof may hide: with the lower half gone a 2 is a 0) */
+.wl-count {
+  position: absolute;
+  z-index: -1;
+  display: none;
+  font-family: var(--font-display);
+  color: #d9d0f4;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease);
+}
+.wl-count.is-on { opacity: 1; }
+.wl-digits { display: flex; font-size: calc(2.5 * var(--wl)); font-weight: 800; line-height: 0.8; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; mask-image: linear-gradient(180deg, rgb(0 0 0 / 0.62), #000 62%); }
+.wl-digit { position: relative; display: grid; overflow: clip; padding-block: 0.05em; }
+.wl-digit b { grid-area: 1 / 1; justify-self: start; font-weight: inherit; }
+.wl-label { position: absolute; left: 0.1em; bottom: calc(100% + 0.7em); font: 500 0.75rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2, #c9c5d6); white-space: nowrap; }
+
+@media (min-width: 1100px) and (min-height: 640px) {
+  .stage.is-layered { display: block; height: 100svh; min-height: 0; padding: 0; }
+  .stage.is-layered .stage-inner { position: relative; display: block; height: 100%; max-width: none; padding: 0; margin: 0; }
+  .is-layered .stage-text { display: contents; }
+
+  /* 1 wl is 100 px at 1440 x 900: the store and him, as one group, right of the middle. */
+  .stage.is-layered .stage-media { position: absolute; width: calc(7.42 * var(--wl)); left: calc(50% - 0.7 * var(--wl)); top: calc(50% - 3.72 * var(--wl)); }
+  .wl-count { display: block; left: calc(50% + 2.32 * var(--wl)); top: max(calc(50% - 3.48 * var(--wl)), 92px); }
+
+  /* ── the words: what it is, at the left; what it reached, along the floor ── */
+  .stage.is-layered :is(.proj-meta, .stage-title, .proj-blurb, .proj-actions, .metrics, .tour) { position: absolute; z-index: 3; margin: 0; }
+  /* (they come in one after another, the figures along the floor last) */
+  html[data-motion='full'] .stage.is-layered .stage-text > * { opacity: 0; translate: 0 calc(0.2 * var(--wl)); }
+  html[data-motion='full'] .stage.is-layered.is-seen .stage-text > * { opacity: 1; translate: none; transition: opacity 0.9s var(--ease) var(--late, 0s), translate 1.1s var(--ease-out) var(--late, 0s); }
+  .is-layered .stage-title { --late: 0.06s; }
+  .is-layered .proj-blurb { --late: 0.16s; }
+  .is-layered .proj-actions { --late: 0.26s; }
+  .is-layered .metrics { --late: 0.4s; }
+  .is-layered .tour { --late: 0.5s; }
+  .stage.is-layered { --left: max(var(--gutter), 50% - 6.72 * var(--wl)); }
+  .is-layered .proj-meta { left: var(--left); top: calc(50% - 3.32 * var(--wl)); }
+  .stage.is-layered .stage-title { left: var(--left); top: calc(50% - 2.92 * var(--wl)); width: 6.2em; font-size: calc(1.06 * var(--wl)); line-height: 0.9; }
+  .stage.is-layered .proj-blurb { left: var(--left); top: calc(50% - 0.8 * var(--wl)); width: min(26em, calc(4.4 * var(--wl))); font-size: clamp(0.9375rem, calc(0.17 * var(--wl)), 1.25rem); }
+  .is-layered .proj-actions { left: var(--left); top: calc(50% + 0.5 * var(--wl)); }
+  .stage.is-layered .metrics { left: var(--left); bottom: max(28px, calc(0.6 * var(--wl))); width: calc(7.3 * var(--wl)); display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(0.34 * var(--wl)); }
+  .stage.is-layered .metric { display: block; padding: calc(0.14 * var(--wl)) 0 0; border: 0; border-top: 1px solid rgb(255 255 255 / 0.2); }
+  .stage.is-layered .metric-value { font-size: clamp(1.5rem, calc(0.32 * var(--wl)), 2.6rem); }
+  .stage.is-layered .metric-label { margin-top: 8px; }
+  /* (reduced motion: the button that starts the store lies beside its front corner, clear of the tour under it) */
+  .stage.is-layered .media-3d-play { inset: calc(5.24 * var(--wl)) calc(0.05 * var(--wl)) auto auto; }
+  .stage.is-layered .tour { left: calc(50% + 1.5 * var(--wl)); right: max(var(--gutter), 50% - 6.72 * var(--wl)); bottom: max(28px, calc(0.6 * var(--wl))); }
+}
+
+/* In one column, or on a low screen, the hall hangs from the top of the stage: the store is there. */
+@media (max-width: 1099.98px), (max-height: 639.98px) {
+  :is(.sl-beam, .sl-near).is-work { display: none; }
+  .wl-room { --w: max(150vw, 1560px); left: calc(50% - var(--w) / 2); top: 0; }
+}

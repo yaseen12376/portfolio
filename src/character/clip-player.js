@@ -99,7 +99,7 @@ async function pool(tasks, n) {
 
 export class ClipPlayer {
   /**
-   * base: the folder ('/contact-lean/'); clips: { name: { n, dir?, events?,
+   * base: the folder ('/him/work/'); clips: { name: { n, dir?, events?,
    * at? } } (frames at base + dir + '/f_0000.webp'; at: [x, y], where they go
    * on the canvas when they don't fill it); fps; canvas; pin: [[clip, from,
    * count]] kept decoded whenever the player is active (an act's first

@@ -189,7 +189,6 @@ html.js #preloader {
 .first-draw > * { position: absolute; will-change: transform; }
 .first-draw > p { padding: 4px; }
 .first-draw > p b { position: absolute; left: 12px; top: 8px; will-change: transform; }
-.first-draw > :is(.trk-c, .trk-tag) { left: 460px; top: 40px; opacity: 1; }
 .first-draw > .reel { left: 520px; top: 40px; width: 110px; }
 .first-draw > .reel + .reel { left: 640px; }
 .first-draw > .reel + .reel + .reel { left: 760px; }
@@ -979,35 +978,6 @@ html.js #preloader {
   background: var(--bg-deep);
 }
 
-/* The figure sits right of centre so the copy never lands on him. The canvas
-   is drawn stretched to its own box and cropped by object-fit, exactly like the
-   poster, so both take the same focal point. */
-.hero-poster,
-#hero-canvas,
-.hero-live {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% center;
-}
-@media (min-width: 900px) {
-  .hero-poster,
-  #hero-canvas,
-  .hero-live { object-position: 68% center; }
-}
-@media (min-width: 1400px) {
-  .hero-poster,
-  #hero-canvas,
-  .hero-live { object-position: 62% center; }
-}
-#hero-canvas { z-index: 1; }
-/* The live face (src/hero-live/face.js): laid exactly over the frame it
-   replaces, after it in the stage, faded in and out by script. */
-.hero-live { z-index: 1; pointer-events: none; }
-.hero-poster { z-index: 2; }
-
 /* A left-side scrim for the copy plus a soft radial close for the edges. */
 .hero-vignette {
   position: absolute;
@@ -1159,99 +1129,9 @@ html.js #preloader {
   .hero-figures dt { font-size: 1.5rem; }
   .hero-figures dd { font-size: 0.75rem; }
 }
-
-/* The hero's detection box (src/sections/hero-track.js): viewfinder corners
-   and a small frosted tag that track him, placed by script every frame with
-   transforms only. Above the vignette, under the copy. */
-.hero-track { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; contain: strict; }
-.trk-c,
-.trk-tag {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-.trk-c {
-  width: var(--L, 14px);
-  height: var(--L, 14px);
-  border: 0 solid rgb(205 192 255 / 0.95);
-  /* A soft violet bloom, so a hairline reads on the dark set without weight. */
-  filter: drop-shadow(0 0 3px rgb(167 139 250 / 0.6));
-}
-.trk-c[data-c='tl'] { border-width: 1.5px 0 0 1.5px; border-top-left-radius: 3px; }
-.trk-c[data-c='tr'] { border-width: 1.5px 1.5px 0 0; border-top-right-radius: 3px; }
-.trk-c[data-c='bl'] { border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 3px; }
-.trk-c[data-c='br'] { border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 3px; }
-.trk-sub .trk-c { --L: 7px; border-color: rgb(205 192 255 / 0.8); filter: none; }
-.trk-sub .trk-c[data-c] { border-radius: 0; }
-.trk-sub .trk-c[data-c='tl'] { border-width: 1px 0 0 1px; }
-.trk-sub .trk-c[data-c='tr'] { border-width: 1px 1px 0 0; }
-.trk-sub .trk-c[data-c='bl'] { border-width: 0 0 1px 1px; }
-.trk-sub .trk-c[data-c='br'] { border-width: 0 1px 1px 0; }
-.trk-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 9px 5px 8px;
-  border-radius: 7px;
-  font: 500 10.5px/1 var(--mono);
-  letter-spacing: 0.03em;
-  font-variant-numeric: tabular-nums;
-  white-space: pre;
-  color: rgb(237 237 238 / 0.92);
-  background: rgb(14 12 22 / 0.38);
-  border: 1px solid rgb(255 255 255 / 0.1);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  backdrop-filter: blur(12px) saturate(1.4);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.06);
-}
-/* A live dot, as on a camera that is recording. */
-.trk-tag b {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: trk-live 2.4s var(--ease-standard) infinite;
-}
-@keyframes trk-live {
-  0% { box-shadow: 0 0 0 0 rgb(167 139 250 / 0.55); }
-  70%, 100% { box-shadow: 0 0 0 6px rgb(167 139 250 / 0); }
-}
 /* A lost track: the dot goes hollow and stops. */
-.hero-track[data-mode='l'] .trk-tag b { animation: none; background: transparent; box-shadow: inset 0 0 0 1px var(--accent); }
-@media (max-width: 599.98px) {
-  .trk-tag { font-size: 9.5px; padding: 4px 7px 4px 6px; gap: 6px; }
-}
-
-/* The detector's view of him (src/sections/hero-seen.js): over the frame,
-   under the vignette. With the live face the canvas draws it all; else his
-   outline on the frame, as CSS masks laid and cropped like the frame (by
-   script: --at, and .seen-view's box). */
-.hero-track[data-seen] .trk-c { border-color: rgb(136 255 225 / 0.95); filter: drop-shadow(0 0 3px rgb(6 214 160 / 0.6)); }
-.hero-track[data-seen] .trk-tag b { background: #06d6a0; }
-.hero-seen { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
-.hero-seen[hidden] { display: none; }
-.hero-seen.is-live > * { display: none; }
-.seen-view, .seen-view i { position: absolute; inset: 0; }
 /* Each layer clipped itself: a clip on their parent would cut the grey off
    from the frame behind it (backdrop-filter sees only to a clipped parent). */
-.seen-view i { clip-path: var(--clip, none); }
-.seen-dim { -webkit-backdrop-filter: grayscale(1) brightness(0.62); backdrop-filter: grayscale(1) brightness(0.62); }
-.seen-fill, .seen-line { -webkit-mask: var(--m) var(--at, 50% 50%) / cover no-repeat; mask: var(--m) var(--at, 50% 50%) / cover no-repeat; }
-.seen-fill { background: rgb(6 200 150 / 0.5); }
-.seen-line { background: rgb(136 255 225 / 0.95); }
-.hero-seen[data-at='top'] .seen-fill { --m: url('/hero/seen/top_fill.webp'); }
-.hero-seen[data-at='top'] .seen-line { --m: url('/hero/seen/top_line.webp'); }
-.hero-seen[data-at='end'] .seen-fill { --m: url('/hero/seen/end_fill.webp'); }
-.hero-seen[data-at='end'] .seen-line { --m: url('/hero/seen/end_line.webp'); }
-.seen-scan {
-  position: absolute;
-  inset: -90px 0 auto;
-  height: 90px;
-  border-bottom: 1.5px solid rgb(136 255 225 / 0.95);
-  background: linear-gradient(0deg, rgb(6 214 160 / 0.28), transparent);
-}
 
 .hero-statements {
   position: absolute;
@@ -1587,14 +1467,7 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 .ab-word { display: inline-block; }
 /* It turns about the nail it still hangs on, inside the "s". */
 .ab-head.is-tilted .ab-word { transform: rotate(var(--tilt, 0deg)); transform-origin: var(--nail-x) var(--nail-y); }
-.ab-fig { position: absolute; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s var(--ease); }
-.ab-fig.is-over { z-index: 2; }
-.ab-fig canvas { display: block; width: 100%; height: 100%; }
-.ab-head.has-him .ab-fig { opacity: 1; }
 .ab-head.has-him.is-live .ab-word { cursor: pointer; }
-.ab-him { position: absolute; z-index: 3; font-size: inherit; padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ab-him[aria-disabled='true'] { cursor: default; }
-.ab-him:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .about-bio { margin-top: 24px; max-width: 58ch; font-size: 1.0625rem; color: var(--text-2); }
 .facts {
   display: grid;
@@ -1729,7 +1602,7 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 }
 .tl-link:hover { color: var(--accent); }
 
-/* Him on it (src/sections/experience-cameo.js): the first line is drawn as it
+/* Him on it (src/sections/experience-layers.js): the first line is drawn as it
    hangs and swings under him, and runs on off the right of the screen. */
 #experience { overflow-x: clip; }
 .timeline { position: relative; }
@@ -1737,18 +1610,6 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 /* (the heading's rule stops short of him) */
 #experience:has(.has-him) .section-head { max-width: min(50rem, calc(100% - clamp(150px, 23vw, 262px))); }
 .xp { position: absolute; left: 0; top: -1px; width: 0; height: 0; z-index: 2; pointer-events: none; user-select: none; }
-.xp-him, .xp-line { position: absolute; left: 0; top: 0; max-width: none; }
-.xp-him { z-index: 1; will-change: transform; }
-.xp-line { width: var(--xp-w); height: 1px; overflow: visible; }
-.xp-line path { stroke-width: 1.5; stroke-linejoin: round; }
-.xp-line stop { stop-color: #9a9aa8; stop-opacity: 0.34; }
-.xp-line stop:nth-child(2) { stop-opacity: 0.62; }
-.xp-line stop:nth-child(3) { stop-opacity: 0.8; }
-.xp-line stop:nth-child(4) { stop-opacity: 0.3; }
-.xp-place { position: absolute; left: 0; top: calc(-4.5 * var(--xp-u)); width: 1px; height: calc(5.6 * var(--xp-u)); }
-.xp-me { position: absolute; z-index: 2; left: calc(var(--xp-seat) - 1.15 * var(--xp-u)); top: calc(-4.3 * var(--xp-u)); width: calc(2.1 * var(--xp-u)); height: calc(4.35 * var(--xp-u)); padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
-.xp-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.xp-room { float: right; }
 
 /* ────────────────────────────── contact ────────────────────────────── */
 
@@ -1802,119 +1663,6 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 
 .contact-resume { margin-top: 28px; }
 
-/* The stage (src/sections/contact-stage.js): he stands in the heading, lit by
-   a soft wash against a back wall, on a floor that meets it at a horizon level
-   with his chest (where the render's camera looks). Front to back: "touch",
-   the copy and its buttons, him, "Get in". The script sets where he is. */
-#contact.has-stage { isolation: isolate; overflow-x: clip; }
-#contact.has-stage::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 34rem 30rem at var(--cs-x, 36%) var(--cs-y, 36%), rgb(124 98 220 / 0.36), rgb(124 98 220 / 0.1) 55%, transparent 75%),
-    linear-gradient(180deg, var(--bg) 0, #120f1d 9%, #19142d var(--cs-horizon, 58%), #0e0c16 var(--cs-horizon, 58%), #0b0a10 calc(var(--cs-horizon, 58%) + 18%), var(--bg) 100%);
-}
-#contact.has-stage::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: var(--cs-horizon, 58%);
-  z-index: -1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(205 192 255 / 0.16) 12%, rgb(205 192 255 / 0.16) 88%, transparent);
-}
-.has-stage .contact-title { position: relative; font-size: clamp(4.25rem, 24vw, 7rem); line-height: 0.86; }
-.has-stage .cs-back { position: relative; z-index: 0; }
-.has-stage .cs-front { position: relative; z-index: 3; text-shadow: 0 0.05em 0.14em rgb(10 6 24 / 0.55); }
-.has-stage .contact-copy > :is(.section-lede, .email-pill, .social, .contact-resume) { position: relative; z-index: 2; }
-.has-stage .contact-copy > .section-lede { text-shadow: 0 1px 14px rgb(10 8 20 / 0.85); }
-.cs-fig {
-  position: absolute;
-  z-index: 1;
-  left: var(--cs-left, 1.98em);
-  top: var(--cs-top, -0.18em);
-  width: var(--cs-w, 1.69em);
-  pointer-events: none;
-}
-/* .cs-fig is his body's box; the render, margins and all, hangs around it. */
-.cs-fig canvas { position: absolute; display: block; max-width: none; height: auto; }
-/* His contact shadow: the render's own is faint under a soft wash. */
-.cs-fig::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--cs-feet-x, 50%) - 38%);
-  width: 76%;
-  top: calc(var(--cs-feet-y, 100%) - 1.7%);
-  height: 3.4%;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(4 2 10 / 0.7), rgb(4 2 10 / 0.25) 60%, transparent);
-  filter: blur(4px);
-}
-:is(html[data-motion='off']) .cs-fig { display: none; }
-
-/* The lean (src/sections/contact-lean.js): he leans on the form card, on a
-   stage whose floor line runs through the card's foot, and the résumé lies on
-   the floor two steps to his left. The script sets --ln-floor, --ln-glow-x
-   and --ln-lane (the room he takes beside the card) and places him, the
-   sheet and its tag. Front to back: him, the copy and the sheet, the card. */
-#contact.has-lean { position: relative; isolation: isolate; overflow-x: clip; }
-#contact.has-lean::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 36rem 30rem at var(--ln-glow-x, 52%) 46%, rgb(124 98 220 / 0.3), rgb(124 98 220 / 0.08) 55%, transparent 75%),
-    linear-gradient(180deg, var(--bg) 0, #120f1e 10%, #18132c var(--ln-floor, 70%), #0e0c16 var(--ln-floor, 70%), #0a0a0c calc(var(--ln-floor, 70%) + 16%), var(--bg) 100%);
-}
-#contact.has-lean::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: var(--ln-floor, 70%);
-  z-index: -1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(205 192 255 / 0.18) 14%, rgb(205 192 255 / 0.18) 86%, transparent);
-}
-.has-lean .contact-copy { position: relative; z-index: 2; }
-.ln-fig { position: absolute; z-index: 3; pointer-events: none; }
-.ln-fig canvas { display: block; width: 100%; height: 100%; }
-.ln-paper {
-  position: absolute;
-  z-index: 2;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  transition: transform var(--dur-short) var(--ease-standard), filter var(--dur-short) var(--ease-standard);
-}
-.ln-paper img { display: block; width: 100%; height: 100%; pointer-events: none; }
-.ln-paper:hover { transform: translateY(-3px); filter: drop-shadow(0 0 10px rgb(167 139 250 / 0.5)); }
-.ln-paper:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-.ln-paper.is-back { animation: ln-back 0.6s var(--ease-out); }
-@keyframes ln-back { from { opacity: 0; transform: translateY(-12px); } }
-.ln-tag {
-  position: absolute;
-  z-index: 2;
-  margin: 0;
-  font-size: 0.82rem;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  color: rgb(236 232 255 / 0.86);
-  pointer-events: none;
-  transition: opacity var(--dur-medium) var(--ease-standard);
-}
-.ln-tag span { color: rgb(236 232 255 / 0.5); }
-:is(.ln-paper, .ln-tag).is-taken { opacity: 0; pointer-events: none; transition: none; }
-html[data-motion='off'] :is(.ln-fig, .ln-paper, .ln-tag) { display: none; }
-
 /* His bubbles (src/ui/bubble.js): small frosted chips by his head. The
    corner nearest him is the tail (a tight radius), not a cartoon point; the
    UI stays calm, so it eases in without overshoot. */
@@ -1964,25 +1712,6 @@ html[data-motion='off'] :is(.ln-fig, .ln-paper, .ln-tag) { display: none; }
 }
 html:is([data-motion='reduced'], [data-motion='off']) .cameo-bubble { transform: none; }
 
-/* The preview the thrown sheet lands as: the résumé page itself, framed. */
-/* margin: auto puts a modal dialog in the middle; the reset's margin: 0 undoes it */
-.ln-preview { width: min(720px, 92vw); max-width: none; max-height: 94vh; margin: auto; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; }
-/* Warm: laid out at its open size but unseen, while he fetches the sheet, so
-   showModal() at the hand-off finds the résumé's layout already done. */
-.ln-preview.is-warm:not([open]) { display: block; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; }
-.ln-preview::backdrop { background: rgb(6 5 12 / 0.74); backdrop-filter: blur(6px); }
-html[data-motion='full'] .ln-preview[open]::backdrop { animation: ln-veil 0.6s var(--ease-standard); }
-@keyframes ln-veil { from { opacity: 0; } }
-.ln-preview-sheet {
-  height: min(80vh, 1000px);
-  border-radius: 8px;
-  overflow: hidden;
-  background: #09090b;
-  box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.08);
-}
-.ln-preview-sheet iframe { display: block; width: 100%; height: 100%; border: 0; }
-.ln-preview-bar { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-.ln-preview-title { margin-right: auto; font: 500 0.75rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
 .form-wrap { padding-top: 22px; border-top: 1px solid var(--line-strong); }
 .form-title { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
 .contact-form { display: flex; flex-direction: column; gap: 20px; margin-top: 24px; }
@@ -2059,7 +1788,7 @@ html[data-motion='full'] .ln-preview[open]::backdrop { animation: ln-veil 0.6s v
 .pd-head-split { display: grid; gap: 28px; align-items: center; max-width: none; }
 .pd-head-split .pd-title { font-size: clamp(2.75rem, 5.2vw, 5.25rem); }
 .pd-piece { position: relative; margin: 0; min-width: 0; }
-/* With him beside it (src/sections/case-cameo.js) the jar is seen from 1.3255
+/* With him beside it (src/sections/case-him.js) the jar is seen from 1.3255
    times as far, live; its still and its loop are drawn as much smaller, so the
    live one still fades in exactly over them. */
 .pd-piece.has-him .media-piece > img,
@@ -2076,8 +1805,6 @@ html[data-motion='full'] .ln-preview[open]::backdrop { animation: ln-veil 0.6s v
 }
 .pd-piece.has-him .piece-hint { left: 42%; bottom: calc(var(--foot, 0px) + 12px); }
 .pd-piece.has-him .pd-hold { right: var(--end, 10px); bottom: calc(var(--foot, 0px) + 8px); }
-.cc-him { position: absolute; z-index: 1; pointer-events: none; transform-origin: 0 0; }
-.cc-him canvas { display: block; width: 100%; height: 100%; visibility: hidden; }
 .pd-hold { position: absolute; right: 10px; bottom: 10px; z-index: 3; background: rgba(9, 9, 11, 0.6); }
 
 /* The page for an address that isn't there (src/sections/not-found.js): the
@@ -2184,7 +1911,6 @@ html[data-motion='full'] .ln-preview[open]::backdrop { animation: ln-veil 0.6s v
   border: 1px solid var(--line);
   transition: border-color var(--t), background var(--t);
 }
-.pd-next:has(> .cc-him) { position: relative; }
 .pd-next:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .pd-next-label { font-size: 0.875rem; color: var(--text-3); }
 .pd-next-title {
@@ -2416,21 +2142,6 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   .tl-side { position: sticky; top: 120px; }
 
   .contact-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(48px, 6vw, 96px); }
-  .has-stage .contact-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: clamp(40px, 4vw, 72px); }
-  .has-stage .contact-title { font-size: clamp(4rem, 11.5vw, 11.5rem); }
-  .cs-fig { --cs-left: 1.84em; --cs-top: -0.24em; --cs-w: 1.65em; }
-  .has-stage .form-wrap { position: relative; z-index: 2; margin-top: clamp(24px, 4vw, 64px); padding: 26px 28px 28px; border: 1px solid var(--line); border-radius: 24px; background: rgb(17 15 26 / 0.62); backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7); }
-  .has-lean .contact-grid { grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr); column-gap: var(--ln-lane, 300px); align-items: end; }
-  .has-lean .form-wrap {
-    position: relative;
-    z-index: 1;
-    padding: 26px 28px 28px;
-    border: 1px solid rgb(255 255 255 / 0.09);
-    border-radius: 24px;
-    background: linear-gradient(180deg, rgb(30 26 48 / 0.58), rgb(16 14 24 / 0.7));
-    backdrop-filter: blur(12px) saturate(1.25);
-    box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.07);
-  }
 
   .pd-layout { grid-template-columns: minmax(0, 8fr) minmax(0, 3.2fr); gap: clamp(48px, 6vw, 88px); }
   .pd-rail { position: sticky; top: 104px; order: 2; }
@@ -2447,29 +2158,6 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   .nav-toggle { display: block; }
   .nav-motion { margin-left: auto; width: 44px; height: 44px; }
   .nav-island { width: min(100%, 420px); justify-content: space-between; }
-
-
-  /* PHONE HERO — a band, not a full bleed.
-     
-     The mobile frame is already a head-and-shoulders portrait. Stretching it
-     over a 100svh portrait box with object-fit:cover scaled it 1.92x and left
-     only 26% of the frame's width visible, which cut his hair off at both sides
-     and put the headline across his eye. Giving the figure its own 62% band
-     drops the scale to ~1.19 and shows ~42% of the width -- his whole head,
-     uncropped -- and hands the top third back to the copy.
-     
-     The mask feathers the band's top edge so it reads as depth rather than as a
-     seam between the frame's purple and the page's near-black. */
-  .hero-poster,
-  #hero-canvas,
-  .hero-live {
-    top: auto;
-    bottom: 0;
-    height: 62%;
-    object-position: 50% 42%;
-    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%);
-    mask-image: linear-gradient(180deg, transparent 0%, #000 16%);
-  }
 
   /* Vertical scrim: the copy sits at the top, the meta line at the bottom, and
      the figure owns the middle. The desktop left-to-right scrim does nothing

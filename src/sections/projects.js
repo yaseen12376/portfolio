@@ -22,6 +22,7 @@ import pieces from '../data/pieces.json';
 import { esc, icons } from '../core/util.js';
 import { attach3d, sceneFor } from '../three/gate.js';
 import { initWorkCameo } from './work-cameo.js';
+import { initWorkLayers } from './work-layers.js';
 
 const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen'];
 const word = (n) => WORDS[n] ?? String(n);
@@ -369,11 +370,14 @@ export function initProjects({ reduced, tier }) {
     const media = stage.querySelector('.media[data-scene]');
     const p = projects.find((x) => x.id === stage.dataset.id);
     if (!media || !p) return;
-    // He leans on this one (desktop), once it is live.
-    const cameo = p.id === 'retail-analytics' ? initWorkCameo(stage, media) : null;
+    // He stands over this one (desktop), once it is live; and it stands in a room.
+    const layered = p.id === 'retail-analytics';
+    const cameo = layered ? initWorkCameo(stage, media) : null;
     if (cameo) signal.addEventListener('abort', () => cameo.destroy(), { once: true });
+    const room = layered ? initWorkLayers(stage, media, { signal }) : null;
     const h = attach3d(media, p, {
       context: 'stage',
+      clear: layered,
       tier,
       onOpen: openCase(p.id),
       onLive: (slot) => {
@@ -387,6 +391,7 @@ export function initProjects({ reduced, tier }) {
           },
         });
         cameo?.live(slot);
+        room?.live(slot);
       },
     });
     if (h) dioramas.set(media, h);

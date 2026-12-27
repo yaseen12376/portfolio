@@ -1,10 +1,6 @@
 /**
- * Generate brand assets: favicons and the social share card.
- *
- * The share card matters more than it looks — a portfolio circulates as a
- * pasted link, and without og:image LinkedIn/WhatsApp/Slack render a blank
- * grey box. This composites the hero poster under a scrim so the card carries
- * the same image as the site itself.
+ * Generate brand assets: the favicons and robots.txt.
+ * (The picture a shared link shows is the Hero itself: scripts/make-share-card.mjs.)
  *
  * Run: npm run gen:brand
  */
@@ -35,32 +31,6 @@ const mark = (size = 512) => {
 </svg>`;
 };
 
-/** 1200x630 share card: hero poster, scrim, name, role, accent rule. */
-const cardOverlay = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
-  <defs>
-    <linearGradient id="scrim" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#050507" stop-opacity="0.97"/>
-      <stop offset="55%" stop-color="#050507" stop-opacity="0.82"/>
-      <stop offset="100%" stop-color="#050507" stop-opacity="0.35"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="${PURPLE}"/>
-      <stop offset="100%" stop-color="${TEAL}"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#scrim)"/>
-  <rect x="72" y="150" width="86" height="4" fill="url(#accent)"/>
-  <text x="72" y="128" font-family="ui-monospace,'JetBrains Mono',monospace" font-size="20"
-        letter-spacing="6" fill="${TEAL}">PORTFOLIO</text>
-  <text x="72" y="248" font-family="'Space Grotesk',system-ui,sans-serif" font-size="76"
-        font-weight="700" letter-spacing="-2" fill="#ededef">Sheik Ahmed</text>
-  <text x="72" y="330" font-family="'Space Grotesk',system-ui,sans-serif" font-size="76"
-        font-weight="700" letter-spacing="-2" fill="url(#accent)">Yaseen</text>
-  <text x="72" y="396" font-family="Inter,system-ui,sans-serif" font-size="27" fill="#9a9aa8">AI Solutions Developer</text>
-  <text x="72" y="436" font-family="Inter,system-ui,sans-serif" font-size="27" fill="#9a9aa8">Computer Vision &amp; Embedded AI</text>
-  <text x="72" y="546" font-family="ui-monospace,'JetBrains Mono',monospace" font-size="21"
-        letter-spacing="2" fill="#6f6f80">github.com/yaseen12376</text>
-</svg>`;
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -69,14 +39,6 @@ async function main() {
   const png = (n) => sharp(Buffer.from(mark())).resize(n, n).png().toFile(`${OUT}/favicon-${n}.png`);
   await Promise.all([png(32), png(180), png(512)]);
   console.log('  favicon.svg + 32/180/512 png');
-
-  const card = await sharp('public/hero/poster.webp')
-    .resize(1200, 630, { fit: 'cover', position: 'right' })
-    .composite([{ input: Buffer.from(cardOverlay) }])
-    .png({ quality: 90 })
-    .toBuffer();
-  await writeFile(`${OUT}/og-image.png`, card);
-  console.log(`  og-image.png  ${(card.length / 1024).toFixed(0)} KB  1200x630`);
 
   await writeFile(
     `${OUT}/robots.txt`,

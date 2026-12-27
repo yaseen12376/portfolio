@@ -1,5 +1,5 @@
 /**
- * The collection: he goes round the jars.
+ * The collection: he goes round the jars (shelf-layers.js: the hall and the words behind him).
  *
  * He stands in a gap between two of them, hands behind his back. Point at a
  * jar (or tab to it) and he walks to it, behind the jar that's in between, so
@@ -11,7 +11,7 @@
  * ── How he moves ────────────────────────────────────────────────────────
  * Not a film, places to be in (as toolkit-cameo.js): he rests facing the jar
  * on his left (L) or the one on his right (R), and every set of frames begins
- * and ends at one of those (scripts/blender/hero/anim/shelf_atlas.py). What he
+ * and ends at one of those (scripts/blender/character/anim/acts/shelf.py). What he
  * does next is a list of frames (`script`), and each frame says where on the
  * floor it is: the page never slides him along between two of them, or his
  * planted foot would slide too.
@@ -42,8 +42,9 @@ import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { FrameParts, closing, lidsAt } from '../character/frames.js';
+import { ShelfLayers } from './shelf-layers.js';
 
-const BASE = '/shelf-cameo/';
+const BASE = '/him/shelf/'; // (glass/: what each jar hides of him)
 const WIDE = '(min-width: 1000px)';
 
 const SURE = 0.14; // s the pointer rests on a jar before he goes to it
@@ -87,6 +88,7 @@ class ShelfCameo {
   }
 
   start() {
+    ShelfLayers.hold(this.shelf, !!this.mode); // (its height, at once)
     const change = () => this.mode !== this.is && this.set();
     this.mq.addEventListener('change', change);
     onMotionChange(change);
@@ -106,7 +108,7 @@ class ShelfCameo {
     if (!this.near) return;
     this.leave();
     this.is = this.mode;
-    if (!this.is) return;
+    if (!this.is) return void ShelfLayers.hold(this.shelf, false);
     const on = (this.here = new AbortController());
     try {
       this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
@@ -122,6 +124,7 @@ class ShelfCameo {
     } catch (err) {
       console.warn('[shelf-cameo]', err);
       this.leave();
+      ShelfLayers.hold(this.shelf, false);
     }
   }
 
@@ -141,6 +144,7 @@ class ShelfCameo {
     this.glx = this.over.getContext('2d');
     shelf.append(root);
     this.masks = new Map();
+    this.layers = new ShelfLayers(this);
 
     this.measure();
     const ro = new ResizeObserver(() => this.measure());
@@ -256,6 +260,7 @@ class ShelfCameo {
       }
     });
     this.rows = rows;
+    this.layers?.measure();
     const laid = [left, this.W, ...[...this.jars.values()].flatMap((j) => [j.x, j.oy, j.w])].map((v) => v.toFixed(1)).join();
     if (laid === this.laid) return;
     this.laid = laid;
@@ -337,7 +342,7 @@ class ShelfCameo {
     const ends = d * ((from ? go.x.at(-1) : 0) + (to ? stop.x.at(-1) : 0));
     const far = Math.abs(x1 - x0) / u;
     // Out of a gap he lands on his left foot, and into the next he comes off the same (to the left: his right): steps by twos.
-    const n = from && to ? Math.max(2, 2 * Math.round((far - ends) / S / 2)) : clamp(Math.round((far - ends) / S), 1, most);
+    const n = from && to ? Math.max(M.least ?? 2, 2 * Math.round((far - ends) / S / 2)) : clamp(Math.round((far - ends) / S), 1, most);
     const k = from && to ? far / (ends + n * S) : 1;
     const start = from ? x0 : x1 - d * (ends + n * S) * u;
     const f = [];
@@ -487,8 +492,9 @@ class ShelfCameo {
       }
       if (rested > this.glance) {
         const set = `you${this.face}`;
-        const n = M.sets[set].n;
+        const { n, whole } = M.sets[set];
         this.glance = rested + rnd(GLANCE);
+        if (whole) return { what: 'you', f: [...this.run(set, 1, n, FPS), this.rest()], end: () => {}, keep: true };
         return { what: 'you', f: [...this.run(set, 1, n, FPS), ...Array.from({ length: Math.round(LOOK * FPS) }, () => this.run(set, n, n, FPS)[0]), ...this.run(set, n - 1, 1, FPS), this.rest()], end: () => {}, keep: true };
       }
       return null;
@@ -540,8 +546,9 @@ class ShelfCameo {
       s.rate = 2;
       this.marks = this.marks.filter((m) => m.what !== 'pen');
     } else if (s.what === 'you' && this.want) {
-      const n = this.M.sets[`you${this.face}`].n;
-      if (i < n) (s.f = [...s.f.slice(0, i).reverse(), this.rest()]), (this.i = 0);
+      const { n, whole } = this.M.sets[`you${this.face}`];
+      if (whole && i > n / 2) s.rate = 2;
+      else if (i < n) (s.f = [...s.f.slice(0, i).reverse(), this.rest()]), (this.i = 0);
       else if (i < s.f.length - n) this.i = s.f.length - n;
       s.turned = true;
     }
@@ -604,6 +611,7 @@ class ShelfCameo {
     this.blink -= dt;
     if (this.blink < -0.25) this.blink = 1.6 + 3.4 * Math.random();
     this.lids = lidsAt(-this.blink);
+    this.layers?.step(dt);
     for (const m of this.marks) m.t += dt;
     this.marks = this.marks.filter((m) => m.t < m.T);
   }
@@ -631,7 +639,8 @@ class ShelfCameo {
     if (this.script && at) {
       const { n } = this.M.sets.idleL;
       const back = [];
-      for (let i = at, d = at > n / 2 ? 3 : -3; i > 0 && i < n; i += d) if (i !== at) back.push(...this.run(`idle${this.face}`, i, i, 2 * FPS));
+      const step = Math.max(3, Math.ceil(Math.min(at, n - at) / 12));
+      for (let i = at, d = at > n / 2 ? step : -step; i > 0 && i < n; i += d) if (i !== at) back.push(...this.run(`idle${this.face}`, i, i, 2 * FPS));
       if (back.length) [this.next, this.script] = [this.script, { what: 'still', f: back, end: () => {}, keep: true }];
     }
     if (this.script) this.idle = 0;
@@ -654,7 +663,7 @@ class ShelfCameo {
     const on = (k) => a.marks[k] === i;
     const tip = a.tip?.[i];
     if (on('ring') || on('ring2')) this.marks.push({ what: 'ring', id, at: tip, t: 0, T: 1.5, w: on('ring') ? 0.7 : 1 });
-    if (on('gleam')) this.marks.push({ what: 'gleam', id, at: tip, t: 0, T: 0.9 });
+    if (on('gleam')) this.marks.push({ what: 'gleam', id, at: tip, off: a.gleam ?? [0.62, -1.25], t: 0, T: 0.9 });
     if (on('breath')) this.marks.push({ what: 'breath', id, at: a.mouth, t: 0, T: 3.4 });
     if (on('pen')) this.marks.push({ what: 'pen', id, p: [], t: 0, T: 99 });
     const pen = this.marks.find((m) => m.what === 'pen' && m.id === id);
@@ -665,6 +674,7 @@ class ShelfCameo {
   // -------------------------------------------------------------- drawing
   draw() {
     const { M, ctx, u, frame } = this;
+    this.layers?.draw();
     const c = this.canvas;
     c.style.visibility = frame && !this.gone ? 'visible' : 'hidden';
     c.style.opacity = (this.fade * (frame?.a ?? 1)).toFixed(3);
@@ -764,7 +774,7 @@ class ShelfCameo {
       } else if (m.what === 'gleam') {
         const [x, y] = spot(m.at);
         const a = Math.sin(Math.PI * q) ** 1.2;
-        g.translate(x + 0.62 * j.v, y - 1.25 * j.v);
+        g.translate(x + m.off[0] * j.v, y + m.off[1] * j.v);
         g.rotate(0.5 * q);
         const r = mix(0.1, 0.36, a) * j.v;
         g.globalAlpha = a;
@@ -825,6 +835,8 @@ class ShelfCameo {
     this.watching?.forEach((w) => w.disconnect());
     this.watching = null;
     this.frames?.clear();
+    this.layers?.leave();
+    this.layers = null;
     this.root?.remove();
     this.root = null;
   }

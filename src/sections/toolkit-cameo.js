@@ -1,5 +1,6 @@
 /**
- * Toolkit: he fetches what you point at.
+ * Toolkit: he fetches what you point at (toolkit-layers.js builds on this: the
+ * room round him, and how he looks at you).
  *
  * He stands behind the line over the three lists as at a long bench, a wide
  * reading glass on a handle in his fist. Point at a tool (or tab to it) and he
@@ -11,7 +12,7 @@
  *
  * ── Not a film ──────────────────────────────────────────────────────────
  * The other sections play clips. Here the visitor's pointer decides, so the
- * frames are places to be in (scripts/blender/hero/anim/toolkit_atlas.py),
+ * frames are places to be in (scripts/blender/character/anim/acts/toolkit.py),
  * and every set begins and ends on a frame of another, so nothing is ever
  * dissolved into anything:
  *   path    the glass over the line, his arm bent (EASY) -> his longest
@@ -49,19 +50,18 @@ import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { BLINK, FrameFiles, Glide, closing, lidsAt } from '../character/frames.js';
 import { turn } from '../character/turns.js';
 
-const BASE = '/toolkit-cameo/';
 const WIDE = '(min-width: 1000px)';
 
 // His units (px below). The glass: half its outside (as toolkit_wand.py has it),
 // its rim, the neck between it and the handle; what a click of the tubes adds.
-const UNIT = 88;
-const LENS = [1.56, 0.65];
+export const UNIT = 88;
+export const LENS = [1.56, 0.65];
 const RIM = 0.085;
 const NECK = 0.1;
 const THIN = 0.13; // the rim's thickness to the glass's height
 const CLICK = 1.4;
 const CLICKS = 3;
-const TUBES = 6; // two to a click: each must fit in the handle
+// (two tubes to a click: each must fit in the handle)
 const SLACK = 0.09; // what a tube may be short of a click, so the glass is exactly on a tool
 
 const AWAY = 2.2; // units past the screen's edge, where he waits while he isn't here
@@ -71,13 +71,14 @@ const SURE = 0.07; // s the pointer rests on a tool before he goes for it
 const STRIDE = 1.7;
 const FPS = 38; // of the flick, the snap, and the ways into and out of a walk
 
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, u) => a + (b - a) * u;
 const DEG = Math.PI / 180;
 
 /** Every frame's `hold`: the handle's nose x, y; its angle and a unit along it as seen; the glass's width as seen x, y; its height. */
 function widen(M) {
   for (const f of Object.values(M.frames)) {
+    if (f.hold.length === 7) continue;
     const [, , a, s, x, y] = f.hold;
     if (x === undefined) f.hold.push(Math.cos(a * DEG), -Math.sin(a * DEG), 1); // square to us
     else f.hold.push(Math.min(1, s));
@@ -96,12 +97,10 @@ function tilt([, , a, , x, y, tall]) {
   return `rotate(${((m + n) / 2).toFixed(4)}rad) scale(${(p + q).toFixed(4)}, ${Math.max(THIN, p - q).toFixed(4)}) rotate(${((m - n) / 2).toFixed(4)}rad)`;
 }
 
-export function initToolkitCameo() {
-  const grid = document.querySelector('#skills-grid');
-  if (grid) new ToolkitCameo(grid).start();
-}
+export class ToolkitCameo {
+  base = ''; // the folder of his pictures
+  wand = { click: CLICK, clicks: CLICKS }; // what a click of the tubes adds, and how many there are
 
-class ToolkitCameo {
   constructor(grid) {
     this.grid = grid;
     this.mq = matchMedia(WIDE);
@@ -136,13 +135,13 @@ class ToolkitCameo {
     if (!this.is) return;
     const on = (this.here = new AbortController());
     try {
-      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
+      this.M ||= await fetch(asset(`${this.base}manifest.json`)).then((r) => {
         if (!r.ok) throw new Error(`manifest: ${r.status}`);
         return r.json().then(widen);
       });
       // Rough clay frames are for trying the movement: never on the live site.
       if (this.M.clay && !import.meta.env.DEV) return;
-      this.frames ||= await Frames.load(BASE, this.M);
+      this.frames ||= await Frames.load(this.base, this.M);
       if (on.signal.aborted) return;
       this.build(on.signal);
     } catch (err) {
@@ -155,7 +154,7 @@ class ToolkitCameo {
   build(signal) {
     const { grid, M } = this;
     const root = (this.root = make('tk'));
-    root.innerHTML = `<div class="tk-rod">${'<i></i>'.repeat(TUBES)}</div><canvas class="tk-him"></canvas><div class="tk-lens"><b></b><div class="tk-glass"><div class="tk-copy toolkit"></div></div></div>`;
+    root.innerHTML = `<div class="tk-rod">${'<i></i>'.repeat(2 * this.wand.clicks)}</div><canvas class="tk-him"></canvas><div class="tk-lens"><b></b><div class="tk-glass"><div class="tk-copy toolkit"></div></div></div>`;
     this.rod = root.querySelector('.tk-rod');
     this.tubes = [...this.rod.children];
     this.lens = root.querySelector('.tk-lens');
@@ -311,16 +310,16 @@ class ToolkitCameo {
 
   /** How he gets the glass to y (units under the line): the clicks it takes (as it is now, if that will do), how deep, what's left over. */
   plan(y) {
-    const { M, clicks } = this;
-    const at = (i, c) => this.glass(M.frames[`path_${two(i)}`].hold, c * CLICK)[1];
+    const { M, clicks, wand } = this;
+    const at = (i, c) => this.glass(M.frames[`path_${two(i)}`].hold, c * wand.click)[1];
     const fits = (c) => y > at(0, c) - SLACK && y < at(M.end, c) + SLACK;
     let c = clicks;
-    if (!fits(c)) for (c = 0; c < CLICKS && y >= at(M.end, c) + SLACK; ) c++;
+    if (!fits(c)) for (c = 0; c < wand.clicks && y >= at(M.end, c) + SLACK; ) c++;
     let i = 0;
     while (i < M.end && at(i + 1, c) < y) i++;
     if (i < M.end && y - at(i, c) > at(i + 1, c) - y) i++;
     if (y > at(M.end, c) - 0.06) i = M.end;
-    const [x, gy] = this.glass(M.frames[`path_${two(i)}`].hold, c * CLICK);
+    const [x, gy] = this.glass(M.frames[`path_${two(i)}`].hold, c * wand.click);
     return { c, q: i, x, trim: clamp(y - gy, -SLACK, SLACK) };
   }
 
@@ -487,7 +486,7 @@ class ToolkitCameo {
       // the hand has stopped; what's in the handle hasn't
       act.from ??= this.ext;
       act.since = (act.since ?? (act.f - go) / FPS - dt) + dt;
-      const to = act.c * CLICK;
+      const to = act.c * this.wand.click;
       const D = Math.abs(to - act.from);
       const T = 0.06 + 0.022 * D;
       const s = clamp(act.since / T, 0, 1);
@@ -496,7 +495,7 @@ class ToolkitCameo {
       this.clicks = act.c;
     }
     if (act.f < n) return;
-    this.ext = act.c * CLICK;
+    this.ext = act.c * this.wand.click;
     this.act = null;
     this.q.set(end);
   }
@@ -507,12 +506,17 @@ class ToolkitCameo {
     this.walk = { side: err < 0 ? 'L' : 'R', dir: Math.sign(err), part: 'go', f: 0, s: 0, foot: 0, steps: 1, v, w: v };
   }
 
+  /** Units a second with this far (units) to go: he hurries when it's far. */
+  pace(far) {
+    return mix(3.4, 6.8, clamp((far - 1) / 5, 0, 1));
+  }
+
   stride(dt, want) {
     const { u, M } = this;
     const w = this.walk;
     const R = ((want - this.x) * w.dir) / u;
     // how fast: up to a pace for how far it is, and no faster than he can stop from
-    const top = Math.min(pace(Math.max(R, 0)), Math.sqrt(2 * 13 * Math.max(R - 0.02, 0)));
+    const top = Math.min(this.pace(Math.max(R, 0)), Math.sqrt(2 * 13 * Math.max(R - 0.02, 0)));
     w.v += clamp(top - w.v, -26 * dt, 20 * dt);
     w.w += (w.v - w.w) * (1 - Math.exp(-dt / 0.04));
     this.x += w.dir * w.w * u * dt;
@@ -540,6 +544,19 @@ class ToolkitCameo {
     }
   }
 
+  /** Which of the looks is nearest. */
+  cell(yaw, pitch) {
+    const { yaws, pitches } = this.M;
+    const c = Math.round((yaw - yaws[0]) / (yaws[1] - yaws[0]));
+    const r = Math.round((pitch - pitches[0]) / (pitches[1] - pitches[0]));
+    return r * yaws.length + c;
+  }
+
+  /** Which picture stands for a moment between two. */
+  nearest(i) {
+    return this.act || this.walk ? Math.floor(i) : Math.round(i);
+  }
+
   /** The frame he is in now, and where his hand is between it and the next. */
   pose() {
     const { walk: w, act, q, M } = this;
@@ -550,12 +567,10 @@ class ToolkitCameo {
       if (w.part === 'walk') [set, i] = [`walk${w.side}`, (w.foot + w.s) * M.step];
       else [set, i] = [w.part === 'go' ? `go${w.side}` : `to${w.side}${w.foot * M.step}`, w.f];
     } else if (q.x <= -M.down) {
-      const c = Math.round((this.yaw.x - M.yaws[0]) / (M.yaws[1] - M.yaws[0]));
-      const r = Math.round((this.pitch.x - M.pitches[0]) / (M.pitches[1] - M.pitches[0]));
-      [set, i] = ['look', r * M.yaws.length + c];
+      [set, i] = ['look', this.cell(this.yaw.x, this.pitch.x)];
     } else if (q.x < 0) [set, i] = [`down${this.from}`, q.x + M.down];
     else [set, i] = ['path', q.x];
-    const near = act || w ? Math.floor(i) : Math.round(i);
+    const near = this.nearest(i);
     this.kind = set;
     this.shown = this.name(set, near);
     const a = this.frame(set, Math.floor(i)).hold;
@@ -582,9 +597,7 @@ class ToolkitCameo {
         const { yaw, pitch } = this;
         const n = Math.round(Math.max(Math.abs(yaw.to - yaw.x) / 2.5, Math.abs(pitch.to - pitch.x) / 5));
         for (let k = 1; k <= n; k++) {
-          const c = Math.round((mix(yaw.x, yaw.to, k / n) - M.yaws[0]) / (M.yaws[1] - M.yaws[0]));
-          const r = Math.round((mix(pitch.x, pitch.to, k / n) - M.pitches[0]) / (M.pitches[1] - M.pitches[0]));
-          way.push(this.name('look', r * M.yaws.length + c));
+          way.push(this.name('look', this.cell(mix(yaw.x, yaw.to, k / n), mix(pitch.x, pitch.to, k / n))));
         }
         steps = n ? 1 : 2;
       } else if (!this.act && !this.walk) {
@@ -661,10 +674,11 @@ class ToolkitCameo {
     this.rod.style.transform = `translate3d(${px(X)}px, ${px(Y)}px, 0) ${turn}`;
     // the thinnest tube, by the glass, comes out first
     let top = 0;
-    const each = len > 0 ? (CLICKS * CLICK * u * this.hold[3]) / TUBES : 1;
+    const n = this.tubes.length;
+    const each = len > 0 ? (this.wand.clicks * this.wand.click * u * this.hold[3]) / n : 1;
     const out = len - NECK * this.hold[3] * u;
     this.tubes.forEach((el, i) => {
-      const h = clamp(out - (TUBES - 1 - i) * each, 0, each);
+      const h = clamp(out - (n - 1 - i) * each, 0, each);
       el.style.transform = `translate(-50%, ${px(top)}px)`;
       el.style.height = `${px(h)}px`;
       el.style.visibility = h > 0.5 ? '' : 'hidden';
@@ -749,9 +763,6 @@ class Frames extends FrameFiles {
     this.need(want);
   }
 }
-
-/** Units a second with this far (units) to go: he hurries when it's far. */
-const pace = (far) => mix(3.4, 6.8, clamp((far - 1) / 5, 0, 1));
 
 const two = (i) => String(i).padStart(2, '0');
 

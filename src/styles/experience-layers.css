@@ -1,0 +1,153 @@
+/* Experience's layers (src/sections/experience-layers.js). */
+
+/* 1em in the stage is 100 px at 1440 x 900 (--xl; the page works it out from the words). He sits at .xl-seat; --line is how far down the line is. */
+#experience.is-layered {
+  --xl: clamp(58px, min(6.94vw, 11svh), 150px);
+  --xl-wide: max(12.4 * var(--xl), min(100% - 2 * var(--gutter), 1190px));
+  --xl-left: max(var(--gutter), (100% - var(--xl-wide)) / 2);
+  --line: calc(4.3 * var(--xl));
+  padding: 0;
+}
+#experience.is-live { height: calc(100svh + var(--travel, 200svh)); }
+.xl-stage {
+  position: relative;
+  isolation: isolate;
+  height: calc(var(--line) + 1.95em);
+  font-size: var(--xl);
+  overflow: clip;
+}
+.is-live > .xl-stage { position: sticky; top: 0; height: 100svh; }
+
+/* ── the hall ── */
+.xl-hall { position: absolute; inset: 0; z-index: 0; background: #0a0716; }
+.xl-room {
+  --w: max(27em, 122vw);
+  position: absolute;
+  left: calc(50% + 0.6em - var(--w) / 2);
+  top: calc(var(--line) + 4.85em - var(--w) / 2.4);
+  width: var(--w);
+  max-width: none;
+  height: auto;
+  aspect-ratio: 2.4;
+  will-change: transform;
+}
+.xl-room:not([src]) { visibility: hidden; }
+/* (the light falls on him: it goes with his seat) */
+.xl-stage { --sl-w: max(27em, 122vw); --sl-y: calc(var(--line) + 4.85em - var(--sl-w) / 2.4); --sl-top: calc(var(--sl-w) / 2.4 - var(--line) - 4.85em); --sl-h: 100svh; --sl-light: 0.5; }
+.sl-beam.is-experience { --sl-x: calc(100% - max(var(--xl-left) + 0.65em, 1.58em) - 4.95em - var(--sl-w) / 2); }
+.sl-near.is-experience { --sl-x: calc(50% + 0.6em - var(--sl-w) / 2); }
+.xl-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--bg, #09090b) 0%, rgb(9 9 11 / 0.4) 14%, transparent 30%),
+    linear-gradient(0deg, var(--bg, #09090b) 0%, rgb(9 9 11 / 0.35) 9%, transparent 24%),
+    linear-gradient(180deg, transparent calc(var(--line) - 0.7em), rgb(8 5 18 / 0.36) calc(var(--line) + 0.75em)),
+    linear-gradient(rgb(8 5 18 / 0.2), rgb(8 5 18 / 0.2));
+}
+
+/* ── the word: it stands behind the line, and rises from there ── */
+.xl-words { position: absolute; z-index: 1; left: var(--xl-left); top: calc(var(--line) - 3.44em); will-change: transform; }
+.xl-words .eyebrow { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; }
+.xl-words .eyebrow::after { display: none; }
+.xl-mask { position: absolute; left: -0.3em; top: 0.18em; height: 3.36em; padding: 0.22em 0.4em 0 0.23em; overflow: clip; }
+#experience.is-layered .section-title { font-size: 3.02em; line-height: 0.84; letter-spacing: -0.012em; white-space: nowrap; text-wrap: initial; }
+
+/* ── the line ── */
+.xl-line { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.xl-line path { fill: none; stroke-linecap: round; }
+.xl-line path:nth-child(1) { stroke: rgb(167 139 250 / 0.1); stroke-width: 13; }
+.xl-line path:nth-child(2) { stroke: rgb(167 139 250 / 0.26); stroke-width: 6; }
+.xl-line path:nth-child(3) { stroke: #e9e2ff; stroke-width: 2; }
+.xl-knot { position: absolute; z-index: 2; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #e6dcff; box-shadow: 0 0 0 6px rgb(167 139 250 / 0.25); opacity: 0; pointer-events: none; will-change: transform, opacity; }
+
+/* ── the roles, along it ── */
+.is-live .xl-roles {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  font-size: var(--type, 14.5px);
+  pointer-events: none;
+  /* (they come from behind him) */
+  -webkit-mask: linear-gradient(90deg, #000 0 calc(var(--xl-left) + var(--row, 960px) + 0.04 * var(--xl)), transparent calc(var(--xl-left) + var(--row, 960px) + 0.85 * var(--xl)));
+  mask: linear-gradient(90deg, #000 0 calc(var(--xl-left) + var(--row, 960px) + 0.04 * var(--xl)), transparent calc(var(--xl-left) + var(--row, 960px) + 0.85 * var(--xl)));
+}
+.is-live :is(.timeline, .tl-fold) { position: static; margin: 0; padding: 0; border: 0; }
+.is-live .tl-row {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: 26.4% 1fr;
+  gap: 5%;
+  width: var(--row, 960px);
+  padding: 50px 0 0;
+  border: 0;
+  will-change: transform, opacity;
+}
+/* Each hangs from the line as a sheet of glass. (Not blurred behind: it moves, and that would be worked out anew for every picture.) */
+.is-live .tl-row::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 2px -26px -22px -26px;
+  border: 1px solid rgb(214 200 255 / 0.24);
+  border-top: 0;
+  border-radius: 0 0 20px 20px;
+  background: linear-gradient(168deg, rgb(196 176 255 / 0.17), rgb(120 96 200 / 0.05) 42%, rgb(180 160 255 / 0.1)), rgb(12 8 28 / 0.42);
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.1), inset 0 -1px 0 rgb(255 255 255 / 0.14), 0 30px 60px rgb(4 2 14 / 0.4);
+}
+.is-live .tl-row { isolation: isolate; }
+.is-live .tl-row.is-front { pointer-events: auto; }
+.is-live .tl-line { display: none; }
+/* (they only fade in: moved or blurred, a column would carry the date with it, and the date hangs from the line) */
+#experience.is-live :is(.tl-side, .tl-point) { position: static; transform: none; filter: none; will-change: auto; transition-property: opacity; }
+.is-live .tl-period { position: absolute; left: 22px; top: 17px; margin: 0; font: 500 max(13px, 0.9em) / 1 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: #cfc5ec; }
+.is-live .tl-org { margin: 0; font-size: 1.45em; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; color: #f2f0f7; text-wrap: balance; }
+.is-live .tl-role { margin: 6px 0 14px; font-size: 1.035em; line-height: 1.45; color: #b9b2cf; }
+.is-live .tl-side .chip { margin: 0; }
+.is-live .tl-points { grid-template-columns: 1fr 1fr; gap: 1.6em 2.5em; }
+.is-live .tl-point h4 { margin: 0 0 6px; font-size: 1.07em; font-weight: 650; color: #f2f0f7; }
+.is-live .tl-point p { margin: 0; font-size: 1em; line-height: 1.52; color: #b4aec4; }
+.is-live .tl-link { margin-top: 7px; font-size: 0.93em; font-weight: 500; color: #b79dff; }
+.is-live .tl-link:hover { color: #fff; }
+
+/* ── him ── */
+.xl-seat { position: absolute; z-index: 4; right: max(var(--xl-left) + 0.65em, 1.58em); top: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
+.xl-him { position: absolute; }
+.xl-him :is(canvas, img) { display: block; width: 100%; height: 100%; max-width: none; }
+.xl-steam { position: absolute; left: 0; top: 0; width: 1.1em; height: 1.5em; max-width: none; pointer-events: none; }
+.xl-me { position: absolute; left: -0.95em; top: -3.75em; width: 1.95em; height: 3.75em; padding: 0; border: 0; border-radius: 0.5em; background: none; pointer-events: auto; cursor: pointer; font-size: inherit; -webkit-tap-highlight-color: transparent; }
+.xl-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── as a list: low, narrow and touch screens, less motion or none ── */
+#experience.is-layered:not(.is-live) .xl-line,
+#experience.is-layered:not(.is-live) .xl-knot { display: none; }
+#experience:not(.is-live) .xl-stage::after { content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--line) + 0.1em); height: 2px; background: #e9e2ff; box-shadow: 0 0 0 2px rgb(167 139 250 / 0.26), 0 0 14px 2px rgb(167 139 250 / 0.4); }
+#experience:not(.is-live) .xl-seat { top: calc(var(--line) + 0.11em); }
+#experience:not(.is-live) .xl-roles { position: relative; width: 100%; max-width: calc(1240px + 2 * var(--gutter)); margin-inline: auto; padding: 0 var(--gutter) var(--section-y); }
+#experience:not(.is-live) .xl-roles .timeline { border-top: 0; }
+
+@media (max-width: 899.98px) {
+  #experience.is-layered { --xl: min(16.2vw, 100px); --xl-left: var(--gutter); --line: calc(5.35 * var(--xl)); }
+  .xl-words { top: 1.35em; }
+  #experience.is-layered .section-title { font-size: min(1.52em, (100vw - 2 * var(--gutter)) / 3.95); }
+  .xl-mask { position: static; height: auto; margin: 0.28em 0 0 -0.02em; padding: 0; overflow: visible; }
+  .xl-words .eyebrow { position: static; }
+  .xl-seat { right: 1.72em; }
+  .xl-room { --w: 30em; left: calc(50% - var(--w) / 2); }
+}
+
+/* (on a phone the word is as wide as the screen: he sits lower, so it can be read) */
+@media (max-width: 599.98px) {
+  #experience.is-layered { --line: calc(6.15 * var(--xl)); }
+}
+
+@media print {
+  .xl-hall, .xl-shade, .xl-line, .xl-knot, .xl-seat { display: none !important; }
+  #experience.is-layered, .xl-stage { height: auto !important; position: static !important; }
+  .is-live .xl-roles { position: static; mask: none; -webkit-mask: none; }
+  .is-live .tl-row { position: static; width: auto; opacity: 1 !important; transform: none !important; }
+}

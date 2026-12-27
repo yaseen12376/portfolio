@@ -31,7 +31,7 @@
  *    and for screen readers (the dots, the parts and the pill on the canvas
  *    are a pointer's shortcuts to the chapters and the button).
  *
- * With someone beside it (setHands: src/sections/case-cameo.js) the glass does
+ * With someone beside it (setHands: src/sections/case-him.js) the glass does
  * not rise by itself: he takes it by its ball and sets it down at his side, and
  * the view stays where it is, on both of them. The glass goes where he has it,
  * frame by frame, bending the model less and less as it leaves; its white
@@ -660,7 +660,7 @@ export async function create({ stage, rig, slot, emit }) {
     pivot.matrix.copy(pivot.parent.matrixWorld).invert().multiply(inHand.fromArray(h.m)).multiply(glassRest);
     pivot.matrixWorldNeedsUpdate = true;
     pivot.updateMatrixWorld(true);
-    glass?.held(h.bend, h.own);
+    glass?.held(h.bend, h.own, h.wall, h.alpha);
   };
 
   const setLift = (on) => {
@@ -1029,7 +1029,8 @@ export async function create({ stage, rig, slot, emit }) {
       seen.copy(glassMesh.geometry.boundingBox).applyMatrix4(glassMesh.matrixWorld);
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       // (As clear as air, there is nothing of it to draw.)
-      glassSeen = frustum.intersectsBox(seen) && !(carried && glass?.uniforms.eta.value === 1);
+      // (Beside the jar's box, where a wider canvas has it, it is out of this frustum and in the frame.)
+      glassSeen = (frustum.intersectsBox(seen) || (carried && !!slot.side)) && !(carried && glass?.uniforms.eta.value === 1);
     }
     // (The dots are out of the way while he carries it by.)
     const dotted = carried ? MathUtils.clamp(1 - 9 * Math.min(lift.x, 1 - lift.x), 0, 1) : 1;
@@ -1132,6 +1133,10 @@ export async function create({ stage, rig, slot, emit }) {
     },
     get lifted() {
       return lift.want > 0;
+    },
+    /** Something is beside its box (slot opts.reach): the glass, in his hands or where he has set it down, or the model, seen from nearer. */
+    get reaching() {
+      return (carried && lift.x > 0) || Math.abs(1 - rig.zoom.x) > 0.01;
     },
     /** The glass off, or back on: asked for by the page (its own button). */
     lift(on) {

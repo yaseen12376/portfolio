@@ -188,7 +188,15 @@ if (!__HAS_RESUME__) document.querySelectorAll('[data-resume]').forEach((el) => 
 
 /* ────────────────────────── go ────────────────────────── */
 
+// In a dialog that isn't open yet (Contact's preview) the page has no size: every
+// sheet would measure as empty, and all of it would end up on the first one.
+const sized = () => new Promise((ok) => {
+  const o = new ResizeObserver(() => root.clientWidth && (o.disconnect(), ok()));
+  o.observe(root);
+});
+
 const ready = (async () => {
+  if (!root.clientWidth) await sized();
   await document.fonts.ready;
   await Promise.all([document.fonts.load('400 10pt "Geist Variable"'), document.fonts.load('600 10pt "Geist Variable"'), document.fonts.load('400 10pt "Geist Mono Variable"')]);
   // Layout is measured at full size; the view is scaled after.

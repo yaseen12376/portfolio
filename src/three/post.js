@@ -84,6 +84,7 @@ const COMPOSITE = /* glsl */ `
   uniform vec3 backdropA;
   uniform vec3 backdropB;
   uniform float premul;
+  uniform float clear;
   uniform vec3 floorColor;
   varying vec2 vUv;
 
@@ -106,6 +107,7 @@ const COMPOSITE = /* glsl */ `
     // target that way). A piece composites it as such, so its glass, which
     // is all reflection and no body, keeps its highlights over the empty
     // dark; a diorama keeps the mix its posters were matched against.
+    if (clear > 0.5) bg = vec3(0.0);
     vec3 col = premul > 0.5 ? bg * (1.0 - c.a) + c.rgb : mix(bg, c.rgb, c.a);
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(lum), col, mix(sat, 0.35, cctv));
@@ -121,6 +123,8 @@ const COMPOSITE = /* glsl */ `
     // A piece is rendered on black and lightened against the page colour,
     // as its loop is (scripts/build-pieces.mjs): its dark is the page exactly.
     gl_FragColor.rgb = max(gl_FragColor.rgb, floorColor);
+    // With a room of the page's behind it, only what is there: premultiplied, a reflection covering as much as it is bright.
+    if (clear > 0.5) gl_FragColor.a = clamp(max(c.a, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))), 0.0, 1.0);
   }`;
 
 function fullscreenTriangle() {
@@ -189,6 +193,7 @@ export class Post {
         backdropA: { value: [...BACKDROP_A] },
         backdropB: { value: [...BACKDROP_B] },
         premul: { value: 0 },
+        clear: { value: 0 },
         floorColor: { value: [0, 0, 0] },
       },
       toneMapped: true,
@@ -330,7 +335,8 @@ export class Post {
     // A scene can name its own backdrop (one colour) and a floor (the page).
     c.backdropA.value = params.backdrop ? linear(params.backdrop) : BACKDROP_A;
     c.backdropB.value = params.backdrop ? linear(params.backdrop) : BACKDROP_B;
-    c.floorColor.value = params.floor ? hex(params.floor) : [0, 0, 0];
+    c.clear.value = params.clear ? 1 : 0;
+    c.floorColor.value = params.floor && !params.clear ? hex(params.floor) : [0, 0, 0];
     c.time.value = (performance.now() / 1000) % 100;
     this.pass(this.compMat, null, w, h);
   }

@@ -8,7 +8,7 @@
  * unknown address with, and for an unknown #/project/<id>, as addresses once
  * were (src/data/addresses.js). The jar is a piece like the others
  * (scripts/blender/pieces/notfound.py), and with a mouse, on a wide screen, at
- * full motion, he stands beside it (case-cameo.js). Everyone else gets the
+ * full motion, he stands beside it (case-him.js). Everyone else gets the
  * jar's still.
  */
 import { esc, icons } from '../core/util.js';

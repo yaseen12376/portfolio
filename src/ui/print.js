@@ -1,17 +1,16 @@
 /**
  * The page on paper (src/print.css has the rest): a business card at the
- * top with him leaning on it, as he does on the form in Contact, then the
+ * top with him leaning on it, as he does on the glass in Contact, then the
  * work, the proof, the toolkit and the experience as plain black text.
  *
- * He is the Contact lean's anchor frame, which was rendered against a card
- * whose edges the clip's manifest knows; print.css draws the paper one
- * there. Folded blocks are opened for the print and folded again after.
+ * He is Contact's still, for which there was a card to lean on; print.css
+ * draws the paper one there. Folded blocks are opened for the print and folded again after.
  */
 import { asset } from '../core/asset.js';
 import { profile } from '../data/profile.js';
 import { esc } from '../core/util.js';
 
-const HIM = asset('/contact-lean/idle/f_0149.webp');
+const HIM = asset('/him/contact/still.webp');
 
 export function initPrint() {
   const main = document.querySelector('#main-content');

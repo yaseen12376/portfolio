@@ -164,7 +164,7 @@ export function countUp(el, { start = 'top 90%', immediate = false } = {}) {
 /** Line-masked reveal for every section heading plus its lede. */
 export function revealSectionHeadings() {
   const splits = [];
-  gsap.utils.toArray('.section-head, .about-copy').forEach((header) => {
+  gsap.utils.toArray('.section-head, .about-copy, .al-words').forEach((header) => {
     const title = header.querySelector('.section-title');
     title?.classList.remove('is-risen');
     const sub = header.querySelector('.section-lede, .about-bio');

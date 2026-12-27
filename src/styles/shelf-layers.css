@@ -1,0 +1,23 @@
+/* The collection in layers (src/sections/shelf-layers.js). */
+
+@media (min-width: 1100px) and (min-height: 640px) {
+  .shelf.is-layered { position: relative; isolation: isolate; row-gap: calc(1.5 * var(--sl)); padding-top: calc(1.2 * var(--sl)); --sl: clamp(56px, min(6.94vw, 11.1svh), 136px); }
+
+  /* ── the hall behind each row: its light fades in above and out below ── */
+  .sl-hall { position: absolute; left: 0; z-index: -1; overflow: clip; pointer-events: none; background: #0a0716; filter: brightness(0.62) saturate(0.92);
+    mask-image: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.5) 14%, #000 34%, #000 66%, rgb(0 0 0 / 0.4) 86%, transparent 100%); }
+  .sl-room { position: absolute; left: 50%; top: 0; width: max(118vw, 24.5 * var(--sl)); max-width: none; height: auto; aspect-ratio: 2.4; margin-left: calc(max(118vw, 24.5 * var(--sl)) / -2); will-change: transform; }
+
+  .sl-hall canvas.sl-shade { position: absolute; inset: 0; width: 100%; height: 100%; filter: none; }
+
+  /* The pictures have the page's dark painted in: only what is lighter than the hall shows of them. */
+  .shelf.is-layered > .piece { mix-blend-mode: lighten; }
+  .shelf.is-layered .media { background: none; border-color: transparent; box-shadow: none; }
+
+  /* The heading is the first row's word: it is there to be read out. */
+  .shelf-head.is-word .shelf-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shelf-head.is-word { position: relative; z-index: 1; max-width: none; margin-bottom: 0; }
+  .shelf-head.is-word .shelf-lede { max-width: none; }
+}
+
+.sh-him canvas.sl-word { left: 0; will-change: auto; }

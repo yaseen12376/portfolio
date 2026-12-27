@@ -31,8 +31,8 @@
  *   idle:start      { after }                 no input for IDLE.drowsy ms
  *   idle:long       { after }                 no input for IDLE.asleep ms
  *   idle:end        { after }                 input again, after an idle
- *   window:shake    {}                        the browser window shaken about (emitted by hero-alive.js)
- *   hero:seen       { at }                    the hidden detector's view has him (emitted by hero-seen.js)
+ *   window:shake    {}                        the browser window shaken about (emitted by hero-him.js)
+ *   hero:seen       { at }                    the hidden detector's view has him (emitted by hero-detector.js)
  *   hero:files      {}                        every frame of the hero is in (emitted by hero.js)
  *   tab:hide        {}
  *   tab:return      { away }                  ms the tab was hidden

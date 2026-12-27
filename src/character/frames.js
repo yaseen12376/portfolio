@@ -1,6 +1,6 @@
 /**
  * What the places where he is not a film share (toolkit-cameo.js,
- * experience-cameo.js): there the visitor decides what he does next, so his
+ * experience-layers.js): there the visitor decides what he does next, so his
  * frames are places to be in, and these take him between them.
  */
 

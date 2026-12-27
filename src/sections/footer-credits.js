@@ -24,6 +24,8 @@ import { credits } from '../data/credits.js';
 import { projects } from '../data/projects.js';
 import { shortTitle } from './projects.js';
 
+const REEL = '/outtakes';
+const ABOUT = 'A silent forty seconds of him getting it wrong: a microphone drops into his wave, he falls asleep waiting for action and a clapperboard wakes him, he moves one finger over the store’s counting line until it has counted 380 visitors, his glasses steam up over his coffee so he never sees the clapperboard, and his résumé lands on the lens.';
 const name = (n) => (typeof n === 'string' ? esc(n) : `<a href="${esc(n.href)}" target="_blank" rel="noopener noreferrer">${esc(n.text)}</a>`);
 const row = (role, html, cls = '') => `<div class="cr-row${cls}"><dt>${esc(role)}</dt><dd>${html}</dd></div>`;
 
@@ -36,17 +38,17 @@ export function initCredits({ take = 1 } = {}) {
     <div class="cr-grid">
       <div class="cr-screen">
       <figure class="reel">
-        <img class="reel-still" src="${asset('/outtakes/poster.webp')}" width="1280" height="720" alt="" loading="lazy" decoding="async" />
+        <img class="reel-still" src="${asset(`${REEL}/poster.webp`)}" width="1280" height="720" alt="" loading="lazy" decoding="async" />
         <video class="reel-video" preload="none" playsinline muted width="1280" height="720" aria-hidden="true" tabindex="-1">
-          <source src="${asset('/outtakes/reel.mp4')}" type="video/mp4" />
-          <track kind="captions" src="${asset('/outtakes/reel.vtt')}" srclang="en" label="Behind the camera" />
+          <source src="${asset(`${REEL}/reel.mp4`)}" type="video/mp4" />
+          <track kind="captions" src="${asset(`${REEL}/reel.vtt`)}" srclang="en" label="Behind the camera" />
         </video>
         <p class="reel-cap" aria-hidden="true"></p>
         <button class="reel-btn" type="button" aria-describedby="reel-about">
           <span class="reel-go"><i data-go="play">${icons.play}</i><i data-go="pause">${icons.pause}</i><i data-go="again">${icons.again}</i><span class="reel-word"></span></span>
         </button>
         <span class="reel-line" aria-hidden="true"><i></i></span>
-        <figcaption class="sr-only" id="reel-about">A silent half minute of him getting it wrong: a microphone drops into his wave, he falls asleep waiting for action and a clapperboard wakes him, he wags his fingers over the store’s counting line until it has counted 380 visitors, and his résumé lands on the lens.</figcaption>
+        <figcaption class="sr-only" id="reel-about">${ABOUT}</figcaption>
       </figure>
       <p class="cr-take">You’re watching take ${take}.${take > 1 ? ' He’s getting better at it.' : ''}</p>
       </div>

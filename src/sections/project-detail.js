@@ -67,7 +67,7 @@ import { detectTier, isCoarsePointer } from '../core/device.js';
 // The page for an address that isn't there: fetched for whoever ends up on one.
 let lostKit = null;
 
-// Him, beside the jar and by the arrow at the end (case-cameo.js): for a mouse,
+// Him, beside the jar and by the arrow at the end (case-him.js): for a mouse,
 // at full motion, on a wide screen. Fetched with the copy; a case study that is
 // opened before he's there waits for him a moment, then goes on without.
 let cameoKit = null;
@@ -75,17 +75,18 @@ let cameoAsked = null;
 const cameoMay = () => !isReducedMotion() && !isCoarsePointer() && window.matchMedia('(min-width: 1080px)').matches;
 const loadCameo = () => {
   if (!cameoMay()) return Promise.resolve();
-  return (cameoAsked ??= import('./case-cameo.js')
+  return (cameoAsked ??= import('./case-him.js')
     .then(async (kit) => {
       await kit.loadCaseCameo();
       cameoKit = kit;
     })
     .catch((e) => {
-      console.warn('[case-cameo]', e);
+      console.warn('[case-him]', e);
       cameoKit = {};
     }));
 };
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const PATIENCE = 6000; // ms a case study waits for him
 
 const list = (items, cls) => `<ul class="${cls}">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
@@ -113,14 +114,15 @@ function railMarkup(p) {
 }
 
 function detailMarkup(p) {
-  if (p.lost) return lostKit.lostMarkup(p, { size: desktop() ? 1080 : 720 });
+  if (p.lost) return (cameoKit?.roomMarkup?.(p) ?? '') + lostKit.lostMarkup(p, { size: desktop() ? 1080 : 720 });
   const idx = projects.findIndex((x) => x.id === p.id);
   const next = projects[(idx + 1) % projects.length];
   const metrics = liveMetrics(p);
+  const room = cameoKit?.roomMarkup?.(p) ?? ''; // (the hall it stands in, and the name in it: case-him.js)
   const words = `
         <p class="proj-meta"><span class="num">${p.num}</span><span>${esc(p.year)}</span>
           ${p.status ? `<span class="chip chip-accent">${esc(p.status)}</span>` : ''}</p>
-        <h1 class="pd-title">${esc(p.title)}</h1>
+        ${room ? cameoKit.titleMarkup(p) : `<h1 class="pd-title">${esc(p.title)}</h1>`}
         <p class="pd-short">${esc(p.short)}</p>`;
   // A diorama gets the full width (its explorer sits under it); a piece sits
   // beside the words, turning until paused. Both are frameless.
@@ -136,7 +138,7 @@ function detailMarkup(p) {
         </figure>
       </header>
       ${livePiece(p) ? '<div class="pd-explorer-mount"></div>' : ''}`;
-  return `
+  return `${room}
     <article class="pd-inner">
       <div class="pd-bar">
         <button class="pd-back" id="pd-back" type="button">${icons.arrowLeft}<span>All work</span></button>
@@ -338,7 +340,7 @@ function morphFrom(rect, media, pull = 1) {
 
 /** The page for an address that isn't there. */
 function openLost(path) {
-  Promise.all([import('./not-found.js'), Promise.race([loadCameo(), wait(900)])]).then(
+  Promise.all([import('./not-found.js'), Promise.race([loadCameo(), wait(PATIENCE)])]).then(
     ([kit]) => {
       lostKit = kit;
       show(kit.lostPage(path), { push: false });
@@ -356,7 +358,7 @@ export function openProject(id, { push = true, waited = false } = {}) {
   if (push && !waited && opening === id) return; // (a double click is one visit, and one step back)
   opening = id;
   if (!copyLoaded || (!waited && !cameoKit && cameoMay())) {
-    Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(900)])]).then(() => openProject(id, { push, waited: true }), (e) => {
+    Promise.all([loadCaseCopy(), Promise.race([loadCameo(), wait(PATIENCE)])]).then(() => openProject(id, { push, waited: true }), (e) => {
       opening = null;
       console.warn('[case study]', e);
     });
@@ -398,7 +400,7 @@ function show(p, { push }) {
     window.scrollTo(0, 0);
     const media = el.querySelector('.pd-hero-media .media');
     const jar = livePiece(p);
-    cameo = cameoKit?.caseCameo?.(el, { jar: !!jar && !!media?.classList.contains('media-piece'), lost }) ?? null;
+    cameo = cameoKit?.caseCameo?.(el, { jar: !!media?.classList.contains('media-piece'), lost }) ?? null;
     resizeScroll();
     ScrollTrigger.refresh();
     playPiece(el, media);
@@ -417,7 +419,7 @@ function show(p, { push }) {
         context: 'case',
         tier: document.documentElement.dataset.tier || detectTier(),
         resume,
-        ...(jar ? { piece: jar, phase: () => loopPhase(media), pull: cameo?.pull } : {}),
+        ...(jar ? { piece: jar, phase: () => loopPhase(media), pull: cameo?.pull, clear: cameo?.clear, reach: cameo?.reach } : {}),
         ...(lost ? { onToy: (key, value) => key === 'lift' && lostKit.saysLift(el, value === 'up') } : {}),
         onLive: (slot) => {
           if (lost) lostKit.bindLift(el, slot);
@@ -436,6 +438,7 @@ function show(p, { push }) {
     splits.forEach((s) => s.revert());
     splits = [];
     if (!reducedMotion()) {
+      cameoKit?.enterRoom?.(el);
       const title = el.querySelector('.pd-title');
       if (title) splits.push(revealLines(title, { trigger: null }));
       // (A header picture that morphs in is already moving; it doesn't rise too.)
@@ -603,4 +606,6 @@ export function initProjectRouting() {
     history.replaceState({ project: id, scrollY: 0 }, '', addressOf(id));
     openProject(id, { push: false });
   } else if (path) openLost(path);
+  // An address with a section in it: the browser has gone there itself, unless the page came up too late for it.
+  else if (hashPlace() && scrollY < 2) scrollTo(hashPlace(), { immediate: true });
 }
