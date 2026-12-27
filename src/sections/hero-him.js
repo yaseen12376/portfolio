@@ -13,6 +13,7 @@
  *
  * Without WebGL 2 the nearest cell has to do.
  */
+import { Sheet } from '../character/sheet.js';
 
 const QUAD = `#version 300 es
 uniform vec4 box; // on the canvas, 0..1 from the top left: left, top, right, bottom
@@ -130,6 +131,7 @@ export class Him {
     this.pics = new Map();
     this.maps = {};
     this.base = null;
+    this.sheet = new Sheet(gl, this.info.width, this.tall);
     const make = (src) => {
       const p = gl.createProgram();
       for (const [type, text] of [[gl.VERTEX_SHADER, QUAD], [gl.FRAGMENT_SHADER, src]]) {
@@ -156,6 +158,16 @@ export class Him {
     gl.uniform1iv(this.looks.u.cell, [0, 1, 2, 3]);
     gl.uniform1iv(this.looks.u.lid, [4, 5, 6, 7]);
     gl.uniform1i(this.looks.u.flow, 8);
+  }
+
+  /** How high the picture is, in the units of info.width. */
+  get tall() {
+    return this.info.height ?? (this.info.width * 9) / 16;
+  }
+
+  /** A step's picture as a list of parts (src/character/sheet.js): it may come whole. */
+  parts(base) {
+    return Array.isArray(base) ? base : [{ x: 0, y: 0, w: this.info.width, h: this.tall, pic: base }];
   }
 
   /** A place's maps: { width, height, data } with one layer after the other, and the most they say. */
@@ -200,7 +212,7 @@ export class Him {
 
   box(prog, [x, y, w, h]) {
     const W = this.info.width;
-    const H = this.info.height ?? (W * 9) / 16;
+    const H = this.tall;
     this.gl.uniform4f(prog.u.box, x / W, y / H, (x + w) / W, (y + h) / H);
   }
 
@@ -209,31 +221,17 @@ export class Him {
   }
 
   /**
-   * base: the step's picture. look: { place, x, y (-1..1), crops, lid } or null.
+   * base: the step's picture, or the parts of it that hold something. look: { place, x, y (-1..1), crops, lid } or null.
    * clip: { pic, move, mix } or null.
    */
   draw(base, look, clip) {
     if (!base && !this.base) return;
     if (this.flat) return this.drawFlat(base, look, clip);
-    const { gl, info, plain, looks } = this;
+    const { gl, plain, looks } = this;
     if (gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.BLEND);
-    gl.useProgram(plain.p);
-    gl.activeTexture(gl.TEXTURE0);
-    this.sheet ??= null;
-    if (base && base !== this.base) {
-      if (!this.base) this.sheet = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.sheet);
-      if (this.base) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, base);
-      else {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, base);
-        this.soft(gl.TEXTURE_2D);
-      }
-      this.base = base;
-    } else gl.bindTexture(gl.TEXTURE_2D, this.sheet);
-    this.box(plain, [0, 0, info.width, info.height ?? (info.width * 9) / 16]);
-    this.quad();
+    if (base && base !== this.base) this.sheet.put(this.parts((this.base = base)));
+    this.sheet.draw();
     if (look) this.drawLook(looks, look);
     if (clip) {
       gl.useProgram(plain.p);
@@ -317,11 +315,12 @@ export class Him {
     const { flat: g, canvas, info } = this;
     const { width: w, height: h } = canvas;
     if (base) this.base = base;
-    if (!this.base.width) return; // let go of meanwhile: what is on the canvas stays
+    const parts = this.parts(this.base);
+    if (!parts.every(({ pic }) => pic.width)) return; // let go of meanwhile: what is on the canvas stays
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
-    g.drawImage(this.base, 0, 0, w, h);
     g.scale(w / info.width, w / info.width);
+    for (const p of parts) g.drawImage(p.pic, p.x, p.y, p.w, p.h);
     if (look) {
       const { gx, gy, places } = info.look;
       const { move, eyes } = places[look.place];

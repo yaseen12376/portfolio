@@ -20,7 +20,7 @@ for (const name of only) {
   await page.goto(`${o.url}/${name === 'hero' ? '' : `#${name}`}`);
   try {
     await page.waitForFunction(ON[name].ready, null, { timeout: 120000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(name === 'hero' ? 4000 : 1500); // (in the Hero he answers once his opening movement is over)
     const [x, y] = await page.evaluate(ON[name].at);
     await page.mouse.click(x, y, { button: 'right' });
     await page.waitForFunction(() => document.querySelector('.cameo-bubble.is-in'), null, { timeout: 5000 }).catch(() => {});

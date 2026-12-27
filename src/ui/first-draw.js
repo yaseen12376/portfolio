@@ -52,6 +52,7 @@ const together = () => `
 /** Painted into the page's own picture: built one after the other. So one at a time, and the counter goes on in between. */
 const IN_TURN = [
   `<svg width="30" height="30" viewBox="0 0 24 24"><path fill="#fff6" d="M12 0C5 0 0 5 0 12c0 5 3 10 8 11 1 0 1 0 1-1v-3c-4 1-4-1-4-1l5-9zM14 3l6 9-8 4z" /><path fill="none" stroke="#fff8" stroke-width="1.5" d="M4 12c4-9 12-9 16 0" /></svg>`,
+  ['', 'is-small'].map((k, i) => `<div class="is-layered"><span class="hl-word ${k}" style="visibility:visible;opacity:0.5;font-size:${[230, 88][i]}px;transform:matrix3d(0.98,0.01,0,0.00012,0.02,0.99,0,0.00004,0,0,1,0,${[-20, 6][i]}.3,${[-90, -40][i]}.4,0,1)">Compu\nbg.</span></div>`).join(''), // the Hero's words, which stand in the room
   '<i class="fd-room"></i>', // Contact's wall and floor
   `<div class="fd-clip"><img src="${DOT}" alt="" /></div>`,
   '<div class="fd-clip"><b>Aa</b></div>',

@@ -9,7 +9,9 @@
  *   5  the copy, the buttons, the numbers
  *
  * The three canvases always show the same step (a step is drawn only once all
- * its pictures are decoded), so nothing ever slips between them. At rest, at
+ * its pictures are decoded), so nothing ever slips between them. Of him and of
+ * what is in front only the parts that hold something are unpacked and sent to
+ * the graphics card (src/character/sheet.js). At rest, at
  * the top and at the end, they drift against each other with the pointer: far
  * things a little with it, near things against it, him not at all.
  *
@@ -44,6 +46,8 @@ import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
 import { Carry } from '../character/carry.js';
 import { Pics, halfFirst } from '../character/pics.js';
+import { cut } from '../character/cut.js';
+import { Pane } from '../character/sheet.js';
 import { initDetector } from './hero-detector.js';
 import { Him } from './hero-him.js';
 import { Looker, picture, GHOST, WAIT } from './him-looks.js';
@@ -60,6 +64,9 @@ let up;
 const curtain = new Promise((r) => (up = r));
 export const curtainUp = () => up();
 
+/** Lets go of a step's layers. */
+const drop = (layers) => layers.flat().forEach((p) => p.pic.close());
+
 /** The three canvases, one step at a time. */
 class Layers {
   /** small: the pictures for phones and tablets. half: every other step of the scroll, where it is short. */
@@ -70,11 +77,12 @@ class Layers {
     this.place = []; // a step of the scroll -> where its picture is in the row
     (small ? halfFirst(info.count - info.opening) : Array.from({ length: info.count - info.opening }, (_, k) => k)).forEach((k, i) => (this.place[k] = i));
     this.c = canvases;
-    this.x = Object.fromEntries(['set', 'front'].map((k) => [k, canvases[k].getContext('2d', { alpha: k !== 'set', willReadFrequently: true })]));
     this.info = info;
+    this.room = canvases.set.getContext('2d', { alpha: false, willReadFrequently: true });
+    this.near = new Pane(canvases.front, info.width, (info.width * 9) / 16, () => (this.shown = null));
     this.bare = new Set(info.bare); // steps with nothing in front of him
     this.blobs = new Map();
-    this.sets = new Map(); // step -> {set, him, front}, decoded
+    this.sets = new Map(); // step -> {set, him, front}, decoded: of each its parts, { x, y, w, h, pic }
     this.busy = new Set();
     this.index = 0;
     this.dir = 1;
@@ -85,7 +93,7 @@ class Layers {
     this.reach = RADIUS;
   }
 
-  /** Far from the window only the step on show is kept decoded (each is 25 MB, and there are up to 21); the rest comes back as it nears. */
+  /** Far from the window only the step on show is kept decoded (each is some 13 MB, and there are up to 21); the rest comes back as it nears. */
   rest(away) {
     this.reach = away ? 0 : RADIUS;
     this.pump();
@@ -130,11 +138,24 @@ class Layers {
     this.pump();
   }
 
+  /** The picture of layer k at step i, unpacked: the parts of it that hold something (all of it, where nobody has looked). */
+  async open(k, i, blob) {
+    const { width: W, opening, filled } = this.info;
+    const at = filled?.[k]?.[k === 'him' ? i : Math.max(i - opening, 0)];
+    if (!at) return (await cut(blob)).map((pic) => ({ x: 0, y: 0, w: W, h: (W * 9) / 16, pic }));
+    const s = this.small ? SMALL / W : 1;
+    const parts = Array.from({ length: at.length / 4 }, (_, n) => at.slice(4 * n, 4 * n + 4));
+    return (await cut(blob, parts.map((p) => p.map((v) => v * s)))).map((pic, n) => {
+      const [x, y, w, h] = parts[n];
+      return { x, y, w, h, pic };
+    });
+  }
+
   pump() {
     if (this.gone) return;
     for (const [i, s] of this.sets) {
       if (Math.abs(i - this.index) <= this.reach) continue;
-      Object.values(s).forEach((b) => b.close());
+      drop(Object.values(s));
       this.sets.delete(i);
     }
     for (let s = 0; s <= this.reach && this.busy.size < AT_ONCE; s++) {
@@ -143,9 +164,9 @@ class Layers {
         const p = Object.entries(this.parts(i));
         if (!p.every(([, u]) => this.blobs.has(u))) continue;
         this.busy.add(i);
-        Promise.all(p.map(([, u]) => picture(this.blobs.get(u)))).then((b) => {
+        Promise.all(p.map(([k, u]) => this.open(k, i, this.blobs.get(u)))).then((b) => {
           this.busy.delete(i);
-          if (this.gone || Math.abs(i - this.index) > this.reach) b.forEach((x) => x.close());
+          if (this.gone || Math.abs(i - this.index) > this.reach) drop(b);
           else this.sets.set(i, Object.fromEntries(p.map(([k], j) => [k, b[j]])));
           this.pump();
         });
@@ -173,11 +194,8 @@ class Layers {
     for (let d = 0; d <= RADIUS && !this.sets.has(i); d++) i = this.sets.has(aim - d) ? aim - d : aim + d;
     const s = this.sets.get(i);
     if (!s || this.shown === i) return false;
-    for (const k of ['set', 'front']) {
-      const { width: w, height: h } = this.c[k];
-      if (k !== 'set') this.x[k].clearRect(0, 0, w, h);
-      if (s[k]) this.x[k].drawImage(s[k], 0, 0, w, h);
-    }
+    this.room.drawImage(s.set[0].pic, 0, 0, this.c.set.width, this.c.set.height);
+    this.near.draw(s.front ?? []);
     this.shown = i;
     return true;
   }
@@ -191,9 +209,10 @@ class Layers {
 
   dispose() {
     this.gone = true;
-    this.sets.forEach((s) => Object.values(s).forEach((b) => b.close()));
+    this.sets.forEach((s) => drop(Object.values(s)));
     this.sets.clear();
     this.blobs.clear();
+    this.near.dispose();
   }
 }
 
@@ -326,6 +345,7 @@ export function initHeroLayers({ tier, reduced }) {
   let talk = null; // the words in the room, bound to the step on show, not to the softened scroll
   let gone = false;
   let covered = 0;
+  let stirred = 0;
 
   // ── the pointer: far things go a little with it, near things against it ──
   const want = { x: 0, y: 0 };
@@ -489,15 +509,17 @@ export function initHeroLayers({ tier, reduced }) {
       return { host: stage, side: at.side, x: x + at.x * s - r.left, y: y + at.y * s - r.top };
     },
     hit(px, py) {
-      const pic = awake && place && layers?.sets.get(layers.shown)?.him;
-      if (!pic) return false;
+      const him_ = awake && place && layers?.sets.get(layers.shown)?.him;
+      if (!him_) return false;
       const { s, x, y } = lies();
       const [u, v] = [(px - x) / s, (py - y) / s];
       const [l, , w] = layers.info.look.places[place].move;
       if (u < l || u > l + w || v < 0 || v > (layers.info.width * 9) / 16) return false;
-      const q = pic.width / layers.info.width;
+      const p = him_.find((p) => u >= p.x && u < p.x + p.w && v >= p.y && v < p.y + p.h);
+      if (!p) return false;
+      const q = p.pic.width / p.w;
       one.clearRect(0, 0, 1, 1);
-      one.drawImage(pic, u * q, v * q, 1, 1, 0, 0, 1, 1);
+      one.drawImage(p.pic, (u - p.x) * q, (v - p.y) * q, 1, 1, 0, 0, 1, 1);
       return one.getImageData(0, 0, 1, 1).data[3] > 200;
     },
   });
@@ -621,7 +643,13 @@ export function initHeroLayers({ tier, reduced }) {
       }
 
       // ── the scroll ──
+      const moving = () => {
+        stage.classList.add('is-moving'); // (what moves, as layers of its own: hero-layers.css)
+        clearTimeout(stirred);
+        stirred = setTimeout(() => stage.classList.remove('is-moving'), 180);
+      };
       tl = gsap.timeline({
+        onUpdate: moving,
         scrollTrigger: {
           trigger: section,
           start: 'top top',
@@ -705,12 +733,13 @@ export function initHeroLayers({ tier, reduced }) {
       looker?.dispose();
       him?.dispose();
       clearTimeout(covered);
+      clearTimeout(stirred);
       wordsHome.forEach(([el, next]) => stage.insertBefore(el, next?.parentElement === stage ? next : null));
       outro.innerHTML = said;
       Object.values(canvases).forEach((el) => el.remove());
       title.style.fontSize = '';
       gsap.set([title, content, section.querySelector('.hero-copy'), ...statements, outro], { clearProps: 'all' });
-      stage.classList.remove('is-ready');
+      stage.classList.remove('is-ready', 'is-moving');
     },
   };
 }

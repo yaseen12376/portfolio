@@ -26,6 +26,14 @@
     linear-gradient(90deg, rgb(5 4 12 / 0.72) 0%, rgb(5 4 12 / 0.38) 34%, transparent 58%),
     linear-gradient(0deg, rgb(5 4 12 / 0.6) 0%, transparent 34%);
 }
+/* What fades or slides with the scroll has a layer of its own. Else the browser paints it, and the shades of the whole stage it lies on, anew
+   for every picture: on a built-in graphics chip that took longer than all the pictures of him and his room. The words only while they move
+   (is-moving: hero-layers.js): such a layer is moved by parts of a pixel as a picture is, and letters standing still would be soft. */
+.is-layered :is(.hl-shade, .hl-dark) { will-change: opacity; }
+.is-layered .is-moving :is(.hero-title, .hero-copy, .hero-outro) { will-change: transform, opacity; }
+.is-layered .is-moving :is(.hero-content, .hero-progress) { will-change: opacity; }
+.is-layered .is-moving .hero-progress i { will-change: transform; }
+
 .is-layered .hl-name { position: absolute; inset: 0; z-index: 2; pointer-events: none; will-change: transform; max-width: 1600px; }
 .is-layered .hero-statements { z-index: 2; }
 .is-layered .hero-outro { z-index: 2; }

@@ -12,6 +12,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { filled } from './lib/filled.mjs';
 import { PART, pack, partName } from '../src/character/clip-parts.js';
 import { halfFirst } from '../src/character/pics.js';
 
@@ -41,11 +42,26 @@ function pictures(dir, name = 'f', { first = 1, gaps = false } = {}) {
   return files.map((f) => `${dir}/${f}`);
 }
 
+/** Where each picture of a row holds something, in all its sizes (rows: the same pictures, the largest first). */
+async function parts(...rows) {
+  const out = [];
+  const next = async () => {
+    while (out.length < rows[0].length) {
+      const i = out.push(null) - 1;
+      out[i] = await filled(rows.map((r) => join(FROM, r[i])));
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, next));
+  return out;
+}
+
 const SECTIONS = {
-  hero() {
-    const { opening, count, look } = JSON.parse(readFileSync(join(FROM, 'hero/hero.json'), 'utf8'));
+  async hero() {
+    const info = JSON.parse(readFileSync(join(FROM, 'hero/hero.json'), 'utf8'));
+    const { opening, count, look } = info;
+    const layer = (k, size) => pictures(`hero/${size}${k}`, 'f', { first: k === 'him' ? 1 : opening + 1 });
     for (const size of ['', 'small/']) {
-      const [him, set, front] = ['him', 'set', 'front'].map((k) => pictures(`hero/${size}${k}`, 'f', { first: k === 'him' ? 1 : opening + 1 }));
+      const [him, set, front] = ['him', 'set', 'front'].map((k) => layer(k, size));
       const order = size ? halfFirst(count - opening) : set.map((_, i) => i);
       row([...him.slice(0, opening), ...order.map((k) => him[opening + k])], `hero/${size}him`);
       row(order.map((k) => set[k]), `hero/${size}set`);
@@ -55,7 +71,10 @@ const SECTIONS = {
       Object.entries({ him: him[opening], set: set[0], front: front[0] }).forEach(([k, f]) => copy(f, `hero/${size}still/${k}.webp`));
     }
     for (const k of Object.keys(look.places)) copy(`hero/look/flow_${k}.webp`, `hero/look/flow_${k}.webp`);
-    for (const f of ['hero.json', 'seen_end.webp', 'poster.webp']) copy(`hero/${f}`, `hero/${f}`);
+    for (const f of ['seen_end.webp', 'poster.webp']) copy(`hero/${f}`, `hero/${f}`);
+    // The room fills its picture; he and what is in front of him are mostly nothing, and that is not worth sending to the graphics card.
+    const [him, front] = await Promise.all(['him', 'front'].map((k) => parts(layer(k, ''), layer(k, 'small/'))));
+    writeFileSync(join(TO, 'hero/hero.json'), JSON.stringify({ ...info, filled: { him, front } }));
   },
   about() {
     const { pieces, look } = JSON.parse(readFileSync(join(FROM, 'about/about.json'), 'utf8'));
@@ -83,7 +102,7 @@ for (const k of asked.length ? asked : Object.keys(SECTIONS)) {
   if (!SECTIONS[k]) throw new Error(`no such section: ${k}`);
   if (!existsSync(join(FROM, k))) throw new Error(`nothing to publish in ${join(FROM, k)}`);
   rmSync(join(TO, k), { recursive: true, force: true });
-  SECTIONS[k]();
+  await SECTIONS[k]();
   let [n, size, most] = [0, 0, 0];
   for (const f of readdirSync(join(TO, k), { recursive: true, withFileTypes: true })) {
     if (!f.isFile()) continue;
