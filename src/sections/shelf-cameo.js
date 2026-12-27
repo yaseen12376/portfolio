@@ -213,6 +213,8 @@ class ShelfCameo {
 
   measure() {
     const { shelf, M } = this;
+    // (Behind an open case study the shelf has no size, and his way along it would have no end: what was measured last still holds.)
+    if (this.rows && !shelf.offsetWidth) return;
     const pieces = [...shelf.querySelectorAll(':scope > .piece')];
     const left = shelf.getBoundingClientRect().left;
     this.left = left;
@@ -547,6 +549,7 @@ class ShelfCameo {
 
   /** dt seconds on. */
   step(dt) {
+    if (!this.u) return; // (first measured while a case study was open)
     this.t += dt;
     this.point();
     // His row has gone from the screen: so has he. Almost gone, and he's wanted at another: he isn't kept waiting for.
