@@ -168,6 +168,7 @@ class Layers {
           this.busy.delete(i);
           if (this.gone || Math.abs(i - this.index) > this.reach) drop(b);
           else this.sets.set(i, Object.fromEntries(p.map(([k], j) => [k, b[j]])));
+          this.came?.();
           this.pump();
         });
         if (this.busy.size >= AT_ONCE) break;
@@ -193,18 +194,19 @@ class Layers {
     let i = aim;
     for (let d = 0; d <= RADIUS && !this.sets.has(i); d++) i = this.sets.has(aim - d) ? aim - d : aim + d;
     const s = this.sets.get(i);
-    if (!s || this.shown === i) return false;
+    if (!s || (this.shown === i && !this.wide)) return false;
+    if (this.wide) for (const c of Object.values(this.c)) if (c.width !== this.wide) [c.width, c.height] = [this.wide, Math.round((this.wide * 9) / 16)];
+    this.wide = 0;
     this.room.drawImage(s.set[0].pic, 0, 0, this.c.set.width, this.c.set.height);
     this.near.draw(s.front ?? []);
     this.shown = i;
     return true;
   }
 
+  /** A canvas that gets a new size is empty: so it gets it with the next picture (draw), which may still be on its way. */
   resize() {
     // (The picture is wider than a phone's window: as many pixels as it has.)
-    const w = this.small ? SMALL : Math.max(960, Math.min(this.info.width, Math.round(innerWidth * (devicePixelRatio || 1))));
-    for (const c of Object.values(this.c)) if (c.width !== w) [c.width, c.height] = [w, Math.round((w * 9) / 16)];
-    this.shown = null;
+    this.wide = this.small ? SMALL : Math.max(960, Math.min(this.info.width, Math.round(innerWidth * (devicePixelRatio || 1))));
   }
 
   dispose() {
@@ -411,6 +413,10 @@ export function initHeroLayers({ tier, reduced }) {
     if (!fresh && key === drawn && !looked) return;
     drawn = looked ? '' : key; // (after a detector's look, once more without)
     him.draw(layers.sets.get(i)?.him ?? null, look, clip?.pic ? clip : null);
+    if (covered) return;
+    // Only now, with a picture up, may the poster go: whoever has scrolled on meanwhile waits for the pictures of that place.
+    stage.classList.add('is-ready');
+    covered = setTimeout(() => (poster.hidden = true), 900); // (they have come in over it by then)
   };
   /** Where the picture lies in the window: x, y of its corner, and the size of one of its pixels. */
   const lies = () => {
@@ -488,6 +494,7 @@ export function initHeroLayers({ tier, reduced }) {
     [place, drawn, arrived, left, faded] = ['', '', 0, 0, 0];
   };
   wake(true);
+  const came = () => !covered && !awake && drift(0, 16); // (out of sight the first picture is put up all the same: he is there when they come back)
   const sight = new IntersectionObserver(([e]) => wake(e.isIntersecting), { rootMargin: '10% 0px' });
   sight.observe(stage);
   let far = false;
@@ -574,6 +581,7 @@ export function initHeroLayers({ tier, reduced }) {
     .then(async (info) => {
       if (gone) return;
       layers = new Layers(canvases, info, { small, half: isPhone() });
+      layers.came = came;
       layers.rest(far);
       him = new Him(canvases.him, info);
       him.onback = () => (layers.shown = null);
@@ -587,8 +595,6 @@ export function initHeroLayers({ tier, reduced }) {
       if (reduced) await layers.still(first);
       else await layers.load(atTop ? 0 : first, first + (small ? 9 : 24), 'high');
       if (gone) return;
-      stage.classList.add('is-ready');
-      covered = setTimeout(() => (poster.hidden = true), 900); // (they have come in over it by then)
       detector = initDetector({
         stage,
         scene: {
