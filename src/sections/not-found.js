@@ -5,12 +5,14 @@
  *
  * It is opened as a case study is, by project-detail.js, over the same home
  * page: from the build's 404.html (vite.config.js), which the host answers any
- * unknown address with, and for an unknown #/project/<id>. The jar is a piece
- * like the others (scripts/blender/pieces/notfound.py), and with a mouse, on a
- * wide screen, at full motion, he stands beside it (case-cameo.js). Everyone
- * else gets the jar's still.
+ * unknown address with, and for an unknown #/project/<id>, as addresses once
+ * were (src/data/addresses.js). The jar is a piece like the others
+ * (scripts/blender/pieces/notfound.py), and with a mouse, on a wide screen, at
+ * full motion, he stands beside it (case-cameo.js). Everyone else gets the
+ * jar's still.
  */
 import { esc, icons } from '../core/util.js';
+import { workHref } from '../data/addresses.js';
 import { closest, readable } from '../data/closest.js';
 import pieces from '../data/pieces.json';
 import { pieceFor, shortTitle } from './projects.js';
@@ -42,7 +44,7 @@ const LINKS = [
 
 export function lostMarkup({ lost, match }, { size }) {
   const p = match?.project;
-  const to = p ? { name: shortTitle(p), href: `/project/${p.id}/` } : (match ?? LINKS[0]);
+  const to = p ? { name: shortTitle(p), href: workHref(p.id) } : (match ?? LINKS[0]);
   const img = p ? picture(p) : null;
   const v = pieces[JAR]?.v ?? '';
   return `

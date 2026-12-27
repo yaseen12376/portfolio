@@ -72,7 +72,7 @@ export function resumeModel({ phone = null } = {}) {
     projects: projects.map((p) => ({
       id: p.id,
       title: p.title,
-      href: `${SITE}/project/${p.id}/`,
+      href: `${SITE}/work/${p.id}/`,
       when: when(p),
       meta: [p.kind, p.role].filter((x) => !blank(x)),
       stack: p.techStack.slice(0, 7),

@@ -3,38 +3,23 @@
  *
  *   npm run build && node scripts/qa/not-found.mjs [--dist dist] [--only match,header]
  *
- * It serves the build itself, as the host does: a file, a folder's index.html,
- * and for anything else 404.html with status 404. (A dev server has neither
- * the built pages nor the status.) Every way in and out has a browser of its
- * own, all at the same time. What an address leads to: closest.mjs.
+ * It serves the build itself, as the host does (host.mjs): what isn't there is
+ * 404.html, with status 404. (A dev server has neither the built pages nor the
+ * status.) Every way in and out has a browser of its own, all at the same
+ * time. What an address leads to: closest.mjs. The addresses that are there,
+ * and those from before: addresses.mjs.
  */
-import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
+import { host } from './host.mjs';
 import { ROOT, args, launch, watchConsole } from './lib.mjs';
 
 const opts = args();
 const DIST = resolve(ROOT, String(opts.dist ?? 'dist'));
 if (!existsSync(join(DIST, '404.html'))) throw new Error(`no 404.html in ${DIST}: npm run build first`);
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.webm': 'video/webm', '.mp4': 'video/mp4', '.pdf': 'application/pdf' };
-const server = createServer((q, a) => {
-  let path = '/';
-  try {
-    path = decodeURIComponent(new URL(q.url, 'http://x').pathname);
-  } catch {
-    path = '/\u0000';
-  }
-  const at = path.includes('\u0000') ? '' : join(DIST, path);
-  const isFile = (f) => f.startsWith(DIST) && existsSync(f) && statSync(f).isFile();
-  const file = [at, join(at, 'index.html')].find((f) => f && isFile(f));
-  const send = file ?? join(DIST, '404.html');
-  a.writeHead(file ? 200 : 404, { 'content-type': TYPES[extname(send)] ?? 'application/octet-stream', 'content-length': statSync(send).size });
-  createReadStream(send).pipe(a);
-});
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-const base = `http://127.0.0.1:${server.address().port}`;
+const { base, close } = await host(DIST, resolve(ROOT, 'vercel.json'));
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -88,28 +73,28 @@ const visit = (name, options, fn) => {
 };
 
 visit('address', { ...DESK, calm: true, seen: false }, async (p) => {
-  const r = await p.goto(`${base}/project/atendance`);
+  const r = await p.goto(`${base}/work/atendance`);
   check('a wrong address is answered with 404', r.status() === 404, String(r.status()));
   await lost(p);
   const s = await state(p);
   check('it says so in the title', s.title === 'Page not found | Sheik Ahmed Yaseen', s.title);
-  check('it says which address', (await p.textContent('.nf-path')) === '/project/atendance');
-  check('the closest match is a real address', (await p.getAttribute('.nf-match', 'href')) === '/project/attendance/');
+  check('it says which address', (await p.textContent('.nf-path')) === '/work/atendance');
+  check('the closest match is a real address', (await p.getAttribute('.nf-match', 'href')) === '/work/attendance/');
   check('search engines are told to leave it', (await p.locator('meta[name=robots][content=noindex]').count()) === 1);
   check('nothing sticks out sideways', s.over <= 0, `${s.over} px`);
-  for (const a of ['/', '/project/attendance/', '/resume/']) {
+  for (const a of ['/', '/work/attendance/', '/resume/']) {
     const q = await p.request.get(base + a);
     check(`${a} is still there`, q.status() === 200 && !/is-lost/.test(await q.text()), String(q.status()));
   }
 });
 
 visit('match', { ...DESK, calm: true }, async (p) => {
-  await p.goto(`${base}/project/atendance`);
+  await p.goto(`${base}/work/atendance`);
   await lost(p);
   await p.click('.nf-match');
   await p.waitForSelector('#pd-back');
   const s = await state(p);
-  check('the match opens its case study', s.url === '/#/project/attendance' && /Attendance/.test(s.title), JSON.stringify(s));
+  check('the match opens its case study', s.url === '/work/attendance/' && /Attendance/.test(s.title), JSON.stringify(s));
   await p.click('#pd-back');
   await closed(p);
   await still(p);
@@ -135,6 +120,7 @@ visit('hash', { ...DESK, calm: true }, async (p) => {
   await p.waitForTimeout(800);
   await p.evaluate(() => scrollTo(0, 1500));
   await p.waitForTimeout(200);
+  // (As addresses were until December 2026: src/data/addresses.js.)
   await p.evaluate(() => (location.hash = '#/project/finmnd'));
   await lost(p);
   check('a wrong project on the page itself', (await p.textContent('.nf-path')) === '/project/finmnd' && (await p.getAttribute('.nf-match', 'data-match')) === 'finmind');
@@ -147,7 +133,7 @@ visit('hash', { ...DESK, calm: true }, async (p) => {
 });
 
 visit('case study', { ...DESK, calm: true }, async (p) => {
-  await p.goto(`${base}/project/courier/`);
+  await p.goto(`${base}/work/courier/`);
   await p.waitForSelector('#pd-back');
   await p.click('.nav-links a[href="#contact"]');
   await closed(p);
@@ -163,11 +149,11 @@ visit('footer', { ...DESK, calm: true }, async (p) => {
   await p.goto(`${base}/nothing/like/it`);
   await lost(p);
   // (A link to a case study from anywhere else on the page: the wrong address goes from the bar.)
-  await p.evaluate(() => document.querySelector('#footer').insertAdjacentHTML('beforeend', '<a id="any" href="#/project/courier">x</a>'));
+  await p.evaluate(() => document.querySelector('#footer').insertAdjacentHTML('beforeend', '<a id="any" href="/work/courier/">x</a>'));
   await p.click('#any');
   await p.waitForSelector('#pd-back');
   const s = await state(p);
-  check('any link to a case study: its own address', s.url === '/#/project/courier' && /Courier/.test(s.title), JSON.stringify(s));
+  check('any link to a case study: its own address', s.url === '/work/courier/' && /Courier/.test(s.title), JSON.stringify(s));
 });
 
 visit('markup', { ...DESK, calm: true }, async (p) => {
@@ -178,7 +164,7 @@ visit('markup', { ...DESK, calm: true }, async (p) => {
 });
 
 visit('phone', PHONE, async (p, { got }) => {
-  await p.goto(`${base}/project/atendance`);
+  await p.goto(`${base}/work/atendance`);
   await lost(p);
   await p.waitForTimeout(3500);
   const s = await p.evaluate((more) => ({
@@ -193,21 +179,21 @@ visit('phone', PHONE, async (p, { got }) => {
 });
 
 visit('reduced', { ...DESK, calm: true }, async (p) => {
-  await p.goto(`${base}/project/atendance`);
+  await p.goto(`${base}/work/atendance`);
   await lost(p);
   await p.waitForTimeout(2500);
   check('reduced motion: the still alone', (await p.locator(MORE).count()) === 0);
 });
 
 visit('no scripts', { ...DESK, javaScriptEnabled: false, seen: false }, async (p) => {
-  await p.goto(`${base}/project/atendance`);
+  await p.goto(`${base}/work/atendance`);
   const h = p.locator('.pd-static h1');
   check('without scripts it says so too', (await h.isVisible()) && (await h.textContent()) === 'Page not found');
-  check('and leads on', (await p.locator('.pd-static a[href="/project/attendance/"]').isVisible()));
+  check('and leads on', (await p.locator('.pd-static a[href="/work/attendance/"]').isVisible()));
 });
 
 visit('him', DESK, async (p, { got }) => {
-  await p.goto(`${base}/project/atendance`);
+  await p.goto(`${base}/work/atendance`);
   await lost(p);
   check('no glimpse of the home page first', await p.evaluate(() => getComputedStyle(document.querySelector('#main-content')).display === 'none'));
   await p.waitForFunction(() => document.querySelector('.pd-lost .media').dataset['3d'] === 'live', null, { timeout: 40000 });
@@ -248,7 +234,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
   while (line.length) await line.shift()[1]();
 }));
 await browser.close();
-server.close();
+close();
 const bad = results.filter((r) => !r.ok);
 console.log(`\n${results.length - bad.length} of ${results.length} as wanted`);
 process.exit(bad.length ? 1 : 0);

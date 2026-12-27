@@ -16,6 +16,7 @@
  * visitors see its poster, and the loop plays in the case study instead.
  */
 import { gsap, ScrollTrigger, revealOnScroll, countUp } from '../core/motion.js';
+import { workHref } from '../data/addresses.js';
 import { projects, liveMetrics } from '../data/projects.js';
 import pieces from '../data/pieces.json';
 import { esc, icons } from '../core/util.js';
@@ -94,7 +95,7 @@ const metaMarkup = (p, { role = false } = {}) => `
   </p>`;
 
 const caseLink = (p, cls = 'btn btn-ghost') => `
-  <a class="${cls}" href="#/project/${esc(p.id)}" aria-label="Read the ${esc(shortTitle(p))} case study">
+  <a class="${cls}" href="${esc(workHref(p.id))}" aria-label="Read the ${esc(shortTitle(p))} case study">
     <span>Read case study</span><span class="btn-icon">${icons.arrowRight}</span>
   </a>`;
 
@@ -167,7 +168,7 @@ function pieceMarkup(p) {
       <div class="plate">
         <span class="plate-num num">${p.num}</span>
         <div class="plate-body">
-          <h4 class="plate-title"><a href="#/project/${esc(p.id)}">${esc(head)}${tail}</a></h4>
+          <h4 class="plate-title"><a href="${esc(workHref(p.id))}">${esc(head)}${tail}</a></h4>
           <p class="plate-note">${esc(p.blurb ?? p.short)}</p>
           <p class="plate-medium">${esc(p.tags.join(', '))}</p>
           <p class="plate-meta">${meta}</p>
@@ -182,7 +183,7 @@ function pieceMarkup(p) {
 function catalogueMarkup(list) {
   const row = (p) => `
     <li class="cat-row">
-      <a class="cat-link" href="#/project/${esc(p.id)}">
+      <a class="cat-link" href="${esc(workHref(p.id))}">
         <span class="cat-num num">${p.num}</span>
         <span class="cat-title">${esc(p.title)}</span>
         <span class="cat-kind">${esc(p.kind ?? '')}</span>
@@ -354,9 +355,8 @@ export function initProjects({ reduced, tier }) {
 
   const listeners = new AbortController();
   const { signal } = listeners;
-  const openCase = (id) => () => {
-    location.hash = `#/project/${id}`;
-  };
+  // A picture opens what its stage's link does (project-detail.js has the click).
+  const openCase = (id) => () => section.querySelector(`.stage[data-id="${CSS.escape(id)}"] .proj-actions a`)?.click();
 
   // Stages. A diorama draws while its stage is on screen, unless its visitor
   // paused it.

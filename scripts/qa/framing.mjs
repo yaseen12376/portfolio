@@ -15,6 +15,7 @@
  */
 import { join } from 'node:path';
 
+import { workHref } from '../../src/data/addresses.js';
 import { OUT, SOFTWARE_GL, args, launch, watchConsole } from './lib.mjs';
 
 const opts = args();
@@ -98,7 +99,7 @@ for (const w of [1024, 1440, 1920]) {
   if (w === 1440) {
     // Each one's case study, then full screen.
     for (const id of ids) {
-      await page.evaluate((pid) => (location.hash = `#/project/${pid}`), id);
+      await page.$eval(`#work-catalogue a[href="${workHref(id)}"]`, (a) => a.click());
       const live = await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', hero, { timeout: 30000 }).then(() => true).catch(() => false);
       check(`case ${id} 1440: goes live`, live);
       if (live) {

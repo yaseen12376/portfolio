@@ -6,6 +6,17 @@ import { closest, readable } from '../../src/data/closest.js';
 
 const WANT = {
   // a slip in a project's address
+  '/work/atendance': 'attendance',
+  '/work/attendence/': 'attendance',
+  '/work/attendance-system': 'attendance',
+  '/work/constuctsafe': 'constructsafe',
+  '/work/ppe': 'constructsafe',
+  '/work/fin-mind': 'finmind',
+  '/work/retial-analytics': 'retail-analytics',
+  '/work/mission-builder/': 'mission-builder-3d',
+  '/work/AirDraw/': 'airdraw',
+  '/work/couriers.html': 'courier',
+  // or in the one it had before
   '/project/atendance': 'attendance',
   '/project/attendence/': 'attendance',
   '/project/attendance-system': 'attendance',
@@ -35,6 +46,9 @@ const WANT = {
   '/about-me': 'About',
   '/contcat': 'Contact',
   '/projects': 'All work',
+  '/works': 'All work',
+  '/my-work': 'All work',
+  '/work/about': 'About',
   '/portfolio/': 'All work',
   '/experiance': 'Experience',
   '/skills': 'Toolkit',
@@ -45,6 +59,8 @@ const WANT = {
   '/asdfghjkl': null,
   '/project/': null,
   '/project/system': null,
+  '/work/system': null,
+  '/work/asdfghjkl/': null,
   '/blog': null,
   '/login': null,
   '/wp-admin/setup.php': null,
