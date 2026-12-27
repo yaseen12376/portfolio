@@ -76,7 +76,10 @@ import { JAR, ROOT, SOFTWARE_GL, args, caseOpen, gpuName, is3d, launch, liveJarI
 
 const opts = args();
 const CYCLES = Number(opts.cycles ?? 5);
-const q = opts.cal ? '?3d=cal' : '?3d=force';
+// --q name=value: more for the page's address.
+const more = opts.q ? String(opts.q) : '';
+const q = `${opts.cal ? '?3d=cal' : '?3d=force'}${more && `&${more}`}`;
+const bare = more && `?${more}`; // (where the page decides about 3D itself)
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -116,11 +119,35 @@ const chosen = (list) => (ids ? list.filter((id) => ids.includes(id)) : list);
 
 const { browser, context } = await launch();
 const page = await context.newPage();
-// Room for him beside a case study's jar, and a window with none (case-cameo.js: from 1080 px).
+// Room for him beside a case study's jar, and a window with none (case-him.js: from 1080 px).
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 1060, height: 900 };
 await page.setViewportSize(WIDE);
 const errors = watchConsole(page);
+// A tab that has died, or hangs, answers nothing any more, and the run would wait for it for ever: it ends, and says so.
+page.on('crash', () => (console.log('FAIL the tab crashed (out of memory?)'), process.exit(2)));
+let silent = 0;
+setInterval(async () => {
+  const answer = page.evaluate(() => 1).catch(() => 1); // (on its way to another page: alive)
+  silent = (await Promise.race([answer, new Promise((ok) => setTimeout(ok, 9000, 0))])) ? 0 : silent + 1;
+  // (Not sooner: partPixels() below looks at ten thousand points in one go, over 20 s with the largest models.)
+  if (silent > 9) console.log('FAIL the tab hangs: no answer for 90 s'), process.exit(2);
+}, 10000).unref();
+// --why: the moment it stops answering, which line it is in (an endless loop fills its memory within ten seconds, and then nobody can ask).
+if (opts.why) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Debugger.enable');
+  let asked = 0;
+  cdp.on('Debugger.paused', (e) => {
+    console.log('     stuck in', e.callFrames.slice(0, 9).map((f) => `${f.functionName || '(nameless)'}:${f.location.lineNumber + 1}`).join(' < '));
+    cdp.send('Debugger.resume').catch(() => {});
+  });
+  setInterval(async () => {
+    const answer = page.evaluate(() => 1).catch(() => 1);
+    if (await Promise.race([answer, new Promise((ok) => setTimeout(ok, 1800, 0))]) || asked++ > 5) return;
+    cdp.send('Debugger.pause').catch(() => {});
+  }, 2000).unref();
+}
 // Every request for a piece's loop, to prove they are fetched on hover only.
 const loops = [];
 page.on('request', (r) => {
@@ -559,7 +586,7 @@ async function shelf() {
       const b = e.getBoundingClientRect();
       return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
     });
-    const px = await rgb(await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.h }, style: '.sh-him { opacity: 0 !important; transition: none !important; }' }), 100, 100);
+    const px = await rgb(await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.h }, style: '.sh-him, .sl-hall { opacity: 0 !important; transition: none !important; }' }), 100, 100);
     const sum = [0, 0, 0];
     let k = 0;
     for (const [x0, y0] of [[6, 6], [88, 6], [6, 88], [88, 88]]) {
@@ -798,7 +825,7 @@ async function partNow(part, at, pg = page) {
 
 // The glass comes off in two ways, and what is asked for is the same in both.
 // With a mouse, at full motion and from 1080 px, he stands beside the jar and
-// does it by hand (src/sections/case-cameo.js): 8.8 s to take it across, stand
+// does it by hand (src/sections/case-him.js): 8.8 s to take it across, stand
 // it at his side and open a hand to the model, 6.3 s to put it back. Without
 // him it rises by itself (src/three/scenes/piece.js), out of the frame in 1.2 s
 // and down again in 1.4. How long each may take, in ms: about twice that for
@@ -825,7 +852,7 @@ function himUntil(what, timeout) {
         if (w === 'ready') return !h.away && h.alpha > 0.98 && h.has_('lift') && !h.script && !h.want && !h.holds;
         if (w === 'takes') return h.script?.what === 'off';
         if (w === 'holds') return h.holds && !h.script && !h.away;
-        return h.away && h.canvas.style.visibility === 'hidden';
+        return h.away && (h.canvas ?? h.all.canvas).style.visibility === 'hidden'; // (the new one's: two layers)
       },
       what,
       { timeout, polling: 50 }
@@ -860,7 +887,8 @@ const glassBox = () =>
       box.top = Math.min(box.top, py);
       box.bottom = Math.max(box.bottom, py);
     }
-    const his = slot.media.parentElement.querySelector('.cc-him canvas');
+    // (The glass isn't in his pictures: the jar's own canvas goes on, wider, to where he stands it.)
+    const his = slot.media.querySelector('canvas.media-3d-wide');
     if (!his) return { ...box, inView: false, lit: 0 };
     const r = his.getBoundingClientRect();
     // (A box round a round thing is a little larger than it.)
@@ -868,7 +896,10 @@ const glassBox = () =>
     const k = his.width / r.width;
     const w = Math.round(((box.right - box.left) / 2) * k);
     const h = Math.round((box.bottom - box.top) * k);
-    const d = his.getContext('2d').getImageData(Math.round((box.left - r.left) * k), Math.round((box.top - r.top) * k), w, h).data;
+    // (From a copy: reading the page's own canvas would slow it down from then on.)
+    const copy = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    copy.drawImage(his, -Math.round((box.left - r.left) * k), -Math.round((box.top - r.top) * k));
+    const d = copy.getImageData(0, 0, w, h).data;
     let lit = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i] > 24) lit++;
     const { visibility, opacity } = getComputedStyle(his);
@@ -1245,7 +1276,7 @@ async function jarChecks(id, p) {
 
   // The same jar in a window with no room for him: the glass on its own.
   await page.setViewportSize(NARROW);
-  const gone = await page.waitForFunction(() => !document.querySelector('#project-detail .pd-piece .cc-him'), null, { timeout: 5000 }).then(() => true).catch(() => false);
+  const gone = await page.waitForFunction(() => [...document.querySelectorAll('#project-detail .cr-him')].every((e) => e.closest('.pd-next')), null, { timeout: 5000 }).then(() => true).catch(() => false);
   const pull = await onJar(page, (slot) => slot.rig.pull);
   check(`${id}: in a window ${NARROW.width} px wide he isn't there, and the jar is seen from as near as without him`, gone && pull === 1, `${gone ? 'gone' : 'still there'}, seen from ${pull} times as far`);
   await domeChecks(id, p, false);
@@ -1347,7 +1378,7 @@ async function reducedChecks(id) {
   const got = [];
   pg.on('request', (r) => is3d(r.url()) && got.push(new URL(r.url()).pathname));
   // No ?3d=force: the gate decides as it would for this visitor.
-  await pg.goto(`${opts.url}/#/project/${id}`);
+  await pg.goto(`${opts.url}/${bare}#/project/${id}`);
   const open = await caseOpen(pg, id, 15000);
   await pg.waitForTimeout(3000);
   const play = `${JAR} .media-3d-play`;
@@ -1396,7 +1427,7 @@ async function phoneChecks() {
   const ph = await phoneCtx.newPage();
   const phoneErrors = watchConsole(ph);
   // No ?3d=force: the gate decides as it would on a phone.
-  await ph.goto(`${opts.url}/`);
+  await ph.goto(`${opts.url}/${bare}`);
   await ph.waitForLoadState('load');
   await ph.waitForFunction(() => window.__portfolio?.lenis, null, { timeout: 15000 });
   await ph.waitForTimeout(1500);
@@ -1410,7 +1441,9 @@ async function phoneChecks() {
     );
 
   const size = await ph.evaluate(() => ({ h: document.documentElement.scrollHeight, hero: document.querySelector('#hero').offsetHeight / innerHeight }));
-  check('phone: the page is under 13,000 px', size.h < 13000, `${size.h} px, ${(size.h / 844).toFixed(1)} screens`);
+  // (He stands in About, Experience and Contact there too, and that takes room.)
+  const long = 14500;
+  check(`phone: the page is under ${long.toLocaleString('en')} px`, size.h < long, `${size.h} px, ${(size.h / 844).toFixed(1)} screens`);
   check('phone: the hero runs at most 2.6 screens', size.hero <= 2.6, `${size.hero.toFixed(2)} screens`);
 
   const stages = await ph.$$eval('#work-stages .stage', (ss) =>

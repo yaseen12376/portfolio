@@ -140,8 +140,7 @@ await stillsOnly('Save-Data', {
   noLoops: true,
   init: () => Object.defineProperty(navigator, 'connection', { value: { saveData: true, effectiveType: '4g', addEventListener() {} }, configurable: true }),
 });
-// (Nor WebGPU: graphics that can't do the one can't do the other, and the
-// hero's live face asks for that by itself, src/hero-live/capable.js.)
+// (Nor WebGPU: graphics that can't do the one can't do the other.)
 await stillsOnly('no WebGL2', {
   init: () => {
     Object.defineProperty(Navigator.prototype, 'gpu', { value: undefined, configurable: true });

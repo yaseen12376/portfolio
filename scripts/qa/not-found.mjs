@@ -46,7 +46,7 @@ const lost = (p) => p.waitForSelector('.pd-lost .nf-match', { timeout: 20000 });
 const closed = (p) => p.waitForFunction(() => !document.body.classList.contains('detail-open'), null, { timeout: 8000 }).catch(() => {});
 const still = (p) => p.waitForTimeout(900); // (the page is put back where it belongs over a few frames)
 /** What only a mouse at full motion gets. */
-const MORE = ['canvas', '.cc-him', '.media-3d-play', '.nf-lift:not([hidden])'].map((s) => `.pd-lost ${s}`).join();
+const MORE = ['canvas', '.cr-him', '.media-3d-play', '.nf-lift:not([hidden])'].map((s) => `.pd-lost ${s}`).join();
 const HOME = /^Sheik Ahmed Yaseen \|/;
 
 /** One visitor. `calm`: at reduced motion (what is asked is where they get to, not how). */
@@ -174,7 +174,7 @@ visit('phone', PHONE, async (p, { got }) => {
     card: Math.round(document.querySelector('.nf-match').getBoundingClientRect().bottom),
   }), MORE);
   check('phone: the jar is a still, without him', s.still && !s.more, JSON.stringify(s));
-  check('phone: none of his files, nor the live jar', !got.some((u) => /case-cameo|\/live\//.test(u)), got.filter((u) => /case-cameo|\/live\//.test(u)).join(' '));
+  check('phone: none of his files, nor the live jar', !got.some((u) => /him\/case|\/live\//.test(u)), got.filter((u) => /him\/case|\/live\//.test(u)).join(' '));
   check('phone: the match is on the first screen', s.card <= 844 && s.over <= 0, JSON.stringify(s));
 });
 
@@ -197,17 +197,17 @@ visit('him', DESK, async (p, { got }) => {
   await lost(p);
   check('no glimpse of the home page first', await p.evaluate(() => getComputedStyle(document.querySelector('#main-content')).display === 'none'));
   await p.waitForFunction(() => document.querySelector('.pd-lost .media').dataset['3d'] === 'live', null, { timeout: 40000 });
-  await p.waitForFunction(() => document.querySelector('.cc-him canvas')?.style.opacity === '1', null, { timeout: 40000 });
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('.cr-him canvas') ?? document.body).visibility === 'visible' && !!document.querySelector('.cr-him canvas'), null, { timeout: 40000 });
   check('he is there, by the live jar', true);
   check('the hints for a full jar stay away', (await p.locator('.piece-hint.is-in, .piece-spot').count()) === 0);
-  check('lifting it is not fetched before it is wanted', !got.some((u) => /case-cameo\/lift/.test(u)));
+  check('lifting it is not fetched before it is wanted', !got.some((u) => /him\/case\/lift/.test(u)));
   const words = await p.evaluate(() => {
-    const him = document.querySelector('.cc-him').getBoundingClientRect();
-    return Math.round(him.left - Math.max(...['.pd-title', '.nf-match'].map((s) => document.querySelector(s).getBoundingClientRect().right)));
+    const him = document.querySelector('.cr-him').getBoundingClientRect();
+    return Math.round(him.left - Math.max(...['.pd-short', '.nf-match'].map((s) => document.querySelector(s).getBoundingClientRect().right)));
   });
-  check('he stands clear of the words', words > -160, `${words} px`); // (his picture has room round him)
+  check('he stands clear of the words', words > -80, `${words} px`); // (his picture has room round him)
   // (Listening first: from this computer the file can be there before the pointer is.)
-  const [came] = await Promise.all([p.waitForResponse((r) => /case-cameo\/lift/.test(r.url()), { timeout: 30000 }), p.hover('.nf-lift')]);
+  const [came] = await Promise.all([p.waitForResponse((r) => /him\/case\/lift/.test(r.url()), { timeout: 30000 }), p.hover('.nf-lift')]);
   const lift = await came.finished();
   check('a pointer on it fetches that', lift === null, String(lift));
   await p.waitForTimeout(600);
@@ -223,7 +223,7 @@ visit('him', DESK, async (p, { got }) => {
   await p.click('.nf-more a[href="/"]');
   await closed(p);
   await p.waitForTimeout(500);
-  check('leaving in the middle of it leaves nothing behind', (await p.locator('.cc-him').count()) === 0);
+  check('leaving in the middle of it leaves nothing behind', (await p.locator('.cr-him').count()) === 0);
 });
 
 const only = opts.only ? String(opts.only).split(',') : null;
