@@ -3,7 +3,7 @@
  *
  *   node scripts/publish-him.mjs [hero about …]      (all of them, or these)
  *
- * The packers (scripts/blender/character/anim/pack_*.py, build_shelf_glass.py,
+ * The packers (scripts/blender/character/anim/pack_*.py,
  * make-tab-faces.mjs) write to build/assets/character/, which is not in the
  * repository. Most of it goes over as it is. Rows of single pictures (the
  * Hero, About, his looks) go a second to a file (src/character/clip-parts.js):
@@ -60,21 +60,27 @@ const SECTIONS = {
     const info = JSON.parse(readFileSync(join(FROM, 'hero/hero.json'), 'utf8'));
     const { opening, count, look } = info;
     const layer = (k, size) => pictures(`hero/${size}${k}`, 'f', { first: k === 'him' ? 1 : opening + 1 });
+    // The room at half its width, where that is all there is to see (anim/pack_hero_small.py).
+    const least = (f) => (existsSync(join(FROM, f.replace('hero/', 'hero/half/'))) ? f.replace('hero/', 'hero/half/') : f);
     for (const size of ['', 'small/']) {
       const [him, set, front] = ['him', 'set', 'front'].map((k) => layer(k, size));
       const order = size ? halfFirst(count - opening) : set.map((_, i) => i);
       row([...him.slice(0, opening), ...order.map((k) => him[opening + k])], `hero/${size}him`);
-      row(order.map((k) => set[k]), `hero/${size}set`);
+      row(order.map((k) => (size ? set[k] : least(set[k]))), `hero/${size}set`);
       row(order.map((k) => front[k]), `hero/${size}front`);
       for (const k of ['look', ...Object.keys(look.clips)]) row(pictures(`hero/${size}${k}`), `hero/${size}${k}`);
       // Where he comes to rest, on its own: with reduced motion that is all there is.
       Object.entries({ him: him[opening], set: set[0], front: front[0] }).forEach(([k, f]) => copy(f, `hero/${size}still/${k}.webp`));
     }
+    for (const k of ['him', 'set', 'front']) row(pictures(`hero/tiny/${k}`, 'f', { first: opening + 1 }), `hero/tiny/${k}`);
     for (const k of Object.keys(look.places)) copy(`hero/look/flow_${k}.webp`, `hero/look/flow_${k}.webp`);
     for (const f of ['seen_end.webp', 'poster.webp']) copy(`hero/${f}`, `hero/${f}`);
     // The room fills its picture; he and what is in front of him are mostly nothing, and that is not worth sending to the graphics card.
+    // How its layers go from one step to the next (scripts/hero_between.py).
+    for (const k of ['set', 'him', 'front']) copy(`hero/between_${k}.webp`, `hero/between_${k}.webp`);
+    const between = JSON.parse(readFileSync(join(FROM, 'hero/between.json'), 'utf8'));
     const [him, front] = await Promise.all(['him', 'front'].map((k) => parts(layer(k, ''), layer(k, 'small/'))));
-    writeFileSync(join(TO, 'hero/hero.json'), JSON.stringify({ ...info, filled: { him, front } }));
+    writeFileSync(join(TO, 'hero/hero.json'), JSON.stringify({ ...info, filled: { him, front }, between }));
   },
   about() {
     const { pieces, look } = JSON.parse(readFileSync(join(FROM, 'about/about.json'), 'utf8'));
@@ -87,14 +93,18 @@ const SECTIONS = {
     }
     row(pictures('about/look'), 'about/look');
     for (const k of Object.keys(look.places)) copy(`about/look/flow_${k}.webp`, `about/look/flow_${k}.webp`);
-    for (const f of ['about.json', 'cam.json', 'cam.mp4', 'cam.webp', 'room']) copy(`about/${f}`, `about/${f}`);
+    for (const f of ['about.json', 'cam.json', 'cam.mp4', 'cam.webm', 'cam.webp', 'room']) copy(`about/${f}`, `about/${f}`);
   },
   toolkit() {
     for (const f of readdirSync(join(FROM, 'toolkit')).filter((f) => f !== 'look')) copy(`toolkit/${f}`, `toolkit/${f}`);
     row(pictures('toolkit/look'), 'toolkit/look');
     for (const f of ['flow_ready.webp', 'ready.webp']) copy(`toolkit/look/${f}`, `toolkit/look/${f}`);
   },
-  ...Object.fromEntries(['case', 'contact', 'experience', 'shelf', 'stage', 'tab', 'work'].map((k) => [k, () => copy(k, k)])),
+  shelf() {
+    // (glass/: what the old films of the jars let through of him. They are live now, and see-through.)
+    for (const f of readdirSync(join(FROM, 'shelf')).filter((f) => f !== 'glass')) copy(`shelf/${f}`, `shelf/${f}`);
+  },
+  ...Object.fromEntries(['case', 'contact', 'experience', 'stage', 'tab', 'work'].map((k) => [k, () => copy(k, k)])),
 };
 
 const asked = process.argv.slice(2);

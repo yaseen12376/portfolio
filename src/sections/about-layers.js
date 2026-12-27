@@ -91,7 +91,10 @@ class System {
       return { ...s, i, sheet, inner, label: name, x: 0, v: 0, up: 0, uv: 0 };
     });
     const on = (key) => this.sheets.find((s) => s.key === key).inner;
-    this.film = Object.assign(el('video', 'al-film'), { muted: true, playsInline: true, loop: true, preload: 'auto', src: asset(`${DIR}/cam.mp4`), poster: asset(`${DIR}/cam.webp`), disablePictureInPicture: true });
+    this.film = el('video', 'al-film');
+    // (The WebM is unpacked by the browser, not by the graphics chip, whose decoder holds up every picture for 0.1 s when it is shut down: pack_about.py.)
+    const kind = this.film.canPlayType('video/webm; codecs="vp9"') ? 'webm' : 'mp4';
+    Object.assign(this.film, { muted: true, playsInline: true, loop: true, preload: 'auto', src: asset(`${DIR}/cam.${kind}`), poster: asset(`${DIR}/cam.webp`), disablePictureInPicture: true });
     on('cameras').prepend(this.film, el('span', 'al-cam', '<i></i>cam 01 · entrance'));
     this.draw = Object.fromEntries(['model', 'tracking'].map((k) => {
       const c = el('canvas', 'al-draw');
