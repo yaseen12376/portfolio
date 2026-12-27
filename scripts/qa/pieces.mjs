@@ -7,12 +7,12 @@
  *     (what the page reads) agrees with public/pieces/manifest.json
  *  2. every file the page asks for is there and within its budget (the
  *     budgets are read from scripts/build-pieces.mjs, so there is one list)
- *  3. a poster's backdrop is the page colour, #09090b, to within one level,
- *     so the frameless tile has no visible edge
- *  4. each loop, decoded as a browser decodes it (BT.709, limited range):
- *     its backdrop is the page colour too, and its seam is invisible, the
- *     step from the last frame to the first no bigger than an ordinary step
- *     from one frame to the next
+ *  3. a poster is see-through: nothing at its edges, solid where the jar
+ *     stands, and half-way in its glass
+ *  4. each film, decoded as a browser decodes it (BT.709, limited range):
+ *     its backdrop is the page colour, and its seam is invisible, the step
+ *     from the last frame to the first no bigger than an ordinary step from
+ *     one frame to the next, but for what the packing makes of it
  *  5. each live jar (the case study's): its files are there and within
  *     budget, its scene.json is the version the page asks for and describes
  *     the jar, its material tracks and its page hook (src/three/pieces/)
@@ -117,7 +117,7 @@ for (const id of ids) {
     continue;
   }
   const dir = join(PUBLIC, id);
-  const files = ['poster-720.webp', 'poster-1080.webp', ...(m.frames > 0 ? ['loop-720.webm', 'loop-720.mp4', 'loop-1080.webm', 'loop-1080.mp4'] : [])];
+  const files = ['poster-720.webp', 'poster-1080.webp', ...(m.frames > 0 ? ['loop-720.webm', 'loop-720.mp4'] : [])];
   const absent = files.filter((f) => !existsSync(join(dir, f)));
   const over = [];
   for (const f of files.filter((x) => !absent.includes(x))) {
@@ -127,17 +127,20 @@ for (const id of ids) {
   check(`${id}: all ${files.length} files present and within budget`, absent.length === 0 && over.length === 0, [...absent.map((f) => `missing ${f}`), ...over].join(', '));
 
   for (const f of ['poster-720.webp', 'poster-1080.webp'].filter((x) => !absent.includes(x))) {
-    const { data, info } = await sharp(join(dir, f)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    const c = corners(data, info.width);
-    // (WebP's own rounding scatters a pixel here and there by a level or two.)
-    check(`${id}: ${f} backdrop is the page colour`, info.width === info.height && off(c.mean) <= 0.5 && c.worst <= 2, `mean ${fmt(c.mean)}, worst pixel ${c.worst} off`);
+    const { data, info } = await sharp(join(dir, f)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const n = info.width;
+    const alpha = (x, y) => data[(Math.round(y * n) * n + Math.round(x * n)) * 4 + 3];
+    let edge = 0;
+    for (let i = 0; i < n; i++) for (const [x, y] of [[i, 0], [i, n - 1], [0, i], [n - 1, i]]) edge = Math.max(edge, data[(y * n + x) * 4 + 3]);
+    const [plinth, glass] = [alpha(0.4, 0.83), alpha(0.5, 0.22)];
+    check(`${id}: ${f} is see-through round the jar and in its glass`, n === info.height && edge === 0 && plinth > 250 && glass > 8 && glass < 200, `edge ${edge}, plinth ${plinth}, glass ${glass}`);
   }
 
   if (m.frames > 0) {
     const N = m.frames;
     const mid = Math.floor(N / 2);
     const picks = [0, 1, mid, mid + 1, N - 2, N - 1];
-    for (const f of ['loop-720.webm', 'loop-720.mp4', 'loop-1080.webm', 'loop-1080.mp4'].filter((x) => !absent.includes(x))) {
+    for (const f of ['loop-720.webm', 'loop-720.mp4'].filter((x) => !absent.includes(x))) {
       const size = 240;
       const fr = await decode(join(dir, f), picks, size).catch((e) => e);
       if (fr instanceof Error || fr.some((x) => x.length !== size * size * 3)) {
@@ -149,7 +152,9 @@ for (const id of ids) {
       check(`${id}: ${f} backdrop decodes to the page colour`, off(c.mean) <= 1.2 && c.worst <= 2, `mean ${fmt(c.mean)}, worst pixel ${c.worst} off`);
       const steps = [step(fr[0], fr[1]), step(fr[2], fr[3]), step(fr[4], fr[5])];
       const seam = step(fr[5], fr[0]);
-      const limit = Math.max(...steps) * 1.25 + 0.2;
+      // (The first picture is packed whole and the last as what changed since: up to a level apart where the pictures they
+      // were made of are as near as any two. A jump in the turn itself is several levels.)
+      const limit = Math.max(...steps) * 1.25 + 1;
       check(`${id}: ${f} loops without a visible seam`, seam <= limit, `seam ${seam.toFixed(2)}, steps ${steps.map((s) => s.toFixed(2)).join('/')}`);
     }
   }

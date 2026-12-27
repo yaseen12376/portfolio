@@ -125,7 +125,8 @@ function detailMarkup(p) {
         ${room ? cameoKit.titleMarkup(p) : `<h1 class="pd-title">${esc(p.title)}</h1>`}
         <p class="pd-short">${esc(p.short)}</p>`;
   // A diorama gets the full width (its explorer sits under it); a piece sits
-  // beside the words, turning until paused. Both are frameless.
+  // beside the words, turning until paused: live, or, where it isn't live by
+  // itself (a phone), on film till it is asked for. Both are frameless.
   const head = p.scene3d
     ? `<header class="pd-head">${words}</header>
       <div class="pd-hero-media">${mediaMarkup(p, { eager: true, shape: 'hero' })}</div>
@@ -133,7 +134,7 @@ function detailMarkup(p) {
     : `<header class="pd-head pd-head-split">
         <div class="pd-head-text">${words}</div>
         <figure class="pd-piece pd-hero-media">
-          ${mediaMarkup(p, { eager: true, size: desktop() ? 1080 : 720 })}
+          ${mediaMarkup(p, { eager: true, size: desktop() ? 1080 : 720, film: !room && !(livePiece(p) && mode3d(document.documentElement.dataset.tier || detectTier()) === 'auto') })}
           <button class="pd-hold" type="button" hidden><span class="hold-icon" aria-hidden="true"></span><span class="pd-hold-label">Pause</span></button>
         </figure>
       </header>
@@ -179,18 +180,17 @@ const reducedMotion = isReducedMotion;
 const desktop = () => window.matchMedia('(min-width: 900px)').matches;
 
 /**
- * A piece's loop plays in its case study on every device (the shelf only
- * plays it under a mouse), with Pause beside it. Reduced motion and Save-Data
- * keep the poster. Once the jar is live, Pause holds the live jar instead
- * (its loop is stopped under the canvas by then).
+ * A piece turns in its case study on every device, with Pause beside it: live,
+ * or on film till it is. Reduced motion and Save-Data keep the still. Once the
+ * jar is live, Pause holds the live jar (its film is stopped by then).
  */
 let pieceHeld = false;
 function playPiece(el, media) {
   pieceHeld = false;
   const btn = el.querySelector('.pd-hold');
-  if (!btn || !media?.querySelector('video') || reducedMotion() || navigator.connection?.saveData === true) return;
+  if (!btn || !media || reducedMotion() || navigator.connection?.saveData === true) return;
   const label = btn.querySelector('.pd-hold-label');
-  btn.hidden = false;
+  btn.hidden = !media.querySelector('video');
   btn.addEventListener('click', () => {
     pieceHeld = !pieceHeld;
     btn.classList.toggle('is-held', pieceHeld);
@@ -205,15 +205,28 @@ function playPiece(el, media) {
 }
 
 /**
- * The live jar took over from the loop at the loop's own pose (gate.js passes
+ * The live jar took over, from the film at the film's own pose (gate.js passes
  * loopPhase). It keeps the Pause state, and once its canvas has faded in over
- * the video (0.7 s in style.css) the video stops: nothing decodes unseen.
+ * the film (0.7 s in style.css) that stops: nothing decodes unseen.
  */
 function pieceWentLive(slot, media) {
   slot.controller?.hold?.(pieceHeld);
+  const btn = media.parentElement?.querySelector('.pd-hold');
+  if (btn && !reducedMotion()) btn.hidden = false;
   setTimeout(() => {
     if (slot.live && media.isConnected) holdMedia(media);
   }, 1000);
+}
+
+/** A jar as it stands on the shelf now, turned as it was left: what its case study shows till its own is live. */
+function stillOf(media) {
+  const live = media?.matches('.media-piece.is-3d-live') && media.querySelector('canvas.media-3d');
+  if (!live?.width) return null;
+  const c = document.createElement('canvas');
+  c.className = 'media-still';
+  [c.width, c.height] = [live.width, live.height];
+  c.getContext('2d').drawImage(live, 0, 0);
+  return c;
 }
 
 const detail = () => document.querySelector('#project-detail');
@@ -374,6 +387,7 @@ function show(p, { push }) {
   const scrollY = isOpen ? history.state?.scrollY ?? 0 : window.scrollY;
   const sourceMedia = !isOpen ? main().querySelector(`.media[data-id="${p.id}"]`) : null;
   const resume = snapshot3d(sourceMedia);
+  const still = stillOf(sourceMedia);
   const from = sourceMedia?.getBoundingClientRect() ?? null;
   if (!isOpen) returnFocus = document.activeElement;
 
@@ -400,6 +414,7 @@ function show(p, { push }) {
     window.scrollTo(0, 0);
     const media = el.querySelector('.pd-hero-media .media');
     const jar = livePiece(p);
+    if (still && jar && media?.classList.contains('media-piece')) media.classList.add('has-still'), media.append(still);
     cameo = cameoKit?.caseCameo?.(el, { jar: !!media?.classList.contains('media-piece'), lost }) ?? null;
     resizeScroll();
     ScrollTrigger.refresh();

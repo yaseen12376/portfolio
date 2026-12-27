@@ -120,7 +120,7 @@ export async function framePNG(page) {
  */
 export function is3d(url) {
   const path = new URL(url).pathname;
-  if (/\/src\/three\/(gate|pace)\.js$|\/poster[^/]*\.webp$/.test(path)) return false;
+  if (/\/src\/three\/(gate|pace)\.js$|\/(poster[^/]*|stage)\.webp$/.test(path)) return false;
   // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
   return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
 }
@@ -185,9 +185,10 @@ export const onJar = (page, fn, arg = null) =>
  * The jar as the poster shows it: held (it neither turns by itself nor plays
  * the model's motion), at turn 0 and clip time 0, the glass down, and only
  * its canvas showing (no feathered edge, dots, hint, caption or Pause, and
- * not the poster or loop under it), at the engine's best quality step.
- * Returns { png: the box as a PNG, stepped: the step the engine had taken
- * itself to (0: none), quality: the step at the shot }.
+ * not the still under it), at the engine's best quality step.
+ * Returns { png: the box as a PNG, poster: the same with its still in the
+ * canvas's place, stepped: the step the engine had taken itself to (0: none),
+ * quality: the step at the shot }.
  */
 export async function jarAtPoster(page) {
   await page.mouse.move(2, 2); // the view leans toward a pointer resting on it
@@ -231,8 +232,10 @@ export async function jarAtPoster(page) {
   });
   const png = await page.locator(JAR).screenshot();
   const quality = await page.evaluate(() => window.__three?.quality ?? 0);
+  await page.addStyleTag({ content: `${JAR} > canvas.media-3d.media-3d.media-3d { visibility: hidden !important; } ${JAR} > img:not(.a.b.c) { visibility: visible !important; opacity: 1 !important; transition: none !important; }` });
+  const poster = await page.locator(JAR).screenshot();
   await page.evaluate(() => window.__three.hold(false));
-  return { png, stepped, quality };
+  return { png, poster, stepped, quality };
 }
 
 // ---------------------------------------------------------------- image maths

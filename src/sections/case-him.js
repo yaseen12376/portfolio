@@ -45,7 +45,6 @@ export const PULL = 1.3255;
 
 const SOON = 0.9; // s he stands there before he presents it
 const SETTLE = 0.7; // s he stands by the arrow before he shows you on
-const CLEARS = 18; // frames, from where he lifts the glass off its base, in which it stops bending what is in it
 const SEEN = { present: 'case-presented', next: 'case-next' }; // once a visit
 const LEAST = 360; // px: a smaller box than this and he would be a toy
 
@@ -116,11 +115,9 @@ export function roomMarkup(p) {
   if (!name || !got || !caseCameoWanted()) return '';
   const line = (l) => `<span class="cr-line">${l.split('|').map((s) => `<span class="cr-part">${esc(s)}</span>`).join('')}</span>`;
   const img = (k) => `<img class="cr-hall is-${k}" src="${asset(`${HALL}/${k}.webp`)}" alt="" decoding="async">`;
-  // (The jar's still and its loop are on the page's black: what is black in them is let through.)
   return `
     <div class="cr-room" aria-hidden="true">${img('back')}${img('mid')}<div class="cr-shade${got.M.clay ? ' is-clay' : ''}"></div></div>
-    <div class="cr-name" aria-hidden="true">${name.map(line).join('')}</div>
-    <svg class="cr-key" width="0" height="0" aria-hidden="true"><filter id="cr-key" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="1 0 0 0 -0.035  0 1 0 0 -0.035  0 0 1 0 -0.043  3 3 3 0 -0.36"/></filter></svg>`;
+    <div class="cr-name" aria-hidden="true">${name.map(line).join('')}</div>`;
 }
 
 /** The headline: all of it is read out; what the name in the room doesn't say stands under it. */
@@ -266,10 +263,6 @@ class ByTheJar extends HimClips {
     return {
       m: [q[0], q[1], q[2], 0, q[3], q[4], q[5], 0, q[6], q[7], q[8], 0, q[9], q[10], q[11], 1],
       x: i <= c0 ? clamp((i - m0) / (c0 - m0), 0, 1) : i < c1 ? 1 : clamp((m1 - i) / (m1 - c1), 0, 1),
-      // (Gone while it goes straight up, before he tips it: of what a tipped glass bends, the frame holds only scraps.)
-      bend: i <= c0 ? 1 - smooth(m0, m0 + CLEARS, i) : i < c1 ? 0 : smooth(m1 - CLEARS, m1, i),
-      own: true, // (its light is always its own: his pictures have none of it)
-      wall: true, // (nor any of the glass: it goes on mirroring the room once it bends nothing any more)
       alpha: off || this.holds ? this.alpha : 1, // (off its base it comes and goes with him)
       done: !this.want && !off && !this.holds,
     };

@@ -31,9 +31,8 @@
  * quick again; his walk has one pace, the one his legs have.
  *
  * ── Behind glass ────────────────────────────────────────────────────────
- * The jars are pictures. What each hides of him at each step of its turn is a
- * small sheet of masks (scripts/build_shelf_glass.py): behind a jar he is
- * rubbed out where something stands before him, and dulled by the glass.
+ * The jars are live, and see-through (shelf-jars.js): behind them he lies under
+ * them, and is seen through their glass; before them he lies over them.
  *
  * Nothing here takes the pointer: the jars work as they do without him. He is
  * here with a mouse, from 1000 px, at full motion.
@@ -44,7 +43,7 @@ import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { FrameParts, closing, lidsAt } from '../character/frames.js';
 import { ShelfLayers } from './shelf-layers.js';
 
-const BASE = '/him/shelf/'; // (glass/: what each jar hides of him)
+const BASE = '/him/shelf/';
 const WIDE = '(min-width: 1000px)';
 
 const SURE = 0.14; // s the pointer rests on a jar before he goes to it
@@ -55,7 +54,9 @@ const GLANCE = [5, 9]; // s between his looks round at you
 const LOOK = 1.5; // s of one
 const EDGE = 1.3; // units past the screen's edge, where he is out of sight
 const FADE = 22; // frames, behind a jar, in which he's gone, or there
-const BEHIND = 0.35; // units behind the jars' middles: from here on they hide him
+const BEHIND = 0.35; // units behind the jars' middles: from here on they are before him
+const UNDER = 1; // (z-index: between the names in the hall and the jars...)
+const OVER = 4; // (...and over all of it)
 const DUE = 1e-4; // s: a frame this near its time is due
 const HURRY = { out: 2, turn: 2 }; // how much quicker he goes about it when he's wanted
 const FPS = 30; // what he does, but for walking
@@ -135,15 +136,15 @@ class ShelfCameo {
     this.laid = null;
     root.className = 'sh-him';
     root.setAttribute('aria-hidden', 'true');
-    root.innerHTML = '<canvas class="sh-glass"></canvas><canvas class="sh-fig"></canvas>';
-    [this.over, this.canvas] = root.children;
+    root.innerHTML = '<canvas class="sh-glass"></canvas><canvas class="sh-fig"></canvas><canvas class="sh-air"></canvas>';
+    [this.over, this.canvas, this.air] = root.children;
     this.canvas.width = Math.round(M.box[2] * M.px);
     this.canvas.height = Math.round(M.box[3] * M.px);
     // A CPU canvas, as clip-player.js: the compositor would keep every frame.
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.glx = this.over.getContext('2d');
+    this.arx = this.air.getContext('2d');
     shelf.append(root);
-    this.masks = new Map();
     this.layers = new ShelfLayers(this);
 
     this.measure();
@@ -679,11 +680,11 @@ class ShelfCameo {
     c.style.visibility = frame && !this.gone ? 'visible' : 'hidden';
     c.style.opacity = (this.fade * (frame?.a ?? 1)).toFixed(3);
     this.glass();
+    this.line();
     if (!frame || this.gone) return;
     const twin = this.lids && this.frames.get(`${frame.n}b`) ? `${frame.n}b` : null;
-    const behind = frame.y > BEHIND ? this.rows[this.row].jars.filter((j) => Math.abs(j.cx - frame.x) < 0.5 * j.w + 1.6 * u) : [];
-    const turns = behind.map((j) => this.turned(j));
-    const key = `${frame.n}|${twin && this.lids}|${behind.length ? `${frame.x.toFixed(1)}|${turns}` : ''}`;
+    c.style.zIndex = frame.y > BEHIND ? UNDER : OVER;
+    const key = `${frame.n}|${twin && this.lids}`;
     if (key !== this.drawn && this.frames.ready(frame.n)) {
       this.drawn = key;
       const put = (name) => {
@@ -694,39 +695,15 @@ class ShelfCameo {
       put(frame.n);
       if (twin && this.lids === 1) put(twin);
       else if (twin) closing(ctx, M.frames[twin].eyes, this.lids, () => put(twin));
-      const k = M.px / u;
-      ctx.globalCompositeOperation = 'destination-out';
-      behind.forEach((j, q) => {
-        const im = this.mask(j);
-        if (!im) return;
-        const { cols, size } = M.glass;
-        ctx.drawImage(im, (turns[q] % cols) * size + 0.5, Math.floor(turns[q] / cols) * size + 0.5, size - 1, size - 1, (j.cx - j.w / 2 - frame.x - M.box[0] * u) * k, (j.cy - j.w / 2 - frame.oy + M.box[1] * u) * k, j.w * k, j.w * k);
-      });
-      ctx.globalCompositeOperation = 'source-over';
     }
     const breath = 1 + 0.0028 * this.calm * Math.sin((this.t * 2 * Math.PI) / 3.9);
     c.style.transform = `translate3d(${(this.left + frame.x + M.box[0] * u).toFixed(2)}px, ${(frame.oy - M.box[1] * u).toFixed(2)}px, 0) scale(1, ${breath.toFixed(5)})`;
   }
 
-  /** Which of its masks a jar is at: its loop is one turn. */
-  turned(j) {
-    const v = j.m.querySelector('video');
-    const { steps } = this.M.glass;
-    return v && j.m.classList.contains('is-playing') && v.duration ? Math.round((v.currentTime / v.duration) * steps) % steps : 0;
-  }
-
-  mask(j) {
-    const has = this.masks.get(j.id);
-    if (has) return has.complete && has.naturalWidth ? has : null;
-    const im = new Image();
-    im.src = asset(`${BASE}glass/${j.id}.webp`);
-    this.masks.set(j.id, im);
-    return null;
-  }
-
-  /** The glass's answers: it rings, it mists, it gleams, it keeps what is drawn on it. */
+  /** The glass's answers: it rings, it mists, it gleams. */
   glass() {
-    const { over, glx: g, marks, M } = this;
+    const { over, glx: g, M } = this;
+    const marks = this.marks.filter((m) => m.what !== 'pen');
     const j = marks.length && this.jars.get(marks[0].id);
     over.style.visibility = j ? 'visible' : 'hidden';
     if (!j) return;
@@ -788,20 +765,57 @@ class ShelfCameo {
           g.quadraticCurveTo(0, 0, r * Math.sin(t + Math.PI / 2), -r * Math.cos(t + Math.PI / 2));
         }
         g.fill();
-      } else if (m.p.length > 1) {
-        g.globalAlpha = m.done ? 1 - ease(clamp((q - 0.5) / 0.5, 0, 1)) : 1;
-        g.lineJoin = g.lineCap = 'round';
-        g.beginPath();
-        m.p.map(spot).forEach(([x, y], k) => g[k ? 'lineTo' : 'moveTo'](x, y));
-        g.strokeStyle = '#d6c8ff';
-        g.lineWidth = 2.4;
-        g.shadowColor = '#a78bfa';
-        g.shadowBlur = 10;
-        g.stroke();
-        g.stroke();
       }
       g.restore();
     }
+  }
+
+  /** What he draws in the air hangs there, before him: a line of light from his fingertip. */
+  line() {
+    const { air, arx: g, u } = this;
+    const m = this.marks.find((q) => q.what === 'pen' && q.p.length > 1);
+    air.style.visibility = m ? 'visible' : 'hidden';
+    if (!m) return;
+    const j = this.jars.get(m.id);
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    // (Room round all he draws, for its light.)
+    const xs = j.a.tip.slice(j.a.marks.pen, j.a.marks.up + 1);
+    const [x0, x1, y0, y1] = [Math.min(...xs.map((q) => q[0])), Math.max(...xs.map((q) => q[0])), Math.min(...xs.map((q) => q[1])), Math.max(...xs.map((q) => q[1]))];
+    const pad = 0.75;
+    const [w, h] = [(x1 - x0 + 2 * pad) * u, (y1 - y0 + 2 * pad) * u];
+    if (air.width !== Math.round(w * dpr) || air.height !== Math.round(h * dpr)) [air.width, air.height] = [Math.round(w * dpr), Math.round(h * dpr)];
+    air.style.width = `${w}px`;
+    air.style.height = `${h}px`;
+    air.style.transform = `translate3d(${(this.left + j.x + (x0 - pad) * u).toFixed(2)}px, ${(j.oy + (y0 - pad) * u).toFixed(2)}px, 0)`;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const at = m.p.map(([x, y]) => [(x - x0 + pad) * u, (y - y0 + pad) * u]);
+    const q = m.done ? m.t / m.T : 0;
+    g.globalAlpha = 1 - ease(clamp((q - 0.62) / 0.38, 0, 1));
+    g.lineJoin = g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(...at[0]);
+    // (Through the middles between where his finger was in each picture: a line, not a row of corners.)
+    for (let k = 1; k < at.length - 1; k++) g.quadraticCurveTo(...at[k], (at[k][0] + at[k + 1][0]) / 2, (at[k][1] + at[k + 1][1]) / 2);
+    g.lineTo(...at.at(-1));
+    const flash = m.done ? Math.max(0, 1 - m.t / 0.5) : 0; // (it is whole: it lights up)
+    for (const [wide, colour, blur] of [[0.1 + 0.05 * flash, 'rgba(34, 211, 238, 0.3)', 0.32], [0.062, '#22d3ee', 0.16], [0.024, '#eafcff', 0]]) {
+      g.lineWidth = wide * u;
+      g.strokeStyle = colour;
+      g.shadowColor = '#22d3ee';
+      g.shadowBlur = blur * u * dpr;
+      g.stroke();
+    }
+    g.shadowBlur = 0;
+    if (m.done) return;
+    // His fingertip, while it draws.
+    const [x, y] = at.at(-1);
+    const c = g.createRadialGradient(x, y, 0, x, y, 0.2 * u);
+    c.addColorStop(0, 'rgba(234, 252, 255, 0.95)');
+    c.addColorStop(0.3, 'rgba(103, 232, 249, 0.6)');
+    c.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    g.fillStyle = c;
+    g.fillRect(x - 0.2 * u, y - 0.2 * u, 0.4 * u, 0.4 * u);
   }
 
   play() {

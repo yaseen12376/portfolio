@@ -154,13 +154,13 @@ class Engine {
 
   /** Get a slot ready for its first picture, a little a frame. */
   async prepare(slot) {
-    const { scene, camera, controller } = slot;
+    const { scene, camera } = slot;
     // (A canvas's new size waits for all that the graphics card has been asked: least, after a picture.)
     await turn();
     const { w, h } = slot.px;
     const side = slot.side ?? NONE;
     if (w && h) this.ensureCanvas(w + side.x, h + side.y);
-    await prepare(this.post, scene, camera, w + side.x, h + side.y, controller.overlay);
+    await prepare(this.post, scene, camera, w + side.x, h + side.y);
   }
 
   add(slot) {
@@ -239,9 +239,7 @@ class Engine {
     const [W, H] = [w + more.x, h + more.y];
     this.ensureCanvas(w + side.x, h + side.y);
     if (more.x || more.y) slot.camera.setViewOffset(w, h, -more.x, -more.y, W, H);
-    // A scene can draw something over itself that looks through it (a jar's glass).
-    const overlay = slot.controller?.overlay ?? null;
-    this.post.render(slot.scene, slot.camera, W, H, { ...slot.postParams, ...this.qualityPost(), overlay });
+    this.post.render(slot.scene, slot.camera, W, H, { ...slot.postParams, ...this.qualityPost() });
     if (more.x || more.y) slot.camera.clearViewOffset();
     slot.wide?.classList.toggle('is-reaching', more !== NONE);
     // WebGL's origin is bottom-left: the w x h we drew sits at the bottom of
@@ -270,7 +268,7 @@ class Engine {
 
   /**
    * Frames that keep coming late step quality down (KPS adapt()): 1 = lower
-   * pixel density, 2 = no blur (a jar: a coarser look through its glass),
+   * pixel density, 2 = no blur,
    * 3 = density floor (a jar: its shadow map half as fine too). Late is a
    * frame that came more than a display frame and a half after the last
    * (the display's interval: the shortest gap of

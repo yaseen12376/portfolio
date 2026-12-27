@@ -19,6 +19,7 @@ import { getEngine } from './engine.js';
 import { Labels } from './overlays/labels.js';
 import { breathe } from './pace.js';
 import { loadPeople } from './people.js';
+import { allBuilt } from './prepare.js';
 import { loadStage } from './stage.js';
 import { SCENES } from './scenes/index.js';
 import { handOver } from './textures.js';
@@ -33,6 +34,7 @@ const INSETS = {
   card: { t: 0.14, r: 0.03, b: 0.04, l: 0.03 },
   case: { t: 0.04, r: 0.04, b: 0.04, l: 0.04 },
   stage: { t: 0.07, r: 0.07, b: 0.07, l: 0.07 },
+  whole: { t: 0.05, r: 0.02, b: 0.04, l: 0.02 }, // (see-through: it may have all of its box)
 };
 
 /** A jar's base has its shadow on a disc of floor under it, in one mesh with it. In a room of the page's the floor is there already: without the disc. */
@@ -53,7 +55,7 @@ function liftOffFloor(scene) {
 export class Slot {
   /**
    * @param {HTMLElement} media  the .media box
-   * @param {{ id: string, base: string, context: 'stage'|'card'|'case', tier: string, resume?: object,
+   * @param {{ id: string, base: string, context: 'stage'|'card'|'case'|'shelf', tier: string, resume?: object,
    *           meta?: { chapters?: object[], tour?: string[] }, onOpen?: (chapter?: string) => void,
    *           onLive?: (slot: Slot) => void, onToy?: (key: string, value?: string) => void }} opts
    */
@@ -125,6 +127,11 @@ export class Slot {
       if (!lost()) throw e;
     } finally {
       this.engine.making.delete(this);
+      // (Closed while it was made: thrown away now that nothing works on it any more.)
+      if (this.abort.signal.aborted && this.stage) {
+        await allBuilt(this.engine.renderer);
+        this.teardownScene();
+      }
     }
     if (!lost() || this.abort.signal.aborted) return;
     this.engine.add(this);
@@ -135,11 +142,13 @@ export class Slot {
   async make(lost) {
     const { id, base, context, tier, version } = this.opts;
     const piece = !!this.opts.piece;
-    const small = tier !== 'high' || context === 'card-small';
+    // (On the shelf a jar is a hand high, and a dozen stand there: half the detail, a quarter of the memory.)
+    const small = tier !== 'high' || context === 'card-small' || context === 'shelf';
+    this.small = small;
     const [stage, people, mod] = await Promise.all([
       // Live shadows where the view is big enough to show them; a card keeps the
       // baked light and each figure's contact shadow, at half the cost.
-      loadStage(this.engine.renderer, base, { small, signal: this.abort.signal, shadows: context === 'case' ? 2048 : 0, piece, version }),
+      loadStage(this.engine.renderer, base, { small, signal: this.abort.signal, shadows: context === 'shelf' ? 1024 : context === 'case' || piece ? 2048 : 0, piece, version }),
       // A jar has no figures in it.
       piece ? null : loadPeople(),
       (SCENES[id] ?? SCENES._default)(),
@@ -161,7 +170,8 @@ export class Slot {
       ? new CameraRig(stage.data.view, { fixed: true, maxYaw: 0, maxPitch: MathUtils.degToRad(10), parallax: 0.03, pull: this.opts.pull })
       : new CameraRig(stage.data.view, {
           ...(context === 'case' ? { maxYaw: 0.9, maxPitch: 0.25 } : {}),
-          insets: this.opts.insets ?? (context === 'stage' ? INSETS.stage : context === 'case' || !hasChapters ? INSETS.case : INSETS.card),
+          whole: !!this.opts.whole,
+          insets: this.opts.insets ?? (this.opts.whole ? INSETS.whole : null) ?? (context === 'stage' ? INSETS.stage : context === 'case' || !hasChapters ? INSETS.case : INSETS.card),
         });
     this.camera = this.rig.camera;
     this.postParams = { ...stage.data.post, ...(context === 'case' ? stage.data.post?.case : null) };
@@ -199,7 +209,7 @@ export class Slot {
       // QA runs the same scene from other random starts (the bench's ?seed=).
       seed: this.opts.seed,
     });
-    if (this.abort.signal.aborted) return void this.controller.dispose?.();
+    if (this.abort.signal.aborted) return;
     if (this.opts.resume) this.controller.resume?.(this.opts.resume);
     if (hasChapters && this.controller.chapters) {
       this.chapters = new Chapters({ rig: this.rig, list: this.controller.chapters, meta: meta.chapters, tour: meta.tour, context, onEnter: (id) => this.controller.onChapter?.(id) });
@@ -292,11 +302,12 @@ export class Slot {
   }
 
   dpr() {
-    // A jar is one model in a box, and its glass shows every pixel short:
-    // full density on a 2x screen (the quality loop takes it down where the
-    // GPU cannot keep up).
-    const cap = this.opts.context === 'case' ? (this.opts.piece ? 2 : 1.75) : 1.5;
     const q = this.engine.quality;
+    // A jar is one small model that turns: finer than the screen, or the small
+    // print in it would glitter (the quality loop takes it down where the GPU
+    // cannot keep up).
+    if (this.opts.piece) return Math.max(1, Math.min((devicePixelRatio || 1) * [1.6, 1.25, 1.25, 1][q], 2.25));
+    const cap = this.opts.context === 'case' ? 1.75 : 1.5;
     const drop = q >= 3 ? 0.5 : q >= 1 ? 0.25 : 0;
     return Math.max(1, Math.min(devicePixelRatio || 1, cap) - drop);
   }
@@ -571,7 +582,8 @@ export class Slot {
     this.ro.disconnect();
     this.io.disconnect();
     this.engine.remove(this);
-    this.teardownScene();
+    if (this.engine.making.has(this)) this.scene.userData.closing = true; // (load() throws it away)
+    else this.teardownScene();
     this.media.classList.remove('is-3d-live');
     this.canvas.remove();
     this.wide?.remove();

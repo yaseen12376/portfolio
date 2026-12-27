@@ -5,7 +5,9 @@
  *   id      scene id (default _calibration)
  *   w, h    size in device pixels (run the page at devicePixelRatio 1)
  *   still   draw the t = 0 frame only: the frame the posters were rendered at
+ *   clear   on nothing, whole, as on a stage of the page (scripts/stage-stills.mjs)
  *   nopost  no blur, saturation or vignette: compare against the raw Cycles still
+ *   piece   a jar instead, as it stands on the shelf (scripts/lib/jar-film.mjs takes its stills and its film here)
  */
 import { Vector3 } from 'three';
 
@@ -30,7 +32,8 @@ const meta = projects.find((p) => p.scene3d?.id === id)?.scene3d;
 // A still is compared with the posters, which are framed edge to edge (no
 // safe area) and graded with the scene's base look (no case-study override).
 const still = p.has('still') ? { insets: { t: 0, r: 0, b: 0, l: 0 } } : {};
-const slot = new Slot(media, { id, base: `/3d/${id}/`, context: p.get('context') || 'case', tier: 'high', meta, seed: p.has('seed') ? Number(p.get('seed')) : undefined, ...still });
+const jar = p.get('piece');
+const slot = jar ? new Slot(media, { id: 'piece', base: `/pieces/${jar}/live/`, version: p.get('v') || '', context: 'shelf', tier: 'high', clear: true, piece: { id: jar }, meta: { chapters: [] } }) : new Slot(media, { id, base: `/3d/${id}/`, context: p.get('context') || 'case', tier: 'high', meta, seed: p.has('seed') ? Number(p.get('seed')) : undefined, ...(p.has('clear') ? { context: 'stage', clear: true, whole: true } : {}), ...still });
 slot.setActive(!p.has('still'));
 
 const ready = slot.load().then(() => {
@@ -139,6 +142,24 @@ window.qa = {
   },
   /** The current frame, as a PNG data URL. */
   png: () => slot.canvas.toDataURL('image/png'),
+  /** The jar turned by `a` (radians), `t` s into its own motion: on nothing, or on the page's colour. As base64 PNG. */
+  async jarAt(a, t, on = null) {
+    slot.controller.resume({ turn: a, time: t });
+    slot.update(0);
+    engine.draw(slot);
+    const { width, height } = slot.canvas;
+    const c = ((window.qa.sheet ??= document.createElement('canvas')));
+    if (c.width !== width) [c.width, c.height] = [width, height];
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.clearRect(0, 0, width, height);
+    if (on) (g.fillStyle = on), g.fillRect(0, 0, width, height);
+    g.drawImage(slot.canvas, 0, 0);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  },
   toy: () => media.dataset['3dToy'] ?? null,
   rafCount: () => raf,
 

@@ -15,7 +15,7 @@
  *     media box per project, a stage per diorama, a piece per shelf project,
  *     a catalogue row per project linking its case study (one is followed),
  *     every count the same; the résumé links show exactly when
- *     public/resume.pdf exists; and no piece's loop has been fetched by merely
+ *     public/resume.pdf exists; and no piece's film has been fetched by merely
  *     loading the page
  *  1. every stage's diorama reaches data-3d="live" as it scrolls in, and its
  *     canvas is not blank; its stepper turns into a button per toured
@@ -30,14 +30,13 @@
  *  4. Escape closes it and the case slot is released
  *  5. open/close each N times: GPU geometries, textures and programs, engine
  *     slots and ScrollTriggers return to where they started
- *  6. every piece with a loop plays it while hovered (the tile size only),
- *     holds its pose when the pointer leaves, and its backdrop is the same
- *     colour, the page's, whether the poster or the loop is showing (measured
- *     without him: he walks past the jars there); one piece's case study plays
- *     the large loop with a working Pause button
+ *  6. every jar on the shelf goes live as it comes near, seen through round
+ *     it and in its glass; it turns while the pointer rests on it, and runs
+ *     down and stays as it stopped when that leaves; no film of a jar is
+ *     fetched on a computer
  * 6b. every piece with a live jar (src/data/pieces.json `live`): its case
- *     study's jar goes live and takes over from the loop at the loop's own
- *     pose, its canvas fading in as the loop stops; it turns by itself and
+ *     study's jar goes live and goes on from where the shelf left it, and
+ *     nothing shows through its canvas; it turns by itself and
  *     offers "Drag to turn"; Pause holds it and Play lets it go; a drag turns
  *     it (and the offer goes), the arrow keys turn it 15 degrees; a numbered
  *     spot opens its part in the explorer, and the whole-jar tab comes back;
@@ -148,7 +147,7 @@ if (opts.why) {
     cdp.send('Debugger.pause').catch(() => {});
   }, 2000).unref();
 }
-// Every request for a piece's loop, to prove they are fetched on hover only.
+// Every request for a piece's film, to prove a computer never fetches one.
 const loops = [];
 page.on('request', (r) => {
   if (/\/pieces\/[^/]+\/loop-/.test(r.url())) loops.push(new URL(r.url()).pathname);
@@ -575,100 +574,51 @@ async function cases() {
 
 // ---------------------------------------------------------------- 6. pieces
 async function shelf() {
-  /**
-   * Mean colour of the four corner patches of an element, inside the soft
-   * edge. He goes round the jars here (src/sections/shelf-cameo.js) and may be
-   * standing over a corner, so he is left out of the picture it is read from,
-   * and of that alone.
-   */
-  async function corners(sel) {
-    const r = await page.$eval(sel, (e) => {
-      const b = e.getBoundingClientRect();
-      return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
-    });
-    const px = await rgb(await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.h }, style: '.sh-him, .sl-hall { opacity: 0 !important; transition: none !important; }' }), 100, 100);
-    const sum = [0, 0, 0];
-    let k = 0;
-    for (const [x0, y0] of [[6, 6], [88, 6], [6, 88], [88, 88]]) {
-      for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) {
-        const o = (y * 100 + x) * 3;
-        sum[0] += px[o];
-        sum[1] += px[o + 1];
-        sum[2] += px[o + 2];
-        k++;
-      }
-    }
-    return sum.map((s) => s / k);
-  }
-  const fmt = (c) => c.map((v) => v.toFixed(1)).join(',');
-  const near = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
-
-  const shelfLoops = await page.$$eval('#work-shelf .media-piece', (ms) => ms.filter((m) => m.querySelector('video')).map((m) => m.dataset.id));
-  check('at least one piece has a loop', shelfLoops.length > 0, shelfLoops.join(', '));
+  // The jars are live here as well (src/sections/shelf-jars.js): seen through, turned by resting the pointer on them.
+  const tileState = (id) =>
+    page.evaluate((i) => {
+      const m = document.querySelector(`#work-shelf .media[data-id="${i}"]`);
+      const slot = [...window.__three.slots].find((x) => x.media === m);
+      if (!slot?.live) return null;
+      const { width: w, height: h } = slot.canvas;
+      const g = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true });
+      g.drawImage(slot.canvas, 0, 0);
+      const at = (x, y) => g.getImageData(Math.round(x * (w - 1)), Math.round(y * (h - 1)), 1, 1).data[3];
+      const { angle, speed } = slot.controller.state();
+      return { angle, speed, active: slot.active, edge: Math.max(at(0, 0), at(1, 0), at(0, 1), at(1, 1), at(0.02, 0.5), at(0.98, 0.5)), plinth: at(0.4, 0.83), glass: at(0.5, 0.22), roles: ['role', 'tabindex'].filter((k) => m.hasAttribute(k)) };
+    }, id);
+  const before = loops.length;
   await page.mouse.move(2, 450);
-  for (const id of chosen(shelfLoops)) {
+  for (const id of chosen(liveIds)) {
     const tile = `#work-shelf .media[data-id="${id}"]`;
     await scrollTo(tile, -200);
     await page.mouse.move(2, 450);
-    await page.waitForTimeout(300);
-    const before = loops.length;
-    const still = await corners(tile);
+    const live = await page
+      .waitForFunction((s) => document.querySelector(s)?.dataset['3d'], tile, { timeout: 30000 })
+      .then(() => page.waitForFunction((s) => document.querySelector(s).classList.contains('is-3d-live'), tile, { timeout: 30000 }))
+      .then(() => true)
+      .catch(() => false);
+    check(`${id}: its jar is live on the shelf`, live);
+    if (!live) continue;
+    await page.waitForTimeout(600);
+    const s0 = await tileState(id);
+    check(`${id}: seen through round the jar and in its glass`, s0.edge === 0 && s0.plinth > 250 && s0.glass > 8 && s0.glass < 200, `edge ${s0.edge}, plinth ${s0.plinth}, glass ${s0.glass}`);
+    check(`${id}: a picture there, no control of its own (its label is the link)`, s0.roles.length === 0, s0.roles.join(', '));
     const t = await target(tile);
     await page.mouse.move(t.x, t.y);
-    const playing = await page
-      .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), tile, { timeout: 8000 })
-      .then(() => true)
-      .catch(() => false);
-    await page.waitForTimeout(900); // the fade
-    const t1 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-    const moving = await corners(tile);
-    await page.waitForTimeout(500);
-    const t2 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-    const fetched = loops.slice(before);
-    check(`${id}: hover plays the loop`, playing && t2 > t1, `t ${t1.toFixed(2)} -> ${t2.toFixed(2)}`);
-    check(`${id}: hover fetches the tile loop only`, fetched.length > 0 && fetched.every((u) => u.includes('/loop-720.')), [...new Set(fetched)].join(', '));
-    check(`${id}: the backdrop is the page colour, still or playing`, near(still, moving, 2) && near(still, PAGE_BG, 2) && near(moving, PAGE_BG, 2), `still ${fmt(still)}, playing ${fmt(moving)}`);
+    await page.waitForTimeout(2200);
+    const a = await tileState(id);
+    await page.waitForTimeout(1000);
+    const b = await tileState(id);
+    check(`${id}: it turns while the pointer rests on it`, b.angle - a.angle > 18 && b.angle - a.angle < 35, `${(b.angle - a.angle).toFixed(1)} deg in 1 s`);
     await page.mouse.move(2, 450);
-    await page.waitForTimeout(300);
-    const held = await page.$eval(tile, (m) => ({ paused: m.querySelector('video').paused, t: m.querySelector('video').currentTime, shown: m.classList.contains('is-playing') }));
-    await page.waitForTimeout(400);
-    const t3 = await page.$eval(`${tile} video`, (v) => v.currentTime);
-    check(`${id}: leaving holds its pose`, held.paused && held.shown && Math.abs(t3 - held.t) < 0.01, `paused ${held.paused}, frame kept ${held.shown}`);
+    await page.waitForTimeout(3500);
+    const c = await tileState(id);
+    await page.waitForTimeout(500);
+    const d = await tileState(id);
+    check(`${id}: left, it runs down and stays as it stopped`, d && c.angle - b.angle > 1 && Math.abs(d.angle - c.angle) < 0.05 && !d.active, `${(c.angle - b.angle).toFixed(1)} deg on, then still${d.active ? ', but still drawing' : ''}`);
   }
-
-  // One piece's case study: the large loop, and a Pause button that works (a
-  // piece without a live jar, so the loop stays: section 6b has the jars).
-  const loopOnly = chosen(shelfLoops).find((x) => !liveIds.includes(x));
-  if (loopOnly) {
-    const id = loopOnly;
-    const triggers = await page.evaluate(() => window.__portfolio.ScrollTrigger.getAll().length);
-    const link = `#work-shelf .piece:has(.media[data-id="${id}"]) .plate-title a`;
-    await scrollTo(link, -300);
-    const l = await target(link);
-    await page.mouse.click(l.x, l.y);
-    check(`${id}: its label opens the case study`, await caseOpen(page, id));
-    const hm = '#project-detail .pd-piece .media';
-    const plays = await page
-      .waitForFunction((s) => document.querySelector(s)?.classList.contains('is-playing'), hm, { timeout: 8000 })
-      .then(() => true)
-      .catch(() => false);
-    const src = await page.$eval(`${hm} video`, (v) => v.currentSrc).catch(() => '');
-    check(`${id}: the case study plays the large loop`, plays && src.includes('/loop-1080.'), src.replace(/^.*\/pieces\//, '/pieces/'));
-    const btn = '#project-detail .pd-hold';
-    const b0 = await page.$eval(btn, (b) => ({ hidden: b.hidden, w: b.offsetWidth, h: b.offsetHeight, label: b.textContent.trim(), named: !!b.textContent.trim() })).catch(() => null);
-    check(`${id}: Pause is shown, named and 44 px`, !!b0 && !b0.hidden && b0.named && b0.w >= 44 && b0.h >= 44, b0 ? `${b0.label}, ${b0.w}x${b0.h}` : 'none');
-    if (b0 && !b0.hidden) {
-      await page.click(btn);
-      await page.waitForTimeout(300);
-      const p1 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
-      await page.click(btn);
-      await page.waitForTimeout(300);
-      const p2 = await page.$eval(hm, (m) => ({ paused: m.querySelector('video').paused, label: document.querySelector('#project-detail .pd-hold').textContent.trim() }));
-      check(`${id}: Pause holds the loop and Play resumes it`, p1.paused && p1.label === 'Play' && !p2.paused && p2.label === 'Pause', `${p1.label}/${p1.paused} then ${p2.label}/${p2.paused}`);
-    }
-    await closeCase();
-    check(`${id}: Escape closes it, and no trigger is left behind`, await page.evaluate((n0) => !document.body.classList.contains('detail-open') && window.__portfolio.ScrollTrigger.getAll().length <= n0, triggers));
-  }
+  check('no film of a jar is fetched on a computer', loops.length === before, [...new Set(loops.slice(before))].join(', '));
 }
 
 // ---------------------------------------------------------------- 6b. live jars
@@ -1138,20 +1088,14 @@ async function closerChecks(id, p, his) {
 }
 
 async function jarChecks(id, p) {
-  // The jar takes over at the loop's pose: one turn per loop, so its angle
-  // is the loop's phase (the two run at the same pace while the canvas fades in).
+  // The jar goes on from where the shelf left it: what was seen there turned, not another picture.
   await page.waitForTimeout(250);
-  const hand = await page.evaluate((s) => {
-    const m = document.querySelector(s);
-    const st = [...window.__three.slots].find((x) => x.media === m)?.controller?.state?.();
-    const v = m.querySelector('video');
-    return { angle: st?.angle ?? null, loop: v && v.duration ? (v.currentTime / v.duration) * 360 : null };
-  }, JAR);
-  const apart = hand.loop == null || hand.angle == null ? null : Math.abs(((((hand.angle - hand.loop) % 360) + 540) % 360) - 180);
-  check(`${id}: the jar takes over at the loop's pose`, apart != null && apart < 15, apart == null ? 'no loop' : `${apart.toFixed(1)} deg apart`);
+  const hand = await jarState();
+  const on = stoodAt == null ? null : (((hand.angle - stoodAt) % 360) + 360) % 360;
+  check(`${id}: it goes on from where the shelf left it`, on == null || on < 40, on == null ? 'not live there yet' : `${on.toFixed(1)} deg on`);
   await page.waitForTimeout(1500);
-  const fade = await page.$eval(JAR, (m) => ({ opacity: getComputedStyle(m.querySelector('canvas.media-3d')).opacity, stopped: m.querySelector('video')?.paused ?? true }));
-  check(`${id}: its canvas fades in over the loop, and the loop stops under it`, fade.opacity === '1' && fade.stopped, `opacity ${fade.opacity}, loop ${fade.stopped ? 'stopped' : 'playing'}`);
+  const fade = await page.$eval(JAR, (m) => ({ opacity: getComputedStyle(m.querySelector('canvas.media-3d')).opacity, still: [...m.querySelectorAll('img, .media-still')].some((x) => getComputedStyle(x).opacity !== '0') }));
+  check(`${id}: its canvas has faded in, and nothing shows through it`, fade.opacity === '1' && !fade.still, `opacity ${fade.opacity}${fade.still ? ', its still shows' : ''}`);
 
   const s0 = await jarState();
   await page.waitForTimeout(1000);
@@ -1302,10 +1246,13 @@ async function jarChecks(id, p) {
 }
 
 /** Open a piece's case study from its label; with `full`, every check on its jar. */
+let stoodAt = null; // deg: the jar on the shelf, as its case study opened
 async function liveJar(id, full) {
   const p = projects.find((x) => x.id === id);
   const link = `#work-shelf .piece:has(.media[data-id="${id}"]) .plate-title a`;
   await scrollTo(link, -300);
+  // (As the shelf leaves it, its case study takes it up.)
+  stoodAt = await page.evaluate((i) => [...(window.__three?.slots ?? [])].find((x) => x.media === document.querySelector(`#work-shelf .media[data-id="${i}"]`))?.controller?.state?.().angle ?? null, id);
   const l = await target(link);
   await page.mouse.click(l.x, l.y);
   const live = await page
@@ -1327,10 +1274,19 @@ async function liveJar(id, full) {
  * gets there): the same slots for 1.5 s.
  */
 async function quietSlots() {
-  const key = () => page.evaluate(() => [...window.__three.slots].map((s) => `${s.opts.context}:${s.media?.dataset?.id}`).join());
+  await page.mouse.move(2, 450); // (while one turns for the pointer, the others wait)
+  // (A jar of the shelf that is near and not live yet is still to come: '' then.)
+  const key = () =>
+    page.evaluate(() => {
+      const coming = [...document.querySelectorAll('#work-shelf .media[data-id]')].some((m) => {
+        const r = m.getBoundingClientRect();
+        return r.height && r.top < innerHeight * 1.8 && r.bottom > -innerHeight * 0.8 && !m.classList.contains('is-3d-live');
+      });
+      return coming ? '' : [...window.__three.slots].map((s) => `${s.opts.context}:${s.media?.dataset?.id}`).sort().join();
+    });
   let last = await key();
   let since = Date.now();
-  for (const end = Date.now() + 15000; Date.now() < end && Date.now() - since < 1500; ) {
+  for (const end = Date.now() + 25000; Date.now() < end && (!last || Date.now() - since < 1500); ) {
     await page.waitForTimeout(250);
     const k = await key();
     if (k !== last) {
@@ -1548,6 +1504,7 @@ async function phoneChecks() {
             return [...window.__three.slots].find((x) => x.media === m)?.controller?.state?.().angle ?? null;
           }, JAR);
         const box = await ph.$eval(`${JAR} canvas.media-3d`, (c) => {
+          c.scrollIntoView({ block: 'center', behavior: 'instant' }); // (clear of the navigation)
           const r = c.getBoundingClientRect();
           return { x: r.left, y: r.top, w: r.width, h: r.height };
         });

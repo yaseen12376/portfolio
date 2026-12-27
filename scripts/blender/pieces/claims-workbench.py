@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 
+import bpy
 from mathutils import Matrix
 
 import common as C
@@ -290,3 +291,24 @@ def animate(t, st):
         wipe = C.ease_in_out(min(1.0, u / 0.28))
         thin = 1 - C.ease_in_out(max(0.0, (u - 0.8) / 0.2))
         b.scale = (max(0.0001, wipe), max(0.0001, thin), 1)
+
+
+# ---------------------------------------------------------------- the live jar (pieces/live.py)
+
+def spots(st):
+    """The live jar's numbered dots, over the page being read, the
+    calculator's tape, the stamps and the sealed pack: the claim's own order.
+    Each names the parts a tap opens it from with the glass off."""
+    from pieces.live import below, box
+    bpy.context.view_layer.update()
+
+    def over(name, dz=0.03):
+        lo, hi, mid = box(name)
+        return (mid.x, mid.y, hi.z + dz)
+
+    return [
+        {'id': 'file', 'at': over('folder_clip'), 'parts': below('folder')},
+        {'id': 'tape', 'at': over('tape', 0.02), 'parts': below('calculator')},
+        {'id': 'levels', 'at': over('stamp_handle1', 0.03), 'parts': below('stamps')},
+        {'id': 'pack', 'at': over('pack_seal'), 'parts': below('pack')},
+    ]

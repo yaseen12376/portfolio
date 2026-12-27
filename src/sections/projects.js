@@ -19,8 +19,10 @@ import { gsap, ScrollTrigger, revealOnScroll, countUp } from '../core/motion.js'
 import { workHref } from '../data/addresses.js';
 import { projects, liveMetrics } from '../data/projects.js';
 import pieces from '../data/pieces.json';
+import { asset } from '../core/asset.js';
 import { esc, icons } from '../core/util.js';
 import { attach3d, sceneFor } from '../three/gate.js';
+import { initShelfJars } from './shelf-jars.js';
 import { initWorkCameo } from './work-cameo.js';
 import { initWorkLayers } from './work-layers.js';
 
@@ -40,7 +42,7 @@ export function pieceFor(p) {
   const id = p?.piece?.id;
   if (!id) return null;
   if (pieces[id]) return { id, v: pieces[id].v, loop: !!pieces[id].loop, live: pieces[id].live ?? null };
-  if (pieces._empty) return { id: '_empty', v: pieces._empty.v, loop: false };
+  if (pieces.notfound) return { id: 'notfound', v: pieces.notfound.v, loop: false };
   return null;
 }
 
@@ -54,12 +56,14 @@ const typeFrame = (p) => `
  * where the case study's shared-element morph starts and ends.
  *
  *   a diorama   its Cycles poster, which the live scene fades in over. `shape`
- *               'stage' is square; 'hero' is 16:9, and square on a phone
- *   a piece     its poster at `size` (720 or 1080 px square) and its loop,
- *               whose sources are attached on first play
+ *               'stage' is square, and on a wide page the live scene's own
+ *               still, see-through (scene3d.still, scripts/stage-stills.mjs);
+ *               'hero' is 16:9, and square on a phone
+ *   a piece     its poster at `size` (720 or 1080 px square), see-through, and
+ *               with `film` its turn, whose sources are attached on first play
  *   neither     a typographic frame
  */
-export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720 } = {}) {
+export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720, film = false } = {}) {
   const loading = eager ? 'eager' : 'lazy';
   const id = esc(p.id);
   if (p.scene3d) {
@@ -67,15 +71,15 @@ export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720 } = {
     const still = !p.poster
       ? typeFrame(p)
       : shape === 'stage' && sq
-        ? `<img src="${esc(sq)}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" />`
+        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(sq)}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" /></picture>`
         : `<picture>${sq ? `<source media="(max-width: 599.98px)" srcset="${esc(sq)}" />` : ''}<img src="${esc(p.poster)}" alt="" loading="${loading}" decoding="async" /></picture>`;
     return `<div class="media media-diorama" data-id="${id}"${sceneFor(p) ? ' data-scene' : ''}>${still}</div>`;
   }
   const pc = pieceFor(p);
   if (pc) {
     const base = `/pieces/${pc.id}`;
-    const video = pc.loop
-      ? `<video data-src="${base}/loop-${size}" data-v="${esc(pc.v)}" muted loop playsinline preload="none"
+    const video = film && pc.loop
+      ? `<video data-src="${base}/loop-720" data-v="${esc(pc.v)}" muted loop playsinline preload="none"
                 aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback></video>`
       : '';
     return `<div class="media media-piece" data-id="${id}" data-piece="${esc(pc.id)}">
@@ -139,6 +143,7 @@ function tourMarkup(p) {
 function stageMarkup(p, i) {
   return `
     <article class="stage${i === 0 ? ' flagship' : ''}${i % 2 ? ' is-flipped' : ''}" data-id="${esc(p.id)}" aria-labelledby="stage-${esc(p.id)}">
+      ${i ? `<div class="stage-hall" aria-hidden="true"><img src="${esc(asset('/him/about/room/back.webp'))}" alt="" loading="lazy" decoding="async" /></div>` : ''}
       <div class="stage-inner">
         <div class="stage-text">
           ${metaMarkup(p, { role: true })}
@@ -159,12 +164,14 @@ function stageMarkup(p, i) {
 // stack), the year and the role. The title's link covers the whole tile.
 // On a phone's rail the label is shorter: number, the title up to its colon
 // (.plate-rest hides the rest), and kind and year (.plate-kind).
-function pieceMarkup(p) {
+function pieceMarkup(p, i, { length }) {
+  // (Three to a row on a wide page: the last row's one or two stand in its middle.)
+  const last = i === length - (length % 3) && length % 3;
   const meta = [p.year, p.role].filter(Boolean).map(esc).join(' · ');
   const [head, ...rest] = p.title.split(':');
   const tail = rest.length ? `<span class="plate-rest">:${esc(rest.join(':'))}</span>` : '';
   return `
-    <article class="piece piece-${p.tier === 'small' ? 'small' : 'large'}" data-id="${esc(p.id)}">
+    <article class="piece${last ? (last === 1 ? ' is-middle' : ' is-second') : ''}" data-id="${esc(p.id)}">
       ${mediaMarkup(p)}
       <div class="plate">
         <span class="plate-num num">${p.num}</span>
@@ -359,6 +366,26 @@ export function initProjects({ reduced, tier }) {
   // A picture opens what its stage's link does (project-detail.js has the click).
   const openCase = (id) => () => section.querySelector(`.stage[data-id="${CSS.escape(id)}"] .proj-actions a`)?.click();
 
+  // A picture that does not come is asked for once more; then its box has the
+  // project's name in it instead of a hole.
+  const asked = new WeakSet();
+  document.addEventListener(
+    'error',
+    ({ target: img }) => {
+      const media = img instanceof HTMLImageElement && img.closest('.media[data-id]');
+      const p = media && projects.find((x) => x.id === media.dataset.id);
+      if (!p) return;
+      if (!asked.has(img)) {
+        asked.add(img);
+        setTimeout(() => img.isConnected && (img.src = img.getAttribute('src')), 2500);
+        return;
+      }
+      img.hidden = true;
+      if (!media.querySelector('.media-fallback')) media.insertAdjacentHTML('afterbegin', typeFrame(p));
+    },
+    { capture: true, signal }
+  );
+
   // Stages. A diorama draws while its stage is on screen, unless its visitor
   // paused it.
   const dioramas = new Map();
@@ -377,7 +404,8 @@ export function initProjects({ reduced, tier }) {
     const room = layered ? initWorkLayers(stage, media, { signal }) : null;
     const h = attach3d(media, p, {
       context: 'stage',
-      clear: layered,
+      clear: true,
+      whole: !layered,
       tier,
       onOpen: openCase(p.id),
       onLive: (slot) => {
@@ -414,25 +442,19 @@ export function initProjects({ reduced, tier }) {
     el.addEventListener('click', () => openCase(el.dataset.open)(), { signal });
   });
 
-  // Pieces turn while the pointer rests on them, and hold their pose when it
-  // leaves. Only for a mouse or trackpad, with motion and data to spare.
+  // Pieces turn while the pointer rests on them, and run down when it leaves.
+  // Only for a mouse or trackpad, with motion and data to spare.
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const saveData = navigator.connection?.saveData === true;
   if (fine && !reduced && !saveData) {
-    // A loop scrolled out of sight under a resting pointer stops decoding.
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting || holdMedia(e.target)));
-    section.querySelectorAll('.piece').forEach((piece) => {
-      const media = piece.querySelector('.media-piece');
-      if (!media?.querySelector('video')) return;
-      io.observe(media);
-      const play = () => playMedia(media);
-      const hold = () => holdMedia(media);
-      piece.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && play(), { signal });
-      piece.addEventListener('pointerleave', hold, { signal });
-      piece.addEventListener('focusin', play, { signal });
-      piece.addEventListener('focusout', hold, { signal });
+    initShelfJars(section.querySelector('#work-shelf'), {
+      tier,
+      signal,
+      jarOf: (p) => {
+        const pc = pieceFor(p);
+        return pc?.live ? { id: pc.id, v: pc.live } : null;
+      },
     });
-    signal.addEventListener('abort', () => io.disconnect(), { once: true });
   }
   document.addEventListener(
     'visibilitychange',

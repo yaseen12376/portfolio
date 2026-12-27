@@ -1,8 +1,7 @@
 /* A case study: a room, the name in it, the jar and him (src/sections/case-him.js).
    Lengths come from there: --cr-p the jar's box, --cr-feet where he stands, --cr-him and --cr-mid the middles of him and the jar. */
 .cr-room,
-.cr-name,
-.cr-key { display: none; }
+.cr-name { display: none; }
 .project-detail.has-room { isolation: isolate; }
 .has-room > .cr-room {
   display: block;
@@ -39,7 +38,7 @@
   max-width: none;
   transform: scale(0.75443, -0.75443);
   transform-origin: 50% 50%;
-  filter: url(#cr-key) blur(2.5px);
+  filter: blur(2.5px);
   opacity: 0.34;
   -webkit-mask: linear-gradient(0deg, transparent 23%, #000 25%, transparent 44%);
   mask: linear-gradient(0deg, transparent 23%, #000 25%, transparent 44%);
@@ -95,7 +94,6 @@
 
 .has-room .pd-piece { position: absolute; z-index: 0; }
 .has-room .pd-piece .media-piece { overflow: visible; background: none; }
-.has-room .media-piece::after { display: none; }
 /* (A closer view of the model runs past its box: it melts away there.) */
 .has-room .media-piece > canvas.media-3d {
   --m: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
@@ -113,11 +111,9 @@
 .has-room .media-piece > canvas.media-3d-wide.is-reaching {
   --m: linear-gradient(90deg, transparent, #000 3%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 18%, #000 96%, transparent);
 }
-/* With him beside it the jar is seen from 1.3255 times as far, live; its still and its loop are drawn as much smaller. */
+/* With him beside it the jar is seen from 1.3255 times as far, live; its still is drawn as much smaller. */
 .has-room .media-piece > img,
-.has-room .media-piece > video { transform: scale(0.75443); filter: url(#cr-key); transition: opacity 0.35s 0.35s var(--ease); }
-.has-room .media-piece.is-3d-live > img,
-.has-room .media-piece.is-3d-live > video { opacity: 0; } /* (it would show through the live one) */
+.has-room .media-piece > .media-still { transform: scale(0.75443); }
 .has-room .piece-back { top: 13%; left: 57.5%; }
 .has-room .piece-hint { left: 42%; bottom: auto; top: calc(var(--cr-foot) + 56px); }
 .has-room .pd-hold { right: 0; bottom: auto; top: calc(var(--cr-foot) + 28px); }

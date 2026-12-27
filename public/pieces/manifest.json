@@ -1,24 +1,13 @@
 {
- "_empty": {
-  "v": "20d12e5f",
-  "frames": 0,
-  "fps": 24,
-  "kb": {
-   "poster-720.webp": 14,
-   "poster-1080.webp": 25
-  }
- },
  "adraf": {
-  "v": "7d907af1",
-  "frames": 144,
-  "fps": 24,
+  "v": "ff7b825d",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 20,
-   "poster-1080.webp": 36,
-   "loop-720.webm": 290,
-   "loop-720.mp4": 278,
-   "loop-1080.webm": 492,
-   "loop-1080.mp4": 514
+   "poster-720.webp": 56,
+   "poster-1080.webp": 117,
+   "loop-720.webm": 701,
+   "loop-720.mp4": 654
   },
   "live": {
    "v": "98ec2bb4",
@@ -37,16 +26,14 @@
   }
  },
  "airdraw": {
-  "v": "bcda16ab",
-  "frames": 144,
-  "fps": 24,
+  "v": "9a331ff3",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 21,
-   "poster-1080.webp": 38,
-   "loop-720.webm": 244,
-   "loop-720.mp4": 247,
-   "loop-1080.webm": 397,
-   "loop-1080.mp4": 447
+   "poster-720.webp": 58,
+   "poster-1080.webp": 123,
+   "loop-720.webm": 559,
+   "loop-720.mp4": 539
   },
   "live": {
    "v": "12155206",
@@ -65,16 +52,14 @@
   }
  },
  "athletevision": {
-  "v": "ff5597c0",
-  "frames": 144,
-  "fps": 24,
+  "v": "d79ab771",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 24,
-   "poster-1080.webp": 44,
-   "loop-720.webm": 585,
-   "loop-720.mp4": 572,
-   "loop-1080.webm": 961,
-   "loop-1080.mp4": 1028
+   "poster-720.webp": 62,
+   "poster-1080.webp": 130,
+   "loop-720.webm": 943,
+   "loop-720.mp4": 955
   },
   "live": {
    "v": "e8c692cd",
@@ -94,16 +79,14 @@
   }
  },
  "attendance": {
-  "v": "c227a7c7",
-  "frames": 144,
-  "fps": 24,
+  "v": "cbc36d89",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 22,
-   "poster-1080.webp": 40,
-   "loop-720.webm": 542,
-   "loop-720.mp4": 534,
-   "loop-1080.webm": 915,
-   "loop-1080.mp4": 1016
+   "poster-720.webp": 53,
+   "poster-1080.webp": 106,
+   "loop-720.webm": 1277,
+   "loop-720.mp4": 1123
   },
   "live": {
    "v": "39b27ce0",
@@ -122,29 +105,41 @@
   }
  },
  "claims-workbench": {
-  "v": "1786bce7",
-  "frames": 144,
-  "fps": 24,
+  "v": "4945182d",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 23,
-   "poster-1080.webp": 40,
-   "loop-720.webm": 485,
-   "loop-720.mp4": 478,
-   "loop-1080.webm": 796,
-   "loop-1080.mp4": 870
+   "poster-720.webp": 55,
+   "poster-1080.webp": 111,
+   "loop-720.webm": 882,
+   "loop-720.mp4": 847
+  },
+  "live": {
+   "v": "acb46930",
+   "kb": {
+    "scene.glb": 216,
+    "lightmap.webp": 88,
+    "gloss.webp": 57,
+    "albedo.webp": 22,
+    "env.webp": 3,
+    "model_color.webp": 150,
+    "model_color-1k.webp": 74,
+    "model_orm.webp": 146,
+    "model_emit.webp": 6
+   },
+   "triangles": 20772,
+   "drawCalls": 11
   }
  },
  "courier": {
-  "v": "5981fcc7",
-  "frames": 144,
-  "fps": 24,
+  "v": "73479256",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 20,
-   "poster-1080.webp": 36,
-   "loop-720.webm": 350,
-   "loop-720.mp4": 373,
-   "loop-1080.webm": 578,
-   "loop-1080.mp4": 682
+   "poster-720.webp": 57,
+   "poster-1080.webp": 120,
+   "loop-720.webm": 687,
+   "loop-720.mp4": 698
   },
   "live": {
    "v": "ba49bfd4",
@@ -164,16 +159,14 @@
   }
  },
  "indoor-tracking": {
-  "v": "752c5e1e",
-  "frames": 144,
-  "fps": 24,
+  "v": "15d1089a",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 21,
-   "poster-1080.webp": 38,
-   "loop-720.webm": 535,
-   "loop-720.mp4": 529,
-   "loop-1080.webm": 935,
-   "loop-1080.mp4": 1005
+   "poster-720.webp": 58,
+   "poster-1080.webp": 124,
+   "loop-720.webm": 1673,
+   "loop-720.mp4": 1395
   },
   "live": {
    "v": "2e17c9d1",
@@ -193,16 +186,14 @@
   }
  },
  "kps-cleano": {
-  "v": "023413bb",
-  "frames": 144,
-  "fps": 24,
+  "v": "943e8d09",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 24,
-   "poster-1080.webp": 44,
-   "loop-720.webm": 464,
-   "loop-720.mp4": 472,
-   "loop-1080.webm": 812,
-   "loop-1080.mp4": 909
+   "poster-720.webp": 63,
+   "poster-1080.webp": 133,
+   "loop-720.webm": 1454,
+   "loop-720.mp4": 1321
   },
   "live": {
    "v": "50e9219d",
@@ -221,16 +212,14 @@
   }
  },
  "mission-builder-3d": {
-  "v": "1af01471",
-  "frames": 144,
-  "fps": 24,
+  "v": "a05beb00",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 23,
-   "poster-1080.webp": 41,
-   "loop-720.webm": 450,
-   "loop-720.mp4": 439,
-   "loop-1080.webm": 780,
-   "loop-1080.mp4": 837
+   "poster-720.webp": 61,
+   "poster-1080.webp": 126,
+   "loop-720.webm": 923,
+   "loop-720.mp4": 899
   },
   "live": {
    "v": "dd9e126b",
@@ -252,16 +241,14 @@
   }
  },
  "neernaadi": {
-  "v": "11792e6e",
-  "frames": 144,
-  "fps": 24,
+  "v": "4d0ea8af",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 22,
-   "poster-1080.webp": 39,
-   "loop-720.webm": 484,
-   "loop-720.mp4": 485,
-   "loop-1080.webm": 797,
-   "loop-1080.mp4": 888
+   "poster-720.webp": 60,
+   "poster-1080.webp": 123,
+   "loop-720.webm": 932,
+   "loop-720.mp4": 943
   },
   "live": {
    "v": "e2d4b3f1",
@@ -280,12 +267,12 @@
   }
  },
  "notfound": {
-  "v": "9fd97ebe",
+  "v": "7377c66f",
   "frames": 0,
-  "fps": 24,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 15,
-   "poster-1080.webp": 27
+   "poster-720.webp": 51,
+   "poster-1080.webp": 110
   },
   "live": {
    "v": "0e0622a8",
@@ -304,16 +291,14 @@
   }
  },
  "observex": {
-  "v": "b980e0c2",
-  "frames": 144,
-  "fps": 24,
+  "v": "c9f4bec2",
+  "frames": 720,
+  "fps": 60,
   "kb": {
-   "poster-720.webp": 27,
-   "poster-1080.webp": 53,
-   "loop-720.webm": 559,
-   "loop-720.mp4": 534,
-   "loop-1080.webm": 1225,
-   "loop-1080.mp4": 1273
+   "poster-720.webp": 54,
+   "poster-1080.webp": 106,
+   "loop-720.webm": 1409,
+   "loop-720.mp4": 1247
   },
   "live": {
    "v": "f101bc40",

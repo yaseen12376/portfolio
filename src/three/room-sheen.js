@@ -163,7 +163,7 @@ const PARS = /* glsl */ `
       vec3 tail = F * (D * solid * step(0.0, dot(N, L)) / (4.0 * NoV));
       sum += roomRad[i] * (core * dfg + (1.0 - core) * min(tail, dfg));
     }
-    return sum * open;
+    return sum * open / max(1.0, max(sum.r, max(sum.g, sum.b)) / 1.15);
   }
 
   #ifdef ROOM_FLOOR
@@ -386,19 +386,20 @@ export function addGlassGlow(materials, room, spot, { k = 0.06, kSpot = 1.5, fro
  *    from its first UVs, where the export put them (u roughness, v ten times
  *    F0; nothing where u is 0: bake_scene.py, a set object's `sheen`).
  *
- * @param {{ jar?: { toJar: { value: import('three').Matrix4 }, r: number, h: number } | null,
+ * @param {{ gain?: number, jar?: { toJar: { value: import('three').Matrix4 }, r: number, h: number } | null,
  *           floors?: { map: Awaited<ReturnType<typeof floorMap>>, base: [number, number], pad: [number, number], inner: number } | null }} [opts]
+ *   gain: how much of them there is; never so much that the metal's own colour is lost in white.
  *   jar: the glass, whose frame (shared with the glass, so it follows the
  *   lift) hides the room from what looks through it.
  */
-export function addRoomSheen(material, room, { jar = null, floors = null } = {}) {
+export function addRoomSheen(material, room, { gain = 1, jar = null, floors = null } = {}) {
   const lit = !!material.isMeshStandardMaterial;
   const uniforms = {
     roomPos: { value: room.pos },
     roomX: { value: room.x },
     roomY: { value: room.y },
     roomHalf: { value: room.half },
-    roomRad: { value: room.rad },
+    roomRad: { value: room.rad.map((v) => v.clone().multiplyScalar(gain)) },
     roomJar: jar?.toJar ?? { value: new Matrix4() },
     roomJarDim: { value: new Vector2(jar ? jar.r : 0, jar ? jar.h : 0) },
   };

@@ -95,6 +95,7 @@
 .ct-copy .copy-btn:hover { background: rgb(255 255 255 / 0.17); }
 .ct-copy .copy-btn.is-done { background: var(--accent); }
 .ct-copy .social { align-items: center; margin-top: 16px; gap: 8px; }
+@media (min-width: 900px) { .ct-copy .social { flex-wrap: nowrap; width: max-content; } } /* (a second row would stand behind the camera) */
 .ct-copy .social a { gap: 8px; padding: 9px 15px; border-color: rgb(255 255 255 / 0.16); box-shadow: none; background: rgb(20 15 36 / 0.5); font-size: 0.875rem; font-weight: 500; line-height: 1.35; color: #ddd8ea; }
 .ct-copy .social a:hover { color: #fff; border-color: rgb(214 200 255 / 0.5); }
 @media (max-width: 899.98px) { .ct-copy .social a, .ct-copy .btn { min-height: 44px; } } /* (a thumb's, as everywhere on the page) */

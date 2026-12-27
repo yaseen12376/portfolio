@@ -17,7 +17,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  DepthTexture,
   HalfFloatType,
   LinearFilter,
   Mesh,
@@ -200,41 +199,27 @@ export class Post {
     });
   }
 
-  ensure(w, h, depth = false) {
-    if (w <= this.size.x && h <= this.size.y && (!depth || this.rtScene.depthTexture)) return;
+  ensure(w, h) {
+    if (w <= this.size.x && h <= this.size.y) return;
     const W = bucket(Math.max(w, this.size.x));
     const H = bucket(Math.max(h, this.size.y));
     this.disposeTargets();
-    // Once something has looked through the scene (an overlay), its depth is kept.
-    this.depth ||= depth;
     const opts = { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false };
     this.rtScene = new WebGLRenderTarget(W, H, {
       type: HalfFloatType,
       samples: this.msaa,
       depthBuffer: true,
-      depthTexture: this.depth ? new DepthTexture(W, H) : null,
-      // (Only for an overlay: render().)
+      // (three flattens a multisampled target's depth with its colour unless told not to: 0.4 ms a picture on an integrated card.)
       resolveDepthBuffer: false,
     });
-    // An overlay reads the scene's resolved colour while drawing into its
-    // multisampled buffers; drawn straight into the texture (a browser that
-    // renders multisampled to textures) that would be a feedback loop.
-    if (this.depth) this.renderer.properties.get(this.rtScene).__useRenderToTexture = false;
     this.rtA = new WebGLRenderTarget(W / 2, H / 2, opts);
     this.rtB = new WebGLRenderTarget(W / 2, H / 2, opts);
     this.size.set(W, H);
   }
 
-  /** Ask for the shaders that a scene's picture takes besides its own: what is laid over it, and the ones here (prepare.js). */
-  order(scene, camera, over = null) {
+  /** Ask for the shaders that a scene's picture takes besides its own (prepare.js). */
+  order() {
     const r = this.renderer;
-    if (over) {
-      // (Drawn on a layer of its own, which none of the lights are on.)
-      const { mask } = camera.layers;
-      camera.layers.set(over.layer);
-      order(r, this.rtScene, over.mesh, camera, scene);
-      camera.layers.mask = mask;
-    }
     for (const [mat, target] of [[this.copyMat, this.rtA], [this.blurMat, this.rtA], [this.compMat, null]]) {
       this.quad.material = mat;
       order(r, target, this.quadScene, this.cam);
@@ -264,8 +249,7 @@ export class Post {
    */
   render(scene, camera, w, h, params = {}) {
     const r = this.renderer;
-    const over = params.overlay;
-    this.ensure(w, h, !!over);
+    this.ensure(w, h);
     const { x: W, y: H } = this.size;
     const hw = Math.ceil(w / 2);
     const hh = Math.ceil(h / 2);
@@ -274,28 +258,10 @@ export class Post {
     this.rtScene.viewport.set(0, 0, w, h);
     this.rtScene.scissor.set(0, 0, w, h);
     this.rtScene.scissorTest = true;
-    // three flattens a multisampled target's depth with its colour unless told
-    // not to: 0.4 ms a picture on an integrated card, and only an overlay reads it.
-    this.rtScene.resolveDepthBuffer = !!over;
     r.setRenderTarget(this.rtScene);
     r.setClearColor(0x000000, 0);
     r.clear(true, true, false);
     r.render(scene, camera);
-
-    // 1b. What looks through the finished scene (a jar's glass): its own
-    // layer, drawn into the same buffers over it, given the scene's colour
-    // and depth as they stand (resolved), so the scene is drawn only once.
-    if (over) {
-      over.prepare(this.rtScene.texture, this.rtScene.depthTexture, camera, w, h, W, H);
-      this.rtScene.resolveDepthBuffer = false; // (it has what it reads)
-      const mask = camera.layers.mask;
-      const auto = r.autoClear;
-      camera.layers.set(over.layer);
-      r.autoClear = false;
-      r.render(scene, camera);
-      r.autoClear = auto;
-      camera.layers.mask = mask;
-    }
 
     const blur = params.blur !== false && (params.blurAmount ?? 1) > 0;
     if (blur) {
@@ -342,7 +308,6 @@ export class Post {
   }
 
   disposeTargets() {
-    this.rtScene?.depthTexture?.dispose();
     this.rtScene?.dispose();
     this.rtA?.dispose();
     this.rtB?.dispose();

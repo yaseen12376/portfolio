@@ -1,15 +1,15 @@
 /**
  * Cycles vs WebGL: does the live scene look like the poster it replaces?
  *
- *   node scripts/qa/parity.mjs [ids...] [--url http://localhost:3000] [--max 10] [--jar-max 16] [--tone 3]
+ *   node scripts/qa/parity.mjs [ids...] [--url http://localhost:3000] [--max 10] [--jar-max 5] [--tone 3]
  *
  * For each diorama, the bench draws the t = 0 frame at 1920 x 1080 through
  * the posters' camera, twice:
  *   - with the miniature post, against poster.webp (what a visitor sees swap)
  *   - without it, against the raw Cycles still (lighting and colour alone)
  * For each live jar, its case study at 1440 x 900 (pixel ratio 2), the jar
- * held at the loop's first frame, against poster-1080.webp: that same frame,
- * and what the canvas fades in over.
+ * held at its front, against its own poster in the same place: the picture
+ * the canvas fades in over, made by the same renderer (build-pieces.mjs).
  * Ids name either; with none, every diorama and every live jar.
  * Writes build/qa/parity/<id>.png boards (Cycles | WebGL | difference) and
  * fails on either of two measures, both CIE76 on the subject's own pixels:
@@ -20,48 +20,21 @@
  *          figures are lit live and the poster path-traces them, so a busy
  *          scene never reaches the empty calibration room's 6; a framing,
  *          lighting or material error pushes it well past 10.
- *          A jar has its own (--jar-max, default 16): its inside is seen
- *          through glass the live frame bends by approximation, and its
- *          rims and highlights are thin bright lines, so it never lines up
- *          pixel for pixel. Mission Builder's scores 14; the same frame
- *          misframed by 1% scores 19, and without its glass 25.
- *          A few jars have their own again (JAR_OWN, below), each named.
+ *          A jar has its own (--jar-max, default 5): its poster is the same
+ *          renderer's, so only the picture's packing and the page's own light
+ *          on it are between them.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { projects } from '../../src/data/projects.js';
 import { ROOT, args, bench, board, compare, ensureOut, framePNG, gpuName, jarAtPoster, launch, liveJarIds, openJar, watchConsole } from './lib.mjs';
 
 const opts = args();
 const MAX = Number(opts.max ?? 10);
-const JAR_MAX = Number(opts['jar-max'] ?? 16);
+const JAR_MAX = Number(opts['jar-max'] ?? 5);
 const TONE = Number(opts.tone ?? 3);
-// The jars the live glass cannot bring within those bars, each held at what
-// it scores on this laptop instead, a quarter added and rounded up to the
-// next half: a change that makes one worse still fails, and no
-// other jar gets the slack. What stands between them and their posters is the
-// glass. Cycles bounces light inside the dome again and again (a warm haze
-// across it, the model mirrored in its far wall, thin bright lines round its
-// outline), which one bent ray a pixel cannot gather; and where a ray goes on
-// behind something nearer, the frame has nothing to show it
-// (docs/dioramas-handoff.md, 3c). An option given on the command line
-// (--jar-max, --tone) holds for every jar.
-//
-// Measured 24 November 2026 (r9: the glass's glow at 0.06 and 1.5, the
-// brass taking each light once), as tone / pixels, at quality 0:
-// jarAtPoster() (lib.mjs) holds the page's loop for the shot, so a run no
-// longer scores whichever step a slower GPU had reached by then. Runs on
-// the Intel UHD give the same to the hundredth, and the RTX 3050 Ti the
-// same within 0.04 in tone and 0.01 in pixels; each bar is taken from the
-// higher of the two GPUs.
-const JAR_OWN = {
-  athletevision: { pixels: 18.5 }, // 2.91 / 17.90
-  'indoor-tracking': { pixels: 17 }, // 1.35 / 16.65
-  'kps-cleano': { pixels: 18.5 }, // 2.78 / 18.20
-  airdraw: { pixels: 17.5 }, // 1.94 / 17.00
-};
+
 const toneDE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const PUBLIC = resolve(ROOT, 'public', '3d');
 const BUILD = resolve(ROOT, 'build', '3d');
@@ -130,21 +103,16 @@ for (const id of jarIds) {
   const jarErrors = watchConsole(jarPage);
   await openJar(jarPage, opts.url, id);
   // At quality 0, whatever step a slower GPU had taken it to by then (lib.mjs).
-  const { png: live, stepped, quality } = await jarAtPoster(jarPage);
+  const { png: live, poster, stepped, quality } = await jarAtPoster(jarPage);
   await writeFile(resolve(out, `${id}-live.png`), live);
-  const poster = resolve(ROOT, 'public', 'pieces', projects.find((p) => p.id === id).piece.id, 'poster-1080.webp');
   const r = await compare(poster, live, { w: 480, h: 480 });
   const tiles = [
-    { img: poster, label: `${id} · Cycles poster` },
-    { img: live, label: "WebGL, the loop's first frame" },
+    { img: poster, label: `${id} · its poster` },
+    { img: live, label: 'live, held at its front' },
     { img: r.diff, label: `difference · mean dE ${r.deltaE}` },
   ];
   await writeFile(resolve(out, `${id}.png`), await board(tiles, { w: 480, h: 480 }));
-  const own = JAR_OWN[id] ?? {};
-  const pixels = opts['jar-max'] === undefined ? (own.pixels ?? JAR_MAX) : JAR_MAX;
-  const tone = opts.tone === undefined ? (own.tone ?? TONE) : TONE;
-  const mine = [pixels !== JAR_MAX && `pixels ${pixels}`, tone !== TONE && `tone ${tone}`].filter(Boolean);
-  report(id, 'poster', r, pixels, tone, `${mine.length ? ` [its own limits: ${mine.join(', ')}]` : ''}${quality ? ` (quality step ${quality} at the shot)` : stepped ? ` (at quality 0 for the shot, from ${stepped})` : ''}`);
+  report(id, 'its poster', r, JAR_MAX, TONE, quality ? ` (quality step ${quality} at the shot)` : stepped ? ` (at quality 0 for the shot, from ${stepped})` : '');
   errors.push(...jarErrors.map((e) => `${id}: ${e}`));
   await ctx.close();
 }

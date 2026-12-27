@@ -11,15 +11,15 @@ import { BackSide, DoubleSide, FrontSide, MeshDepthMaterial, Scene } from 'three
 
 import { breathe, turn } from './pace.js';
 
-/** Things on it are drawn alone (1 and 3 to 5 are taken: overlays/lines.js, piece-glass.js). */
+/** Things on it are drawn alone (1, 3 and 4 are taken: overlays/lines.js, piece-glass.js). */
 const ALONE = 30;
 /** Things of a kind drawn already, drawn at once: a millisecond or two of work. */
 const HANDFUL = 8;
 const NOTHING = new Scene();
 
 const drawn = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
-/** Closed meanwhile, which empties it: what is made for it from here on, nobody would throw away again. */
-const closed = (scene) => !scene.children.length;
+/** Closed meanwhile (slot.js): nobody will see it. */
+const closed = (scene) => !scene.children.length || !!scene.userData.closing;
 const materials = (o) => [o.material].flat().filter(Boolean);
 
 /**
@@ -66,6 +66,21 @@ const CASTS = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: Doub
 const casters = new Map();
 
 /**
+ * three draws all scenes' shadows with one material, which keeps the last picture it was given: a scene's own, thrown away
+ * with it, while others go on. Only a cut-out needs one.
+ */
+function plainShadow(o) {
+  if (o.userData.plainShadow) return;
+  o.userData.plainShadow = true;
+  const before = o.onBeforeShadow; // (a batch works out there what it draws)
+  o.onBeforeShadow = function (...a) {
+    before.apply(this, a);
+    const depth = a[5];
+    if (!depth.alphaTest) depth.map = depth.alphaMap = null;
+  };
+}
+
+/**
  * The shaders that draw a scene's shadows. three makes its material for them
  * itself, out of reach, but takes a shader that is there already over building
  * one: so each kind is ordered with a material like it.
@@ -77,12 +92,14 @@ function orderShadows(renderer, scene, camera) {
     if (!o.layers.test(camera.layers)) return;
     lit ||= !!(o.isLight && o.castShadow);
     if (!drawn(o) || !o.castShadow) return;
+    plainShadow(o);
     for (const m of materials(o)) {
       const side = m.shadowSide ?? CASTS[m.side];
       const cut = m.alphaToCoverage ? 0.5 : m.alphaTest;
       const { normal } = o.geometry.attributes;
-      const kind = [o.type, !!(o.instanceColor ?? o._colorsTexture), !!normal, side, m.map?.channel, m.alphaMap?.channel, cut > 0].join();
-      if (!kinds.has(kind)) kinds.set(kind, { o, side, map: m.map, alphaMap: m.alphaMap, alphaTest: cut });
+      const [map, alphaMap] = cut > 0 ? [m.map, m.alphaMap] : [null, null];
+      const kind = [o.type, !!(o.instanceColor ?? o._colorsTexture), !!normal, side, map?.channel, alphaMap?.channel, cut > 0].join();
+      if (!kinds.has(kind)) kinds.set(kind, { o, side, map, alphaMap, alphaTest: cut });
     }
   });
   if (!lit) return;
@@ -114,6 +131,12 @@ export async function built(renderer) {
     p.getUniforms();
     p.getAttributes();
   }
+}
+
+/** Until the driver has no shader on its way: one thrown away before it is built, Chrome goes on asking for. */
+export async function allBuilt(renderer) {
+  const late = performance.now() + 3000;
+  while (performance.now() < late && !renderer.info.programs.every((p) => p.isReady())) await new Promise((r) => setTimeout(r, 10));
 }
 
 /** The pictures a material is drawn with. */
@@ -149,6 +172,7 @@ async function rehearse(renderer, into, scene, camera) {
   // Where each figure is, for three to sort by: it goes through its every vertex.
   for (const f of figures) {
     await breathe();
+    if (closed(scene)) return;
     f.computeBoundingSphere();
   }
   const draw = (some) => {
@@ -177,12 +201,14 @@ async function rehearse(renderer, into, scene, camera) {
   const first = new Set(kinds.values());
   for (const o of first) {
     await breathe();
+    if (closed(scene)) return;
     draw([o]);
   }
   // Then the others, whose shapes go to the card.
   const others = things.filter((o) => !first.has(o));
   while (others.length) {
     await breathe();
+    if (closed(scene)) return;
     draw(others.splice(0, HANDFUL));
   }
 }
@@ -194,14 +220,15 @@ export async function rehearsed(renderer, target, scene, camera) {
   await rehearse(renderer, () => target, scene, camera);
 }
 
-/** For a scene about to be drawn through post.js at w x h, with what is laid over it (a jar's glass). */
-export async function prepare(post, scene, camera, w, h, over = null) {
+/** For a scene about to be drawn through post.js at w x h. */
+export async function prepare(post, scene, camera, w, h) {
   const { renderer } = post;
-  post.ensure(w || 1, h || 1, !!over); // (a box may have no size yet: any target will do)
+  post.ensure(w || 1, h || 1); // (a box may have no size yet: any target will do)
   await orderScene(renderer, () => post.rtScene, scene, camera);
   if (closed(scene)) return;
-  post.order(scene, camera, over);
+  post.order();
   await built(renderer);
+  if (closed(scene)) return;
   // The targets: their memory is taken when they are first drawn into.
   await turn();
   post.render(NOTHING, camera, 1, 1);

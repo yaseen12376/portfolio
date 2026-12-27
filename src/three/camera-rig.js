@@ -13,6 +13,8 @@
  *  - Orbit: drag turns the diorama around the current shot and lets go back
  *    to it. Limited, so it stays a display piece, not a free-flying camera.
  *  - Parallax: a few degrees toward the cursor, so it feels alive at rest.
+ *  - Whole: a shot turns the diorama and comes no closer, so none of it leaves
+ *    the picture (on a stage, where there is no box round it to cut it off).
  *  - Held: the home view and nothing else, while something drawn for that one
  *    view stands in the picture (he leans on the Retail store in Work).
  */
@@ -86,8 +88,9 @@ export class CameraRig {
    * @param {{ maxYaw?: number, maxPitch?: number, parallax?: number, insets?: {t,r,b,l}, pull?: number }} o
    *   pull: a fixed view from this many times as far (someone stands beside the jar: src/sections/case-him.js)
    */
-  constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false, pull = 1 } = {}) {
+  constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false, pull = 1, whole = false } = {}) {
     this.view = view;
+    this.whole = whole;
     // A piece's view is its render camera's, exactly (view.target, distance
     // and frame height): no fitting, so the live jar sits where the poster's
     // does. A box narrower than square keeps the frame's width instead.
@@ -172,6 +175,7 @@ export class CameraRig {
   }
 
   takeShot(s) {
+    if (this.whole && s) s = { yaw: MathUtils.clamp((s.yaw ?? 0) * 0.5, -0.24, 0.24), pitch: MathUtils.clamp((s.pitch ?? 0) * 0.5, -0.06, 0.06) };
     this.shot = {
       yaw: s?.yaw ?? 0,
       pitch: s?.pitch ?? 0,
@@ -190,7 +194,7 @@ export class CameraRig {
    * the shot: the focus springs chase it, the turn and zoom stay put.
    */
   aim(target) {
-    if (this.held) return;
+    if (this.held || this.whole) return;
     if (!this.shot.target) this.shot.target = new Vector3();
     this.shot.target.copy(target);
   }
@@ -244,7 +248,7 @@ export class CameraRig {
   }
 
   setZoom(z) {
-    if (this.held) return;
+    if (this.held || this.whole) return;
     this.want.zoom = MathUtils.clamp(z, 0.3, 1.15);
   }
 

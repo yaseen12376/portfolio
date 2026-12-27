@@ -175,7 +175,7 @@ export function particles({ scene, rand, n, color, size, blending = null, opacit
       for (let i = 0; i < n; i++) {
         if (life[i] <= 0) {
           if (!on || rand() > 0.35) {
-            pos[i * 3 + 1] = -10;
+            pos[i * 3 + 1] = 1e4; // (out of every picture: under the floor, a see-through stage would show it)
             continue;
           }
           spawn(i, pos, vel);

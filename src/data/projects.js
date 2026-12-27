@@ -173,6 +173,7 @@ const allProjects = [
     // number the code's own.
     scene3d: {
       id: 'constructsafe',
+      still: true,
       tour: ['ppe', 'falls', 'fire'],
       chapters: [
         {
@@ -254,6 +255,7 @@ const allProjects = [
     poster: '/3d/finmind/poster.webp',
     scene3d: {
       id: 'finmind',
+      still: true,
       tour: ['tools', 'safety', 'montecarlo'],
       chapters: [
         {
@@ -348,7 +350,42 @@ const allProjects = [
     team: 'Two people: a colleague ran the client engagement, I built the software',
     status: 'Demo build on synthetic claims',
     private: true,
-    piece: { id: 'claims-workbench' },
+    piece: {
+      id: 'claims-workbench',
+      chapters: [
+        {
+          id: 'jar',
+          title: 'The claim file',
+          caption:
+            'One synthetic claim, from the adjuster’s report to the sealed pack. It is read, checked and settled on one laptop, and the file never leaves it.',
+          hint: 'Drag to turn it. Tap the glass to lift it off, then tap a part.',
+        },
+        {
+          id: 'file',
+          title: 'Every value cited',
+          caption:
+            'Local vision models read the file and point each value at the page and line it came from; the viewer lights that line up. A value without one is shown as missing, not guessed.',
+        },
+        {
+          id: 'tape',
+          title: 'Settled to the cent',
+          caption:
+            'The settlement is worked out in exact decimals under a versioned rule set, and every step is kept. When an input changes, the result is marked stale.',
+        },
+        {
+          id: 'levels',
+          title: 'Three signatures',
+          caption:
+            'Three approval levels, each with its own authority limit. The models only read: people make every decision, and every change writes an audit event.',
+        },
+        {
+          id: 'pack',
+          title: 'The claim pack',
+          caption:
+            'Once it is paid and closed, the claim leaves as a PDF report and a pack whose files carry checksums, so a later change to one of them would show.',
+        },
+      ],
+    },
     metrics: [
       { value: '0.987', label: 'field accuracy on the synthetic evaluation set, each value checked against the line it cites' },
       { value: '16.1 s', label: 'a page for extraction on a 4 GB laptop GPU, down from 69.1 s' },

@@ -8,9 +8,9 @@
  *    its tag hold still, as in the render. It carries on a little when let go.
  *    A mouse's vertical drag tilts the view up to 10 degrees; on touch a
  *    vertical swipe stays the page's scroll.
- *  - Left alone it turns by itself. It takes over from the loop at the loop's
- *    own pose and pace (so the cross-fade cannot be seen), then settles to a
- *    slower turn. Any input stops it; it picks up again after a few quiet
+ *  - Left alone it turns by itself, from standing still. (Where its film was
+ *    playing, a phone's, it takes over at the film's own pose and pace, so the
+ *    cross-fade cannot be seen, then settles to a slower turn.) Any input stops it; it picks up again after a few quiet
  *    seconds on the whole jar, with the glass on (off, the model holds still
  *    to be pointed at). Pause holds it, and the model's own motion.
  *  - Tapping the glass lifts it off: it rises off the brass, leaning back a
@@ -34,9 +34,11 @@
  * With someone beside it (setHands: src/sections/case-him.js) the glass does
  * not rise by itself: he takes it by its ball and sets it down at his side, and
  * the view stays where it is, on both of them. The glass goes where he has it,
- * frame by frame, bending the model less and less as it leaves; its white
- * lights are in the pictures of him meanwhile. While a chapter has the view he
+ * frame by frame. While a chapter has the view he
  * isn't in it, and the glass goes up by itself as it does without him.
+ *
+ * On the shelf (slot.js, context 'shelf': src/sections/shelf-jars.js) it is only
+ * seen: it turns while it is asked to (spin), and none of the above is there.
  *
  * Everything moves by the frame's own step (update's dt), the drag's carry
  * too, so a recording stepped frame by frame moves as the page does.
@@ -50,15 +52,16 @@ import { esc, prep } from '../../core/util.js';
 import { fit } from '../camera-rig.js';
 import { batchMovers } from '../piece-batch.js';
 import { pieceDust } from '../piece-dust.js';
-import { GROUND_LAYER, PieceGlass } from '../piece-glass.js';
+import { GLASS_LAYER, GROUND_LAYER, PieceGlass } from '../piece-glass.js';
 import { pieceTracks } from '../piece-tracks.js';
 import { HOOKS } from '../pieces/index.js';
 import { addGlassGlow, addRoomSheen, floorMap, roomLights } from '../room-sheen.js';
 import { dropHighlight, softShadow } from '../stage.js';
 
 const TAU = Math.PI * 2;
-const LOOP_TURN = TAU / 6; // the loop's pace: one turn in six seconds
+const LOOP_TURN = TAU / 12; // the film's pace: one turn in twelve seconds (scripts/lib/jar-film.mjs)
 const IDLE_TURN = TAU / 30; // the live jar's own: twelve degrees a second
+const SHELF_TURN = TAU / 14; // on the shelf, while it is pointed at
 const HANDOVER = 1.2; // seconds at the loop's pace while the canvas fades in over it
 const IDLE_AFTER = 4; // quiet seconds before it turns by itself again
 const HINT_AFTER = 3; // quiet seconds before "Drag to turn" shows
@@ -150,56 +153,6 @@ function modelsOn(tt) {
 }
 
 /**
- * Where there is anything for the glass to see (world): a box round all of
- * the scene but the glass, with the turntable's part as it turns and as its
- * clip moves it over a whole loop; the top of what stands inside the jar (or
- * hangs there: the Earth on its thread); and a box round what stands outside
- * it (all a ray that has left the jar can meet: the jar is convex). `poses`
- * runs its callback once for each pose to take in.
- */
-function boundsOf(root, tt, skip, poses) {
-  const fixed = new Box3();
-  const inner = new Box3();
-  const b = new Box3();
-  const boxOf = (o) => {
-    if (o.boundingBox !== undefined) {
-      if (o.boundingBox === null) o.computeBoundingBox();
-      b.copy(o.boundingBox);
-    } else {
-      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      b.copy(o.geometry.boundingBox);
-    }
-    return b.applyMatrix4(o.matrixWorld);
-  };
-  const walk = (o, into) => {
-    if (!o.visible || skip.has(o)) return;
-    if (o === tt) into = inner;
-    if (o.geometry) into.union(boxOf(o));
-    for (const c of o.children) walk(c, into);
-  };
-  poses(() => {
-    root.updateMatrixWorld(true);
-    walk(root, fixed);
-  });
-  const axis = tt ? new Vector3().setFromMatrixPosition(tt.matrixWorld) : new Vector3();
-  const all = fixed.clone();
-  // The turntable's part sweeps a circle.
-  if (!inner.isEmpty()) {
-    const R = Math.max(...[[inner.min.x, inner.min.z], [inner.min.x, inner.max.z], [inner.max.x, inner.min.z], [inner.max.x, inner.max.z]].map(([x, z]) => Math.hypot(x - axis.x, z - axis.z)));
-    all.union(new Box3(new Vector3(axis.x - R, inner.min.y, axis.z - R), new Vector3(axis.x + R, inner.max.y, axis.z + R)));
-  }
-  all.expandByScalar(0.01);
-  const out = fixed.isEmpty() ? all : fixed.clone().expandByScalar(0.01);
-  return {
-    min: all.min.toArray(),
-    max: all.max.toArray(),
-    innerTop: inner.isEmpty() ? all.max.y : inner.max.y + 0.01,
-    outMin: out.min.toArray(),
-    outMax: out.max.toArray(),
-  };
-}
-
-/**
  * What must stay in view with the glass off (world points): the model as it
  * turns (its widest at each height, in bands of 5 cm), the base it stands on,
  * and every part the export numbered off the turntable (the tag), as its box.
@@ -250,38 +203,6 @@ function keepInView(root, tt, skip, base, baseTop) {
   return pts;
 }
 
-/**
- * The see-through parts of the model, which the glass must find. It follows
- * each ray through the frame's depth to what it meets (piece-glass.js), and
- * what writes none it passes straight through: a beam or a drop standing in
- * the jar would never show through the glass (NeerNaadi's tickets and rain,
- * Indoor Tracking's links, KPS Clean-O's bubbles), only over what stands
- * behind it. So the glass draws these again on its own (seeThrough). Each
- * one whole: a part that is partly solid stays as it is. Not what a track
- * fades (a ripple, a pulse), nor the materials in `flat` (Mission Builder's
- * dust sheets, 0.7 mm over the cells): those lie flat on what is under them,
- * where the frame already shows them to any ray that meets it.
- */
-function seenThrough(model, tracks, flat = []) {
-  const objects = [];
-  const materials = new Set();
-  const fades = new Set(
-    Object.entries(tracks?.materials ?? {})
-      .filter(([, t]) => t.opacity)
-      .map(([name]) => name)
-  );
-  const on = new Set(flat);
-  const clear = (m) => m && m.transparent && !m.depthWrite && !fades.has(m.name) && !on.has(m) && (m.isMeshStandardMaterial || m.isMeshBasicMaterial);
-  model?.traverse((o) => {
-    if (!o.isMesh || o.isBatchedMesh) return;
-    const ms = [o.material].flat();
-    if (!ms.every(clear)) return;
-    objects.push(o);
-    for (const m of ms) materials.add(m);
-  });
-  return { objects, materials };
-}
-
 /** The role the export gave a mesh, or the node above it that carries it. */
 function roleOf(o) {
   for (let p = o; p; p = p.parent) if (p.userData?.role) return p.userData.role;
@@ -307,6 +228,8 @@ function releaseSpeed(trail) {
 export async function create({ stage, rig, slot, emit }) {
   const pc = stage.data.piece;
   const media = slot.media;
+  // On the shelf it only turns, while it is asked to (spin): nothing of it is to be touched there.
+  const quiet = slot.opts.context === 'shelf';
   const abort = new AbortController();
   const sig = { signal: abort.signal };
   const meta = slot.opts.meta?.chapters ?? [];
@@ -384,9 +307,6 @@ export async function create({ stage, rig, slot, emit }) {
   const tracks = pieceTracks(stage.root, pc.tracks);
   // And a piece's own effects, which neither carries (src/three/pieces/).
   const own = HOOKS[pc.id] ? (await HOOKS[pc.id]()).create({ stage, pc, tt, renderer: slot.engine.renderer }) : null;
-  // What of the see-through the glass must find (after the hook: its own
-  // materials count; before the movers are batched, which keep its layers).
-  const throughGlass = glassMesh ? seenThrough(tt ?? stage.root, pc.tracks, dust?.materials) : { objects: [], materials: new Set() };
   /** Everything that follows the clip, where the clip is now. */
   const follow = (dt = 0) => {
     const ph = phase();
@@ -396,14 +316,6 @@ export async function create({ stage, rig, slot, emit }) {
   };
 
   if (glassMesh) {
-    const poses = (take) => {
-      if (!clip) return take();
-      for (let i = 0; i <= 16; i++) {
-        mixer.setTime((clip.duration * i) / 16);
-        take();
-      }
-      mixer.setTime(0);
-    };
     glass = new PieceGlass({
       mesh: glassMesh,
       frame: jarFrame,
@@ -411,20 +323,16 @@ export async function create({ stage, rig, slot, emit }) {
       scene: stage.scene,
       piece: pc,
       ground: tt ? groundOf(tt, pc.room?.r ?? 0.39) : null,
-      bounds: boundsOf(stage.scene, tt, new Set([glassMesh, proxy]), poses),
       models: modelsOn(tt),
-      small: slot.opts.tier !== 'high',
+      small: slot.small,
     });
-    glass.seeThrough(throughGlass.objects, throughGlass.materials);
     glassMesh.geometry.computeBoundingBox();
+    rig.camera.layers.enable(GLASS_LAYER);
   }
   // The clip's many small movers that share a material, drawn as one each
   // (after the glass took its bounds from them; before the first frames
   // below compile what draws them).
   const movers = batchMovers(tt, clip, { off: [GROUND_LAYER] });
-  // (A batch of see-through movers, NeerNaadi's rain, leaves the frame with
-  // its nodes while the glass is down: PieceGlass.seeInFrame.)
-  glass?.seeAlso(movers?.batches ?? []);
 
   // The room's lights in the brass, and in the walnut's lacquer (the export
   // marks what of the set is glossy): the render's highlights, which the
@@ -453,7 +361,7 @@ export async function create({ stage, rig, slot, emit }) {
       // (Baked from the camera with the rest of its gloss, where the export did.)
       const lacquer = pc.sheen && !stage.data.gloss && o.userData.role === 'set' && m.name === 'baked';
       if (!brass && !lacquer) continue;
-      addRoomSheen(m, roomLights(pc, brass ? 'jar_rim' : 'jar_base'), { jar, floors: brass ? floors : null });
+      addRoomSheen(m, roomLights(pc, brass ? 'jar_rim' : 'jar_base'), { gain: brass ? 0.16 : 1, jar, floors: brass ? floors : null });
       // Each light once: the brass mirrors the room's lights as the
       // rectangles they are, where the glass does not hide them. One of them,
       // the kit's low light from behind in the piece's accent, is a live
@@ -466,9 +374,8 @@ export async function create({ stage, rig, slot, emit }) {
   });
 
   // The model's own light from round it: the inside of the jar as the glass's
-  // cube map takes it, where the room seen through the glass is dark (Cycles'
-  // lights are not seen through glass), not the panorama, which holds the
-  // strips only the glassware sees.
+  // cube map takes it, not the panorama, which holds the strips only the
+  // glassware sees.
   // (A piece's hook may dress one part in a copy of the atlas material of its
   // own: each copy is the model's too.)
   const atlasMats = new Set();
@@ -491,7 +398,7 @@ export async function create({ stage, rig, slot, emit }) {
         })
       : null;
   let modelEnv = null;
-  // The inside, for the glass to mirror, is taken now, while the jar loads,
+  // The inside, for the model to mirror, is taken now, while the jar loads,
   // at the turntable's start and the clip's: the maps turn with the turntable
   // from wherever they were taken. What draws it is built before each step,
   // with the page going on (closed meanwhile, nothing more is drawn).
@@ -581,7 +488,8 @@ export async function create({ stage, rig, slot, emit }) {
   // part's close view stays where it is): framed as the rig frames a
   // diorama, then lowered or raised to sit between the pill and the hint.
   const view = stage.data.view;
-  const keep = keepInView(stage.root, tt, new Set(threads), pc.base?.r ?? 0.57, jarSize.y);
+  let kept = null;
+  const keep = () => (kept ??= keepInView(stage.root, tt, new Set(threads), pc.base?.r ?? 0.57, jarSize.y));
   let framed = null;
   const liftedShot = () => {
     const aspect = slot.css.w && slot.css.h ? slot.css.w / slot.css.h : 1;
@@ -594,11 +502,11 @@ export async function create({ stage, rig, slot, emit }) {
     const insets = { t: MathUtils.clamp(t, 0.06, 0.24), b: MathUtils.clamp(b, 0.06, 0.24), l: LIFTED_SIDES, r: LIFTED_SIDES };
     const lo = new Vector3(Infinity, Infinity, Infinity);
     const hi = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const q of keep) {
+    for (const q of keep()) {
       lo.min(q);
       hi.max(q);
     }
-    const f = fit([lo.toArray(), hi.toArray()], view.dir, view.fov, aspect, 1.02, insets, keep.map((q) => q.toArray()));
+    const f = fit([lo.toArray(), hi.toArray()], view.dir, view.fov, aspect, 1.02, insets, keep().map((q) => q.toArray()));
     // (Centred in the whole frame; moved to the middle of the room the insets leave.)
     const d = new Vector3(...view.dir).normalize();
     const right = d.clone().cross(new Vector3(0, 1, 0)).normalize();
@@ -660,7 +568,7 @@ export async function create({ stage, rig, slot, emit }) {
     pivot.matrix.copy(pivot.parent.matrixWorld).invert().multiply(inHand.fromArray(h.m)).multiply(glassRest);
     pivot.matrixWorldNeedsUpdate = true;
     pivot.updateMatrixWorld(true);
-    glass?.held(h.bend, h.own, h.wall, h.alpha);
+    glass?.held(h.alpha);
   };
 
   const setLift = (on) => {
@@ -708,7 +616,7 @@ export async function create({ stage, rig, slot, emit }) {
     const p = spotAt(s, a, new Vector3());
     const up = spotOut(s, a, new Vector3()).y;
     // With the glass off, a chapter may come in closer, as its own view says
-    // (with it on the camera stays well outside it: close, the glass smears),
+    // (with it on the camera stays well outside it),
     // and aim `drop` below its dot (a dot over what it names: ObserveX's
     // masked person, the dot over the label over the figure) or, negative,
     // above it (AirDraw's bridge: up the rod from the dot on its base).
@@ -783,7 +691,7 @@ export async function create({ stage, rig, slot, emit }) {
   const tip = document.createElement('div');
   tip.className = 'piece-tip';
   layer.appendChild(tip);
-  media.appendChild(layer);
+  if (!quiet) media.appendChild(layer);
 
   const hint = document.createElement('div');
   hint.className = 'piece-hint';
@@ -791,7 +699,7 @@ export async function create({ stage, rig, slot, emit }) {
   const HINTS = { drag: `${prep(grab)}<span>Drag to turn</span>`, tap: `${prep(tap)}<span>Tap a part</span>` };
   let hintKind = 'drag';
   hint.innerHTML = HINTS.drag;
-  media.appendChild(hint);
+  if (!quiet) media.appendChild(hint);
 
   // The way back for a pointer, on the canvas while the glass is off (the
   // explorer's glass button is the way for keyboards and screen readers): the
@@ -809,18 +717,20 @@ export async function create({ stage, rig, slot, emit }) {
     if (focus && meta[0]) slot.chapters?.go(meta[0].id);
     setLift(false);
   }, sig);
-  if (glassMesh) media.appendChild(back);
+  if (glassMesh && !quiet) media.appendChild(back);
 
   // The jar takes the keyboard when focused (the explorer's buttons are the
   // way in for everyone else).
   const label = bare ? 'An empty glass jar, in 3D. Enter lifts the glass off or puts it back.' : `${stage.data.label ?? 'The model'} under glass, in 3D. The left and right arrow keys turn it; Enter lifts the glass off or puts it back.`;
   const hadTab = media.getAttribute('tabindex');
-  media.tabIndex = 0;
-  media.setAttribute('role', 'group');
-  media.setAttribute('aria-roledescription', '3D model');
-  media.setAttribute('aria-label', label);
+  if (!quiet) {
+    media.tabIndex = 0;
+    media.setAttribute('role', 'group');
+    media.setAttribute('aria-roledescription', '3D model');
+    media.setAttribute('aria-label', label);
+  }
   media.addEventListener('keydown', (e) => {
-    if (e.target !== media || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (quiet || e.target !== media || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       turnBy(e.key === 'ArrowLeft' ? -KEY_STEP : KEY_STEP);
@@ -886,12 +796,12 @@ export async function create({ stage, rig, slot, emit }) {
   };
 
   // ------------------------------------------------------------ frame
-  /** Where the loop is (one turn per loop): its turn, its clip's time, and whether it plays on. */
+  /** Where the film is (one turn, and the clip at its own pace): its turn, its clip's time, and whether it plays on. */
   const loopPose = () => {
     const ph = slot.opts.phase?.();
     if (!ph || !(ph.d > 0)) return null;
     const f = (ph.t / ph.d) % 1;
-    return { a: f * TAU, time: f * LOOP, playing: ph.playing !== false };
+    return { a: f * TAU, time: ph.t % LOOP, playing: ph.playing !== false };
   };
   /** Take over from the loop where it is (its pose, its clip time, its pace): for good once the jar is on screen. */
   const sync = () => {
@@ -902,8 +812,6 @@ export async function create({ stage, rig, slot, emit }) {
       turn.v = held ? 0 : LOOP_TURN;
       turn.handover = true;
       setTime(lp.time);
-    } else {
-      turn.v = held ? 0 : IDLE_TURN;
     }
   };
 
@@ -927,12 +835,32 @@ export async function create({ stage, rig, slot, emit }) {
     shadowKey.shadow.radius = shadowFull.radius * k;
   };
 
+  /** On the shelf: it comes up to its pace, or runs down, and the model's own motion with it. */
+  let spun = null; // when it has stopped
+  function shelfTurn(dt) {
+    const T = turn;
+    T.v += (T.target * SHELF_TURN - T.v) * (1 - Math.exp(-dt * (T.target ? 2.2 : 2.8)));
+    T.a += T.v * dt;
+    advance((dt * T.v) / SHELF_TURN);
+    if (T.target || T.v > 0.004) return;
+    T.v = 0;
+    spun?.();
+    spun = null;
+  }
+
   function update(dt) {
+    if (quiet) {
+      shadowQuality(slot.engine.quality);
+      shelfTurn(dt);
+      if (tt) tt.rotation.y = turn.a;
+      glass?.update(turn.a);
+      follow(dt);
+      return;
+    }
     if (!synced) sync();
     sinceLive += dt;
     hands?.step(dt);
     if (!held) advance(dt);
-    glass?.setQuality(slot.engine.quality);
     shadowQuality(slot.engine.quality);
 
     const T = turn;
@@ -1028,9 +956,9 @@ export async function create({ stage, rig, slot, emit }) {
       glassMesh.updateWorldMatrix(true, false);
       seen.copy(glassMesh.geometry.boundingBox).applyMatrix4(glassMesh.matrixWorld);
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      // (As clear as air, there is nothing of it to draw.)
       // (Beside the jar's box, where a wider canvas has it, it is out of this frustum and in the frame.)
-      glassSeen = (frustum.intersectsBox(seen) || (carried && !!slot.side)) && !(carried && glass?.uniforms.eta.value === 1);
+      glassSeen = frustum.intersectsBox(seen) || (carried && !!slot.side);
+      glassMesh.visible = glassSeen;
     }
     // (The dots are out of the way while he carries it by.)
     const dotted = carried ? MathUtils.clamp(1 - 9 * Math.min(lift.x, 1 - lift.x), 0, 1) : 1;
@@ -1039,9 +967,7 @@ export async function create({ stage, rig, slot, emit }) {
       spotOut(d.s, turn.a, o);
       toCam.subVectors(camera.position, p).normalize();
       const face = o.dot(toCam);
-      // Where the part shows: through the glass, the jar's lens moves it.
-      if (glass && glassSeen) glass.apparent(p, camera, p);
-      else p.project(camera);
+      p.project(camera);
       const x = quarter(((p.x + 1) / 2) * w);
       const y = quarter(((1 - p.y) / 2) * h);
       const op = p.z > 1 ? 0 : Math.round(smooth(0.02, 0.32, face) * dotted * 100) / 100;
@@ -1084,6 +1010,11 @@ export async function create({ stage, rig, slot, emit }) {
       return id ? { ...r, part: id } : null;
     },
     onDrag,
+    /** On the shelf: turn, or run down (then() once it stands). */
+    spin(on, then = null) {
+      turn.target = on ? 1 : 0;
+      spun = on ? null : then;
+    },
     onHover(hit, e) {
       setHover(hit?.kind === 'part' ? hit.part : null, e);
     },
@@ -1100,19 +1031,15 @@ export async function create({ stage, rig, slot, emit }) {
     },
     update,
     afterRig,
-    /** The glass, drawn over each finished frame and looking through it (none while it is out of the frame). */
-    get overlay() {
-      return glass && glassSeen ? glass.overlay : null;
-    },
     /** QA: the glass itself (its cube and ground maps). */
     glass,
     /**
      * Someone beside it (null: he's gone), who takes the glass off by hand:
      *   take(on)  asked to take it off, or to put it back: true, and he will
      *   step(dt)  each frame, before anything here moves
-     *   has()     { m, x, bend, own, done }: where he has it, how far along it
-     *             is (0 on its base, 1 clear of the model), PieceGlass.held's
-     *             two, and whether it is back on its base for good
+     *   has()     { m, x, alpha, done }: where he has it, how far along it is
+     *             (0 on its base, 1 clear of the model), how much of it is
+     *             there, and whether it is back on its base for good
      */
     setHands(h) {
       if (!h && carried) {
@@ -1188,7 +1115,6 @@ export async function create({ stage, rig, slot, emit }) {
       tracks: tracks?.state() ?? null,
       own: own?.state?.() ?? null,
       batched: movers ? { meshes: movers.meshes, batches: movers.batches.length } : null,
-      seen: [...throughGlass.materials].map((m) => m.name),
     }),
     dispose() {
       abort.abort();

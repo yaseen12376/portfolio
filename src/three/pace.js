@@ -25,8 +25,12 @@ addEventListener('scroll', stir, { passive: true });
 for (const sign of ['wheel', 'touchmove']) addEventListener(sign, stir, { passive: true, capture: true });
 addEventListener('pointermove', (e) => e.buttons && stir(), { passive: true, capture: true });
 
-/** Someone is scrolling, or dragging something. */
-export const moving = () => performance.now() - moved < REST;
+let watched = 0;
+/** Someone looks at something that turns for them (1: from now on, -1: no longer). */
+export const watch = (d) => (watched += d);
+
+/** Someone is scrolling, or dragging something, or has something turn. */
+export const moving = () => watched > 0 || performance.now() - moved < REST;
 
 /** When nobody is. */
 export async function rest() {

@@ -2,11 +2,10 @@
  * The collection, in layers (shelf-cameo.js has him, and what he does).
  *
  * From far to near, at every row:
- *   1  the hall    the back wall and its light, with the pointer a little; dark where a jar stands before it (the pictures of the jars
- *                  have the page's dark painted in: they're laid over by their light, and the hall's would come through)
+ *   1  the hall    the back wall and its light, with the pointer a little; on its floor, the jars' shadows and what it mirrors of them
  *   2  the word    the name of the jar you point at, or he is at, as large as the row leaves room for;
  *                  at the first row, else, "The collection": the heading itself
- *   3  the jars    the word is seen through their glass (the same masks that hide him there)
+ *   3  the jars    live (shelf-jars.js): the word, and he, when he goes round behind them, are seen through their glass
  *   4  him         the word parts where he stands for that jar: no letter is lost behind him
  *
  * The word is drawn (a canvas for each row, between the jars and him), so what
@@ -22,7 +21,6 @@ const NEAR = { lit: 5, mid: 12 }; // px each layer goes with the pointer, at mos
 const ROOM = '(min-width: 1100px) and (min-height: 640px)';
 const FACE = '"Big Shoulders Display Variable", "Big Shoulders Display", sans-serif';
 const COLLECTION = 'The collection';
-const DARK = '#050408';
 // (a capital in the middle of a word, or a space, is where it parts best)
 const NAMES = {
   'claims-workbench': 'Claims',
@@ -37,6 +35,8 @@ const NAMES = {
   adraf: 'ADRAF',
   airdraw: 'AirDraw',
 };
+const FRONT = 0.868; // of a jar's picture, from its top: its base's front edge
+const MIRRORED = 0.2; // ...and how far down the floor it is mirrored
 const TALL = 2.75; // units its capitals are high, at most
 const FOOT = 3.15; // units (the jar's) above his floor it stands: behind his head and the empty tops of the glass, over what is in it
 const PART = 0.3; // units it keeps from him, where he reaches farthest (manifest: clear)
@@ -195,43 +195,44 @@ export class ShelfLayers {
     return { f, cap: cap * f, letters };
   }
 
-  /** The jars' masks as they are turned now, onto g; (x0, y0): its corner in the shelf. */
-  masked(g, row, x0, y0) {
-    const { c } = this;
-    const { cols, size } = c.M.glass;
-    for (const j of row.jars) {
-      const im = c.mask(j);
-      const a = c.turned(j);
-      if (im) g.drawImage(im, (a % cols) * size + 0.5, Math.floor(a / cols) * size + 0.5, size - 1, size - 1, j.cx - j.w / 2 - x0, j.cy - j.w / 2 - y0, j.w, j.w);
-    }
-  }
-
-  /** Dark where a jar is, and where it stands: the hall is behind it. */
-  darken(r, row) {
+  /** The floor under a row's jars: each in its own shadow, and mirrored in the polish, as far as it is lit. */
+  ground(r, row) {
     const { c } = this;
     const { dark: g, shade } = r;
     const [w, h] = [c.W, r.hall.offsetHeight];
-    const px = 0.75; // (dark on dark: it needn't be sharp)
-    if (shade.width !== Math.round(w * px) || shade.height !== Math.round(h * px)) [shade.width, shade.height] = [Math.round(w * px), Math.round(h * px)];
+    const px = 0.75; // (soft: it needn't be sharp)
+    [shade.width, shade.height] = [Math.round(w * px), Math.round(h * px)];
     g.setTransform(px, 0, 0, px, 0, 0);
-    g.clearRect(0, 0, w, h);
-    this.masked(g, row, -c.left, r.up);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = DARK;
-    g.fillRect(0, 0, w, h);
-    g.globalCompositeOperation = 'source-over';
     for (const j of row.jars) {
-      const [x, y] = [c.left + j.cx, j.oy + (c.M.ground + 0.62) * j.v - r.up];
+      const [x, y] = [c.left + j.cx, j.cy - j.w / 2 + FRONT * j.w - r.up]; // the middle of its front edge
       g.save();
-      g.translate(x, y);
+      g.translate(x, y - 0.035 * j.w);
       g.scale(1, 0.24);
-      const s = g.createRadialGradient(0, 0, 1.5 * j.v, 0, 0, 3.1 * j.v);
-      s.addColorStop(0, 'rgba(4, 3, 9, 0.8)');
-      s.addColorStop(0.45, 'rgba(4, 3, 9, 0.34)');
-      s.addColorStop(1, 'rgba(4, 3, 9, 0)');
+      const s = g.createRadialGradient(0, 0, 0.16 * j.w, 0, 0, 0.42 * j.w);
+      s.addColorStop(0, 'rgba(3, 2, 8, 0.92)');
+      s.addColorStop(0.45, 'rgba(3, 2, 8, 0.5)');
+      s.addColorStop(1, 'rgba(3, 2, 8, 0)');
       g.fillStyle = s;
-      g.fillRect(-3.2 * j.v, -3.2 * j.v, 6.4 * j.v, 6.4 * j.v);
+      g.fillRect(-0.45 * j.w, -0.45 * j.w, 0.9 * j.w, 0.9 * j.w);
       g.restore();
+      const im = j.m.querySelector('img');
+      if (!im?.complete || !im.naturalWidth) continue;
+      const deep = MIRRORED * j.w;
+      const m = document.createElement('canvas');
+      [m.width, m.height] = [Math.round(j.w * px), Math.round(deep * px)];
+      const q = m.getContext('2d');
+      q.filter = 'blur(1.2px)';
+      q.setTransform(px, 0, 0, -px, 0, FRONT * j.w * px);
+      q.drawImage(im, 0, 0, j.w, j.w);
+      q.filter = 'none';
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.globalCompositeOperation = 'destination-in';
+      const f = q.createLinearGradient(0, 0, 0, m.height);
+      f.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+      f.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      q.fillStyle = f;
+      q.fillRect(0, 0, m.width, m.height);
+      g.drawImage(m, x - j.w / 2, y, j.w, deep);
     }
   }
 
@@ -241,10 +242,10 @@ export class ShelfLayers {
     this.rows.forEach((r, k) => {
       const row = c.rows[k];
       if (!row || !r.on) return;
-      const turns = row.jars.map((j) => (c.mask(j) ? c.turned(j) : -1)).join();
-      if (turns !== r.shaded) (r.shaded = turns), this.darken(r, row);
+      const seen = row.jars.map((j) => +!!j.m.querySelector('img')?.naturalWidth).join();
+      if (seen !== r.shaded) (r.shaded = seen), this.ground(r, row);
       const moving = r.old || (r.now && r.now.t < UP + 16 * EACH + 0.1);
-      const key = `${turns}|${r.now?.key}`;
+      const key = `${r.now?.key}`;
       if (!moving && key === r.laid) return;
       r.laid = key;
       const dpr = Math.min(1.5, devicePixelRatio || 1);
@@ -271,10 +272,6 @@ export class ShelfLayers {
         }
       }
       ctx.globalAlpha = 1;
-      // Behind the jars: gone where something stands before it, dulled by the glass.
-      ctx.globalCompositeOperation = 'destination-out';
-      this.masked(ctx, row, -c.left, r.top);
-      ctx.globalCompositeOperation = 'source-over';
     });
   }
 

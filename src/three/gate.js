@@ -88,7 +88,7 @@ function nearest() {
   let best = null;
   let least = Infinity;
   for (const h of line) {
-    if (!h.near && !ahead) continue;
+    if (!h.near && (!ahead || h.shy)) continue;
     const { height, top, bottom } = h.media.getBoundingClientRect();
     const far = Math.abs(top + bottom - innerHeight);
     if (height && far < least) [best, least] = [h, far];
@@ -144,13 +144,13 @@ export const sceneMeta = (project) => (cal ? null : project?.scene3d ?? null);
  * Attach a diorama to a project's media box. Returns a handle, or null when
  * this visitor gets stills only.
  *
- * `piece` attaches a project's jar instead (its case study only: the shelf
- * never goes live): { id, v } names its live build (public/pieces/<id>/live/,
+ * `piece` attaches a project's jar instead: { id, v } names its live build (public/pieces/<id>/live/,
  * versioned by src/data/pieces.json), and its chapters come from the
- * project's piece.chapters.
+ * project's piece.chapters. On the shelf ('shelf') those near are made while
+ * the page rests, one after the other, and the one pointed at at once (wake).
  * @param {HTMLElement} media
  * @param {object} project
- * @param {{ context: 'stage'|'card'|'case', tier: string, onOpen?: () => void, onLive?: (slot) => void, onToy?: (key, value) => void, resume?: object,
+ * @param {{ context: 'stage'|'card'|'case'|'shelf', tier: string, onOpen?: () => void, onLive?: (slot) => void, onToy?: (key, value) => void, resume?: object,
  *           piece?: { id: string, v: string }, pull?: number, phase?: () => ({ t: number, d: number, playing: boolean } | null) }} opts
  */
 export function attach3d(media, project, opts) {
@@ -160,9 +160,9 @@ export function attach3d(media, project, opts) {
   const mode = mode3d(opts.tier);
   if (mode === 'off') return null;
 
-  const h = { media, active: false, slot: null, started: null, near: false, destroyed: false, io: null, btn: null };
+  const h = { media, active: false, slot: null, started: null, near: false, shy: opts.context === 'shelf', destroyed: false, io: null, btn: null };
   const where = piece
-    ? { base: `/pieces/${piece.id}/live/`, version: piece.v, meta: { chapters: project.piece?.chapters ?? [] } }
+    ? { base: `/pieces/${piece.id}/live/`, version: piece.v, meta: { chapters: h.shy ? [] : project.piece?.chapters ?? [] } }
     : { base: `/3d/${id}/`, meta: sceneMeta(project) };
 
   const make = async () => {
@@ -186,7 +186,7 @@ export function attach3d(media, project, opts) {
 
   if (mode === 'auto') {
     // (A stage is watched until its turn: it may be left and come back to.)
-    const own = opts.context === 'stage';
+    const own = opts.context === 'stage' || h.shy;
     h.io = new IntersectionObserver(
       (es) => {
         h.near = es.at(-1).isIntersecting;
@@ -200,7 +200,7 @@ export function attach3d(media, project, opts) {
     h.io.observe(media);
     if (own) line.add(h);
     if (own && ahead) makeNext();
-  } else {
+  } else if (!h.shy) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'media-3d-play';
@@ -224,6 +224,12 @@ export function attach3d(media, project, opts) {
     setActive(on) {
       h.active = on;
       h.slot?.setActive(on);
+    },
+    /** Make it now, whatever else waits. */
+    wake() {
+      line.delete(h);
+      h.io?.disconnect();
+      h.start().catch((e) => console.warn('[3d]', e));
     },
     snapshot: () => h.slot?.snapshot(),
     get slot() {

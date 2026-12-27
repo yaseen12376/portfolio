@@ -42,8 +42,10 @@
 .stage.is-layered.is-seen .wl-ground.is-store, .stage.is-layered.has-cameo .wl-ground.is-his { opacity: 1; }
 /* (Its still picture has the dark painted in: only what is lighter than the hall shows of it.) */
 .stage.is-layered .media:not(.is-3d-live) { mix-blend-mode: lighten; }
-.stage.is-layered .media > :is(img, picture, video) { transition: opacity 0.6s var(--ease); }
-.stage.is-layered .media.is-3d-live > :is(img, picture, video) { opacity: 0; }
+.stage.is-layered .media > :is(img, video),
+.stage.is-layered .media > picture > img { transition: opacity 0.6s var(--ease); }
+.stage.is-layered .media.is-3d-live > :is(img, video),
+.stage.is-layered .media.is-3d-live > picture > img { opacity: 0; }
 .stage.is-layered .media::after { content: none; }
 
 /* ── the count: stands behind the shop, in the gap between its back corner and his head ──
