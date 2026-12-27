@@ -26,12 +26,12 @@ export function initSmoothScroll() {
 
   lenis = new Lenis({
     autoRaf: false, // GSAP drives the loop
-    // Measured, not guessed. At lerp 0.085 a quarter-second wheel gesture
-    // travelled 373px under your finger and then coasted 1125px further over
-    // 1.2s: three quarters of the movement happened after you stopped, which
-    // reads as the page accelerating away from you. At 0.25 the coast is 646px
-    // over 0.53s -- still visibly smooth, but the page stops when you do.
-    lerp: 0.25,
+    // How the page comes to rest. 0.25 stopped 0.17 s after the last notch of
+    // the wheel, which felt like a brake; 0.085 went on for 1.2 s, as if the
+    // page ran away. This is in between: half of the way is left when the
+    // finger stops, and it is spent in about 0.6 s, slower and slower. (What
+    // moves with the scroll comes after it once more, softly: hero-layers.js.)
+    lerp: 0.11,
     // Slightly under native so a fast flick doesn't overshoot a section.
     wheelMultiplier: 0.9,
     smoothWheel: true,

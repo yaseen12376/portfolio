@@ -222,16 +222,21 @@ export class Him {
 
   /**
    * base: the step's picture, or the parts of it that hold something. look: { place, x, y (-1..1), crops, lid } or null.
-   * clip: { pic, move, mix } or null.
+   * clip: { pic, move, mix } or null. by, to: on the way from that picture to another (src/character/sheet.js), and nothing over it.
    */
-  draw(base, look, clip) {
+  draw(base, look, clip, to = null, by = null) {
     if (!base && !this.base) return;
-    if (this.flat) return this.drawFlat(base, look, clip);
+    if (this.flat) return this.drawFlat(by?.share >= 0.5 ? to : base, look, clip);
     const { gl, plain, looks } = this;
     if (gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    if (base && base !== this.base) this.sheet.put(this.parts((this.base = base)));
-    this.sheet.draw();
+    if (by) {
+      this.whole = this.parts((this.base = by.share >= 0.5 ? to : base));
+      this.sheet.mix(base, to, by);
+    } else {
+      if (base && base !== this.base) this.whole = this.parts((this.base = base));
+      this.sheet.draw((this.whole ??= this.parts(this.base)));
+    }
     if (look) this.drawLook(looks, look);
     if (clip) {
       gl.useProgram(plain.p);

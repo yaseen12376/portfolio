@@ -34,7 +34,7 @@
 .is-layered .is-moving :is(.hero-content, .hero-progress) { will-change: opacity; }
 .is-layered .is-moving .hero-progress i { will-change: transform; }
 
-.is-layered .hl-name { position: absolute; inset: 0; z-index: 2; pointer-events: none; will-change: transform; max-width: 1600px; }
+.is-layered .hl-name { position: absolute; inset: 0; z-index: 2; pointer-events: none; will-change: transform; max-width: max(1600px, var(--maxw)); }
 .is-layered .hero-statements { z-index: 2; }
 .is-layered .hero-outro { z-index: 2; }
 .is-layered .hl-him { z-index: 3; }

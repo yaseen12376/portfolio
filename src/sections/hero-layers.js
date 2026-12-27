@@ -8,10 +8,12 @@
  *   4  what is in front of him: a sheet of glass, a camera on a pole
  *   5  the copy, the buttons, the numbers
  *
- * The three canvases always show the same step (a step is drawn only once all
- * its pictures are decoded), so nothing ever slips between them. Of him and of
- * what is in front only the parts that hold something are unpacked and sent to
- * the graphics card (src/character/sheet.js). At rest, at
+ * The three canvases always show the same place of the scroll, so nothing ever
+ * slips between them. Between two steps each shows what lies between its two
+ * pictures (src/character/sheet.js): a scroll that runs out would otherwise tick
+ * to its end, up to 45 px at a time. He comes to rest on a whole step. Of him and
+ * of what is in front only the parts that hold something are unpacked and sent
+ * to the graphics card. At rest, at
  * the top and at the end, they drift against each other with the pointer: far
  * things a little with it, near things against it, him not at all.
  *
@@ -34,14 +36,16 @@
  * Until the first of it is here the stage shows a poster, his first step with
  * its layers together (index.html). Phones and tablets get smaller pictures,
  * phones every other step of the scroll: 21 steps are kept unpacked, and at
- * full size those are half a gigabyte.
+ * full size those are half a gigabyte. Before any of these comes a small set of
+ * the whole scroll (640 px, under 3 MB): on a slow line he goes with the scroll
+ * all the same, and gets sharp as the real ones arrive.
  */
 import '../styles/hero-layers.css';
 import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { gsap, ScrollTrigger, EASE } from '../core/motion.js';
 import { on as onSignal, emit } from '../core/signals.js';
-import { scrollTo } from '../core/smooth-scroll.js';
+import { getLenis, scrollTo } from '../core/smooth-scroll.js';
 import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
 import { Carry } from '../character/carry.js';
@@ -49,6 +53,7 @@ import { PART } from '../character/clip-parts.js';
 import { Pics, halfFirst } from '../character/pics.js';
 import { cut } from '../character/cut.js';
 import { Pane } from '../character/sheet.js';
+import { Ways } from '../character/ways.js';
 import { initDetector } from './hero-detector.js';
 import { Him } from './hero-him.js';
 import { Looker, picture, GHOST, WAIT } from './him-looks.js';
@@ -58,6 +63,9 @@ const SCROLL_VH = { high: 3.4, mid: 2.6, phone: 1.6 };
 const RADIUS = 10; // decoded steps kept each side of the one on show
 const SMALL = 1280; // how wide the pictures for phones and tablets are (anim/pack_hero_small.py)
 const FILES = 4; // files of pictures on their way at a time (and up to three more, where the visitor waits for them)
+const FOLLOW = 95; // ms he comes after the scroll by
+const FAST = 0.7; // steps a picture: from here on only the nearer of the two is moved, not both mixed (one goes to the graphics card, not two)
+const SHARPEN = 260; // ms the real picture takes to come in over the small one
 const AT_ONCE = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) >> 1));
 const isPhone = () => matchMedia('(max-width: 599.98px)').matches;
 
@@ -67,32 +75,37 @@ const curtain = new Promise((r) => (up = r));
 export const curtainUp = () => up();
 
 /** Lets go of a step's layers. */
-const drop = (layers) => layers.flat().forEach((p) => p.pic.close());
+const drop = (layers) => layers.flat().forEach((p) => p.pic?.close());
 
-/** The three canvases, one step at a time. */
+const soft = (t) => ((t = Math.max(0, Math.min(1, t))), t * t * (3 - 2 * t));
+
+/** The three canvases, at one place of the scroll. */
 class Layers {
   /** small: the pictures for phones and tablets. half: every other step of the scroll, where it is short. */
   constructor(canvases, info, { small, half }) {
     this.small = small;
     this.half = half;
     this.pics = new Pics(small ? `${DIR}/small` : DIR);
+    this.firsts = new Pics(DIR); // the small set (tiny/)
+    this.ways = new Ways(info.between, DIR);
     this.place = []; // a step of the scroll -> where its picture is in the row
     (small ? halfFirst(info.count - info.opening) : Array.from({ length: info.count - info.opening }, (_, k) => k)).forEach((k, i) => (this.place[k] = i));
     this.c = canvases;
     this.info = info;
-    this.room = canvases.set.getContext('2d', { alpha: false, willReadFrequently: true });
-    this.near = new Pane(canvases.front, info.width, (info.width * 9) / 16, () => (this.shown = null));
+    const again = () => (this.said = {});
+    this.said = {}; // what the room and the front show
+    this.room = new Pane(canvases.set, info.width, (info.width * 9) / 16, again, { alpha: false });
+    this.near = new Pane(canvases.front, info.width, (info.width * 9) / 16, again);
     this.bare = new Set(info.bare); // steps with nothing in front of him
     this.blobs = new Map();
     this.sets = new Map(); // step -> {set, him, front}, decoded: of each its parts, { x, y, w, h, pic }
+    this.minis = new Map(); // the same from the small set, where the real one isn't here yet
     this.busy = new Set();
     this.index = 0;
     this.dir = 1;
-    this.shown = null;
-    this.hold = false; // stay on this step a moment, while he looks back to the middle
-    this.late = ''; // and catch up afterwards: 'quick', or 'soft', a step at a time
-    this.coming = false; // are there pictures on their way? (fill)
-    this.moved = 0; // when the scroll last went on
+    this.shown = null; // the step on show, or the nearer of the two he is between
+    this.at = null; // and the exact place
+    this.on = null; // the pictures it is made of (pick)
     this.gone = false;
     this.reach = RADIUS;
   }
@@ -110,6 +123,12 @@ class Layers {
     return { set: `set ${n}`, him: `him ${i < opening ? i + 1 : opening + n}`, ...(this.bare.has(Math.max(i, opening) + 1) ? {} : { front: `front ${n}` }) };
   }
 
+  /** And of the small set, which has the scroll only. */
+  mini(i) {
+    const n = 1 + i - this.info.opening;
+    return n < 1 ? null : { set: `tiny/set ${n}`, him: `tiny/him ${n}`, ...(this.bare.has(i + 1) ? {} : { front: `tiny/front ${n}` }) };
+  }
+
   /** Is this one of the steps that are shown? (The first of the scroll is, and so is its last.) */
   has(i) {
     const k = i - this.info.opening;
@@ -121,7 +140,7 @@ class Layers {
     await Promise.all(
       pictures.map(async (u) => {
         const [row, n] = u.split(' ');
-        const b = await this.pics.get(row, Number(n), priority).catch((e) => void (this.why = e));
+        const b = await (row.startsWith('tiny/') ? this.firsts : this.pics).get(row, Number(n), priority).catch((e) => void (this.why = e));
         if (!b || this.gone) return;
         this.blobs.set(u, b);
         if (this.next) this.pump();
@@ -140,13 +159,14 @@ class Layers {
 
   /**
    * The rest of the scroll, a few files at a time: whenever there is room for one, the nearest to where the visitor is by then. All at once
-   * they would share the line, and on a slow one what the visitor is looking at came with the last of them.
+   * they would share the line, and on a slow one what the visitor is looking at came with the last of them. The small set goes ahead of the
+   * real pictures, four times as far.
    */
   async fill() {
     const files = new Map(); // row and file -> its pictures, and the steps that show them
     for (let i = this.info.opening; i < this.info.count; i++) {
       if (!this.has(i)) continue;
-      for (const u of Object.values(this.parts(i))) {
+      for (const u of [...Object.values(this.mini(i)), ...Object.values(this.parts(i))]) {
         if (this.blobs.has(u)) continue;
         const [row, n] = u.split(' ');
         const key = `${row} ${Math.floor((n - 1) / PART)}`;
@@ -157,12 +177,12 @@ class Layers {
     }
     // How far off a file is: what lies behind counts for more, few go back.
     const off = ({ steps }) => Math.min(...steps.map((i) => (i - this.index) * this.dir).map((d) => (d < 0 ? -3 * d : d)));
-    this.coming = true;
+    const turn = (key, far) => (key.startsWith('tiny/') ? far / 4 : far + 12);
     await new Promise((done) => {
       let under = 0; // way
       this.next = () => {
         while (files.size && !this.gone) {
-          const [key, far] = [...files].map(([k, f]) => [k, off(f)]).reduce((a, b) => (b[1] < a[1] ? b : a));
+          const [key, far] = [...files].map(([k, f]) => [k, off(f)]).reduce((a, b) => (turn(...b) < turn(...a) ? b : a));
           const wanted = !far && this.reach > 0; // it is what should be on show
           if (under >= (wanted ? FILES + 3 : FILES)) return;
           const { pictures } = files.get(key);
@@ -174,14 +194,26 @@ class Layers {
       };
       this.next();
     });
-    this.coming = false;
     if (!this.blobs.size && !this.gone) throw this.why;
     this.pump();
   }
 
-  /** The visitor has scrolled on before the opening could play: it won't, and what only it shows needn't come. */
+  /** The visitor has scrolled on before the opening could play: it won't, and what only it shows needn't come. What is far from here by now comes later (fill). */
   skip() {
-    for (let p = 0; (p + 1) * PART <= this.info.opening; p++) this.pics.stop('him', p);
+    const { opening } = this.info;
+    for (let p = 0; (p + 1) * PART <= opening; p++) this.pics.stop('him', p);
+    if (this.index > opening + 2 * PART) for (const [row, p] of [['set', 0], ['front', 0], ['him', Math.floor(opening / PART)], ['him', Math.floor(opening / PART) + 1]]) this.pics.stop(row, p);
+  }
+
+  /** The next step in that direction that is shown (step: a whole number). */
+  next_(step, dir) {
+    return this.has(step) ? step : step + dir;
+  }
+
+  /** Is there any picture of this place? (He only sets out for where there is one.) */
+  can(pos) {
+    const i = this.next_(Math.round(pos), -1);
+    return [this.parts(i), this.mini(i)].some((p) => p && Object.values(p).every((u) => this.blobs.has(u)));
   }
 
   /** One step only, from files of its own: with reduced motion that is all there is. */
@@ -195,10 +227,10 @@ class Layers {
   }
 
   /** The picture of layer k at step i, unpacked: the parts of it that hold something (all of it, where nobody has looked). */
-  async open(k, i, blob) {
+  async open(k, i, blob, mini = false) {
     const { width: W, opening, filled } = this.info;
     const at = filled?.[k]?.[k === 'him' ? i : Math.max(i - opening, 0)];
-    if (!at) return (await cut(blob)).map((pic) => ({ x: 0, y: 0, w: W, h: (W * 9) / 16, pic }));
+    if (!at || mini) return (await cut(blob)).map((pic) => ({ x: 0, y: 0, w: W, h: (W * 9) / 16, pic }));
     const s = this.small ? SMALL / W : 1;
     const parts = Array.from({ length: at.length / 4 }, (_, n) => at.slice(4 * n, 4 * n + 4));
     return (await cut(blob, parts.map((p) => p.map((v) => v * s)))).map((pic, n) => {
@@ -214,16 +246,23 @@ class Layers {
       drop(Object.values(s));
       this.sets.delete(i);
     }
+    for (const [i, s] of this.minis) {
+      if (Math.abs(i - this.index) <= this.reach) continue;
+      drop(Object.values(s));
+      this.minis.delete(i);
+    }
     for (let s = 0; s <= this.reach && this.busy.size < AT_ONCE; s++) {
       for (const i of s ? [this.index + s * this.dir, this.index - s * this.dir] : [this.index]) {
         if (i < 0 || i >= this.info.count || this.sets.has(i) || this.busy.has(i)) continue;
-        const p = Object.entries(this.parts(i));
-        if (!p.every(([, u]) => this.blobs.has(u))) continue;
+        let p = Object.entries(this.parts(i));
+        const mini = !p.every(([, u]) => this.blobs.has(u));
+        if (mini) p = Object.entries(this.mini(i) ?? {});
+        if (mini && (!p.length || this.minis.has(i) || !p.every(([, u]) => this.blobs.has(u)))) continue;
         this.busy.add(i);
-        Promise.all(p.map(([k, u]) => this.open(k, i, this.blobs.get(u)))).then((b) => {
+        Promise.all(p.map(([k, u]) => this.open(k, i, this.blobs.get(u), mini))).then((b) => {
           this.busy.delete(i);
           if (this.gone || Math.abs(i - this.index) > this.reach) drop(b);
-          else this.sets.set(i, Object.fromEntries(p.map(([k], j) => [k, b[j]])));
+          else (mini ? this.minis : this.sets).set(i, { mini, ...Object.fromEntries(p.map(([k], j) => [k, b[j]])) });
           this.came?.();
           this.pump();
         });
@@ -237,32 +276,79 @@ class Layers {
     if (i === this.index) return;
     this.dir = dir || 1;
     this.index = i;
-    this.moved = performance.now();
     this.pump();
     this.next?.();
   }
 
-  /** The room and what is in front of him; he is drawn by class Him. True when the step is a new one. */
-  draw() {
-    if (this.hold && this.shown !== null) return !(this.late = 'quick');
-    let aim = this.index;
-    const behind = aim - this.shown;
-    const far = Math.abs(behind);
-    // Nobody scrolls, and the picture for this place is still on its way: he waits at the near one he has, and then goes there in one
-    // movement, not picture by picture as they come in.
-    if (this.shown !== null && far && far <= RADIUS && this.coming && performance.now() - this.moved > 250 && !Object.values(this.parts(aim)).every((u) => this.blobs.has(u))) return !(this.late = 'soft');
-    if (this.late && this.shown !== null && far > 1) aim = this.shown + Math.sign(behind) * Math.min(far, this.late === 'soft' ? (this.half ? 2 : 1) : 1 + Math.ceil(far * 0.35));
-    else this.late = '';
-    let i = aim;
-    for (let d = 0; d <= RADIUS && !this.sets.has(i); d++) i = this.sets.has(aim - d) ? aim - d : aim + d;
-    if (i === this.shown) this.late = ''; // (nothing between here and there)
-    const s = this.sets.get(i);
-    if (!s || (this.shown === i && !this.wide)) return false;
-    if (this.wide) for (const c of Object.values(this.c)) if (c.width !== this.wide) [c.width, c.height] = [this.wide, Math.round((this.wide * 9) / 16)];
+  /**
+   * The pictures for a place of the scroll: { i, j, a, b, along, share }: on the way from step i to step j, or on a step (a alone); or for
+   * what comes nearest to it. fast: there is no time to send both.
+   */
+  pick(pos, fast) {
+    let i = Math.floor(pos);
+    if (!this.has(i)) i--;
+    let j = i + 1;
+    if (!this.has(j)) j++;
+    const along = j < this.info.count ? (pos - i) / (j - i) : 0;
+    const best = (n) => this.sets.get(n) ?? this.minis.get(n);
+    if (along > 0) {
+      const [a, b] = [best(i), best(j)];
+      if ((a || b) && this.ways.pics.set && this.ways.pics.him && this.ways.pics.front) {
+        let share = soft((along - 0.2) / 0.6);
+        if (!a || !b) share = a ? 0 : 1;
+        else if (a.mini !== b.mini) share = a.mini ? 1 : 0; // (the sharp one)
+        else if (fast) share = along < 0.5 ? 0 : 1;
+        return { i, j, a: a ?? {}, b: b ?? {}, along, share };
+      }
+    }
+    const near = along < 0.5 ? i : j;
+    for (const [from, to] of [[this.sets, fast ? 2 : 0], [this.minis, 0], [this.sets, RADIUS], [this.minis, RADIUS]]) {
+      for (let d = 0; d <= to; d++) for (const n of [near - d * this.dir, near + d * this.dir]) if (from.has(n)) return { i: n, j: n, a: from.get(n), along: 0, share: 0 };
+    }
+    return null;
+  }
+
+  /** How layer k is made of them: what Sheet.mix wants, or null where one picture is shown as it is. */
+  by(k) {
+    const { i, j, b, along, share } = this.on;
+    if (!b) return null;
+    if (i === j) return { ...this.ways.still, along, share };
+    return { ...this.ways.get(k, i, j, this.info.width), along, share };
+  }
+
+  /** Shows a place of the scroll, in steps and parts of one: the room and what is in front of him; he is drawn by class Him. True when it is another than before. */
+  draw(pos, fast) {
+    let on = this.pick(pos, fast);
+    if (!on) return false;
+    const now = performance.now();
+    if (!on.b) {
+      // On a step: the real picture comes in over the small one.
+      if (on.a.mini) this.dim = { i: on.i, a: on.a, from: 0 };
+      else if (this.dim?.i !== on.i || !this.minis.has(on.i) || !this.ways.still) this.dim = null;
+      else {
+        this.dim.from ||= now;
+        const share = soft((now - this.dim.from) / SHARPEN);
+        if (share < 1) on = { ...on, a: this.dim.a, b: on.a, share };
+        else this.dim = null;
+      }
+    } else this.dim = null;
+    const key = `${on.i} ${on.j} ${on.along.toFixed(4)} ${on.share.toFixed(3)} ${on.a.mini} ${on.b?.mini}`;
+    const fresh = key !== this.key || !!this.wide || !this.said.set;
+    if (!fresh) return false;
+    if (this.wide) for (const c of [this.c.set, this.c.him, this.c.front]) if (c.width !== this.wide) [c.width, c.height] = [this.wide, Math.round((this.wide * 9) / 16)];
+    if (this.wide) this.said = {};
     this.wide = 0;
-    this.room.drawImage(s.set[0].pic, 0, 0, this.c.set.width, this.c.set.height);
-    this.near.draw(s.front ?? []);
-    this.shown = i;
+    [this.key, this.on] = [key, on];
+    const still = this.parts(on.i).set === this.parts(on.j).set && !on.a.mini && !on.b?.mini; // (the opening's room is one picture)
+    for (const [k, pane] of [['set', this.room], ['front', this.near]]) {
+      const said = still ? this.parts(on.i).set : key;
+      if (this.said[k] === said) continue;
+      this.said[k] = said;
+      const from = (still ? (on.a[k] ? on.a : on.b ?? on.a) : on.a)[k] ?? [];
+      pane.draw(from, on.b?.[k] ?? [], still ? null : this.by(k));
+    }
+    this.at = on.i + on.along * (on.j - on.i);
+    this.shown = on.along < 0.5 ? on.i : on.j;
     return true;
   }
 
@@ -274,10 +360,14 @@ class Layers {
 
   dispose() {
     this.gone = true;
-    this.sets.forEach((s) => drop(Object.values(s)));
-    this.sets.clear();
+    for (const all of [this.sets, this.minis]) {
+      all.forEach((s) => drop(Object.values(s)));
+      all.clear();
+    }
     this.blobs.clear();
+    this.room.dispose();
     this.near.dispose();
+    this.ways.dispose();
   }
 }
 
@@ -328,10 +418,11 @@ class Words {
     home.append(this.box);
   }
 
-  /** Every word as the camera of step i sees it. */
+  /** Every word as the camera sees it at step i, or between two. */
   place(i) {
-    const c = this.cam?.[i];
-    if (!c) return;
+    const [from, to] = [this.cam?.[Math.floor(i)], this.cam?.[Math.ceil(i)]];
+    if (!from || !to) return;
+    const c = from.map((v, k) => v + (to[k] - v) * (i % 1));
     const { offsetWidth: W, offsetHeight: H } = this.canvas;
     const wide = Math.max(W, (H * 16) / 9);
     const f = LENS * ((wide * 9) / 16);
@@ -407,7 +498,10 @@ export function initHeroLayers({ tier, reduced }) {
   let words = null;
   let opening = null;
   let tl = null;
-  let talk = null; // the words in the room, bound to the step on show, not to the softened scroll
+  let goal = null; // where the scroll is, in steps and parts of one
+  let pos = null; // and where he is: he comes after it (follow)
+  let way = 1; // the scroll's direction
+  let talk = null; // the words in the room, bound to where he is, not to the softened scroll
   let gone = false;
   let covered = 0;
   let stirred = 0;
@@ -444,6 +538,33 @@ export function initHeroLayers({ tier, reduced }) {
     [name, 8, 3.5, 1],
     [canvases.front, -26, -11, 1.05],
   ];
+  /**
+   * Where the scroll wants him, in steps. He never ends between two pictures: where the scroll will come to rest is known (Lenis), so all of
+   * his way is that little bit longer, or shorter, and he isn't seen to go on, or back, once it has. A finger's own scroll says nothing
+   * about its end: there he goes to the next step as soon as it is still.
+   */
+  const wanted = (now_) => {
+    if (goal === null || opening || !tl) return null;
+    const { start, end } = tl.scrollTrigger;
+    const { opening: first, count } = layers.info;
+    const lim = (v) => Math.max(first, Math.min(count - 1, v));
+    const lenis = getLenis();
+    if ((!lenis || lenis.isScrolling === 'native') && now_ - scrolled < 90) return goal;
+    const till = lim(first + (((lenis?.targetScroll ?? scrollY) - start) / (end - start)) * (count - 1 - first));
+    return lim(goal + lim(layers.next_(way > 0 ? Math.ceil(till - 0.3) : Math.floor(till + 0.3), way)) - till);
+  };
+  /** He comes after it, softly. -> how fast, in steps a picture */
+  const follow = (aim, ms) => {
+    if (!layers.can(aim) && layers.shown !== null) return 0; // (he waits where he is, and then goes there in one movement)
+    const was = pos;
+    let by = (aim - pos) * (1 - Math.exp(-Math.min(ms, 60) / FOLLOW));
+    if (pos < layers.info.opening) by = Math.min(by, 0.15 * ms); // (out of the opening: quick, but he is seen to look up)
+    pos = Math.abs(aim - pos - by) < 0.006 ? aim : pos + by;
+    layers.go(Math.round(pos), Math.sign(aim - was) || way);
+    return (Math.abs(pos - was) * 16.7) / Math.max(ms, 8);
+  };
+  let scrolled = 0; // when the scroll last went on
+  let told = null; // where the words were placed last
   const drift = (_, ms) => {
     const soft = 1 - Math.exp(-Math.min(ms, 60) / 190);
     now.x += (want.x * rest - now.x) * soft;
@@ -454,28 +575,39 @@ export function initHeroLayers({ tier, reduced }) {
       const c = (carry ??= new Carry()).update(Math.min(ms, 60) / 1000, screenX, screenY, now_);
       if (c.moving) [lx, ly] = carry.body.at(-1).part.lag.map((v) => Math.tanh(v / 260) * rest); // (his head's, on a stiffer neck: it swings past once, softly)
       if (c.shaken) shaken(now_);
-      for (const [el, dx, dy, z] of depth) el.style.transform = `translate3d(${(now.x * dx + lx * dx * 1.5).toFixed(2)}px, ${(now.y * dy + ly * dy * 2.2).toFixed(2)}px, 0) scale(${z})`;
     }
-    if (looker && !reduced && !opening && layers.index !== layers.shown && looker.place(layers.shown)) {
+    if (!reduced) for (const [el, dx, dy, z] of depth) el.style.transform = `translate3d(${(now.x * dx + lx * dx * 1.5).toFixed(2)}px, ${(now.y * dy + ly * dy * 2.2).toFixed(2)}px, 0) scale(${z})`;
+    if (!layers) return;
+    const aim = wanted(now_);
+    if (aim !== null) pos ??= aim;
+    const away = aim === null ? 0 : Math.abs(aim - pos);
+    let hold = false;
+    if (looker && !reduced && away && looker.place(layers.at)) {
       // the scroll moves on: first he looks straight ahead again, as its next picture has him
       left ||= now_;
-      layers.hold = !looker.home && !looker.act && now_ - left < WAIT && Math.abs(layers.index - layers.shown) < 9;
-      if (looker.act && !layers.hold) {
+      hold = !looker.home && !looker.act && now_ - left < WAIT && away < 9;
+      if (looker.act && !hold) {
         // cut short in a wave: that picture dissolves over the steps that follow
         ghost = looker.acting(now_);
         faded = now_;
       }
-    } else if (layers) [layers.hold, left] = [false, 0];
-    const fresh = layers?.draw();
-    if (words && layers.shown !== null) words.place(layers.shown);
-    if (!layers || layers.shown === null) return;
-    const i = layers.shown;
-    const { look = null, clip = null } = !looker || reduced || opening ? {} : at(i, now_, ms);
-    const key = `${i} ${look ? `${look.x.toFixed(4)} ${look.y.toFixed(4)} ${look.lid}` : ''} ${clip ? `${clip.f} ${clip.mix.toFixed(2)}` : ''}`;
+    } else left = 0;
+    const speed = aim === null || hold || !away ? 0 : follow(aim, ms);
+    const fresh = layers.draw(pos ?? layers.index, speed > FAST);
+    const there = layers.at;
+    if (there === null) return;
+    if (told !== there) {
+      told = there;
+      talk?.progress(Math.max(0, (there - layers.info.opening) / (layers.info.count - 1 - layers.info.opening)));
+    }
+    words?.place(there);
+    const { look = null, clip = null } = !looker || reduced || opening ? {} : at(there, now_, ms, away);
+    const key = `${look ? `${look.x.toFixed(4)} ${look.y.toFixed(4)} ${look.lid}` : ''} ${clip ? `${clip.f} ${clip.mix.toFixed(2)}` : ''}`;
     const looked = him.seen;
     if (!fresh && key === drawn && !looked) return;
     drawn = looked ? '' : key; // (after a detector's look, once more without)
-    him.draw(layers.sets.get(i)?.him ?? null, look, clip?.pic ? clip : null);
+    const { a, b } = layers.on;
+    him.draw(a.him ?? null, look, clip?.pic ? clip : null, b?.him ?? null, layers.by('him'));
     if (covered) return;
     // Only now, with a picture up, may the poster go: whoever has scrolled on meanwhile waits for the pictures of that place.
     stage.classList.add('is-ready');
@@ -493,8 +625,8 @@ export function initHeroLayers({ tier, reduced }) {
     if (place === 'end') looker?.play('slip', now_);
     emit('window:shake');
   };
-  /** Where he rests he follows the pointer, waves, is startled: what is laid over step i for that. */
-  const at = (i, now_, ms) => {
+  /** Where he rests he follows the pointer, waves, is startled: what is laid over step i for that. away: how far off the scroll is by now. */
+  const at = (i, now_, ms, away) => {
     looker.near(i);
     const k = looker.place(i);
     // he breathes where he rests, and holds it as he moves off
@@ -534,7 +666,7 @@ export function initHeroLayers({ tier, reduced }) {
       if (on !== over) stage.style.cursor = over = on;
     }
     canvases.him.style.transformOrigin = k === 'end' ? '50% 90%' : '50% 104%';
-    return looker.turn(k, to, now_, ms, !!left, Math.abs(layers.index - layers.shown));
+    return looker.turn(k, to, now_, ms, !!left, away);
   };
   const onClick = (e) => {
     if (e.target.closest('a, button')) return;
@@ -659,8 +791,9 @@ export function initHeroLayers({ tier, reduced }) {
       layers.came = came;
       layers.rest(far);
       him = new Him(canvases.him, info);
-      him.onback = () => (layers.shown = null);
+      him.onback = () => (drawn = 'again');
       onResize();
+      if (!reduced) for (const k of ['him', 'set', 'front']) layers.ways.load(k, k === 'him' ? 'high' : 'low').catch(() => {}); // (without them he goes a picture at a time)
       document.fonts?.ready.then(fit);
       const first = info.opening;
       const last = info.count - 1;
@@ -669,11 +802,11 @@ export function initHeroLayers({ tier, reduced }) {
       let atTop = scrollY < 8 && !reduced;
       if (reduced) layers.index = first;
       else if (!atTop) layers.go(step(Math.min(scrollY / long(), 1)));
-      if (import.meta.env.DEV) window.__hero = { layers, info, him, get looker() { return looker; }, get tl() { return tl; } };
+      if (import.meta.env.DEV) window.__hero = { layers, info, him, get looker() { return looker; }, get tl() { return tl; }, get pos() { return pos; }, set pos(v) { [goal, pos] = [null, v]; layers.go(Math.round(v)); } }; // (set: he stays there until the next scroll)
       if (reduced) await layers.still(first);
       else if (atTop) {
         // The opening needs all of its pictures. Whoever scrolls on before they are here goes without it, and gets those of that place instead.
-        const all = layers.load(0, first + (small ? 9 : 24)).then(() => true);
+        const all = layers.load(0, first + 1).then(() => true);
         atTop = await Promise.race([all, new Promise((r) => {
           leave = () => away() && r(false);
           addEventListener('scroll', leave, { passive: true });
@@ -690,7 +823,7 @@ export function initHeroLayers({ tier, reduced }) {
         scene: {
           him,
           canvas: canvases.him,
-          place: () => (layers.shown !== null && stage.getBoundingClientRect().bottom > innerHeight * 0.5 && Object.keys(info.look.places).find((k) => info.look.places[k].step === layers.shown)) || null,
+          place: () => (layers.shown !== null && stage.getBoundingClientRect().bottom > innerHeight * 0.5 && Object.keys(info.look.places).find((k) => info.look.places[k].step === layers.at)) || null,
           ready: () => !gone && !opening && !left && !looker?.act && !looker?.asked,
           go() {
             const st = tl?.scrollTrigger;
@@ -731,7 +864,7 @@ export function initHeroLayers({ tier, reduced }) {
       }, failed); // (a look or a clip that doesn't come is only missed)
       if (atTop) {
         const o = { i: 0 };
-        opening = gsap.to(o, { i: first, duration: first / 30, ease: 'none', delay: 0.35, paused: true, onUpdate: () => layers.go(Math.round(o.i)), onComplete: () => (opening = null) });
+        opening = gsap.to(o, { i: first, duration: first / 30, ease: 'none', delay: 0.35, paused: true, onUpdate: () => layers.go(Math.round((pos = o.i))), onComplete: () => (opening = null) });
         curtain.then(() => {
           if (import.meta.env.DEV) window.__heroOpens?.();
           opening?.play();
@@ -756,8 +889,13 @@ export function initHeroLayers({ tier, reduced }) {
           onUpdate: (self) => {
             const p = self.progress;
             if (p > 0.004 && opening) opening = void opening.kill();
-            if (!opening) layers.go(step(p), self.direction);
-            talk?.progress(p);
+            way = self.direction || way;
+            scrolled = performance.now();
+            if (!opening) {
+              pos ??= layers.shown ?? layers.index; // (from wherever the opening was: he goes on from there)
+              goal = first + p * (last - first);
+              if (!awake) layers.go(Math.round((pos = goal)), way);
+            }
             bar(p);
             rest = Math.max(1 - p / 0.06, (p - 0.93) / 0.07, 0);
           },
@@ -794,7 +932,10 @@ export function initHeroLayers({ tier, reduced }) {
       });
       tl.fromTo(outro, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.07, ease: EASE.out }, 0.87).set({}, {}, 1);
       ScrollTrigger.refresh();
-      if (!opening) layers.go(step(tl.scrollTrigger.progress));
+      if (!opening) {
+        goal = pos = step(tl.scrollTrigger.progress);
+        layers.go(goal);
+      }
     })
     .catch(failed);
 
