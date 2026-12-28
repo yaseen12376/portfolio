@@ -91,14 +91,6 @@ export async function create(ctx) {
   const scene = stage.scene;
   const card = context !== 'case';
 
-  // The brass round the base mirrors the shop alone, which is lamplight: as
-  // brass it would be orange. Paler and quieter it looks like brass.
-  scene.traverse((o) => {
-    if (o.material?.name !== 'base_brass') return;
-    o.material.color.set('#cbd0bd');
-    o.material.envMapIntensity = 0.5;
-  });
-
   // ---------------------------------------------------------------- places
   const spot = spotsOf(data);
   const rails = ['rail_a', 'rail_b'].map((n) => stage.byName.get(n)).filter(Boolean);

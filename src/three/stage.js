@@ -96,6 +96,9 @@ const LIGHTS_BEGIN = (() => {
   return src.slice(0, k) + keep + src.slice(k + RE_CALL.length);
 })();
 
+/** What the panorama of the hall is stored in parts of (kit/hall_light.py): its lamp is well over white. */
+const HALL = 6;
+
 /**
  * Drop the highlight of the directional lights `mask` marks 0 (after any
  * patch the material has). Each material keeps its own copy, by the lights'
@@ -204,8 +207,8 @@ function roleOf(o) {
  * @param {import('three').WebGLRenderer} renderer
  * @param {string} base  e.g. '/3d/retail-analytics/'
  * @param {{ small?: boolean, signal?: AbortSignal, shadows?: number, piece?: boolean, version?: string }} opts
- *   shadows: map size, 0 for none. version: busts the cache of scene.json itself
- *   (a piece's, which vercel.json lets browsers keep for a week like its files).
+ *   shadows: map size, 0 for none. version: of all that is asked for here, in
+ *   its links (vercel.json lets browsers keep them for a week and more).
  */
 export async function loadStage(renderer, base, { small = false, signal, shadows = 2048, piece = false, version } = {}) {
   const asked = fetchJSON(`${base}scene.json${version ? `?v=${encodeURIComponent(version)}` : ''}`, signal);
@@ -217,7 +220,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // Baked maps follow glTF's UV convention (row 0 at v = 0).
   const texture = (url, srgb, gltfUV = true) => loadTexture(url, { srgb, flipY: !gltfUV, signal });
   const data = await asked;
-  const v = `?v=${data.hash ?? '0'}`;
+  const v = `?v=${version || (data.hash ?? '0')}`;
   const pc = piece ? data.piece : null;
   // The tiled era's photo tiles (shared across scenes, named by content).
   const tileNames = Object.entries(data.materials ?? {}).filter(([, m]) => m.map);
@@ -226,10 +229,11 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // A piece's own maps (Mission Builder's dust: its grain and its patches),
   // grey data on the piece's own coordinates (row 0 at the bottom, as Blender reads it).
   const ownMaps = Object.entries(pc?.dust?.maps ?? {});
-  const [gltf, lightmap, envTex, albedo, modelColor, modelOrm, modelEmit, gloss, ...rest] = await Promise.all([
+  const [gltf, lightmap, envTex, hallTex, albedo, modelColor, modelOrm, modelEmit, gloss, ...rest] = await Promise.all([
     loadModel(`${base}scene.glb${v}`, signal),
     texture(`${base}${lightmapFile}${v}`, true),
     texture(`${base}env.webp${v}`, true, false),
+    data.env?.hall ? texture(data.env.hall, true, false) : null,
     data.albedo ? texture(`${base}${small && !pc ? 'albedo-2k.webp' : data.albedo}${v}`, true) : null,
     pc ? texture(`${base}${small ? pc.model.color.replace(/\.webp$/, '-1k.webp') : pc.model.color}${v}`, true) : null,
     pc ? texture(`${base}${pc.model.orm}${v}`, false) : null,
@@ -252,6 +256,10 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   const envMap = envRT.texture;
   envTex.dispose();
   await breathe();
+  // What the brass of its base mirrors: the hall it stands in, the same for every model (kit/hall_light.py).
+  const hallRT = hallTex && (await reflect(hallTex));
+  hallTex?.dispose();
+  if (hallRT) await breathe();
   const envScale = data.env?.scale ?? 2;
 
   lightmap.channel = 1;
@@ -265,7 +273,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   const root = gltf.scene;
   const byName = new Map();
   const anchors = new Map();
-  const disposables = new Set([lightmap, envRT, albedo, modelColor, modelOrm, modelEmit, gloss, ...tileTex, ...Object.values(maps)]);
+  const disposables = new Set([lightmap, envRT, hallRT, albedo, modelColor, modelOrm, modelEmit, gloss, ...tileTex, ...Object.values(maps)]);
   // Every diffuse surface of the set shares one material in the atlas era.
   let bakedMat = null;
   // A piece's model: colour, and occlusion (R), roughness (G) and metalness
@@ -355,6 +363,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
       }
       // Lit live (scene.environment below): metals keep their reflections;
       // everything else gets the panorama's ambient light as well as the key.
+      if (hallRT && src.name === 'base_brass') Object.assign(src, { envMap: hallRT.texture, envMapIntensity: HALL });
       return src;
     };
     o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
@@ -398,12 +407,16 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // A light that only lights (Blender's fill, never seen in a reflection)
   // leaves no highlight on what is lit live. three orders its directional
   // lights with the shadow casters first.
+  const order = [...lights].sort((a, b) => Number(b.castShadow) - Number(a.castShadow));
+  // (The brass of a base has every lamp in what it mirrors already.)
+  const mirrors = new Set();
+  if (hallRT) root.traverse((o) => [o.material].flat().forEach((m) => m?.envMap === hallRT.texture && mirrors.add(m)));
+  for (const m of mirrors) diffuseOnly(m, order.map(() => 0), order.map((l) => l.name));
   if (lights.some((l) => !l.userData.glossy)) {
-    const order = [...lights].sort((a, b) => Number(b.castShadow) - Number(a.castShadow));
     const mask = order.map((l) => (l.userData.glossy ? 1 : 0));
     const lit = new Set();
     root.traverse((o) => {
-      if (o.isMesh) for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) lit.add(m);
+      if (o.isMesh) for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !mirrors.has(m)) lit.add(m);
     });
     for (const m of lit) diffuseOnly(m, mask, order.map((l) => l.name));
   }

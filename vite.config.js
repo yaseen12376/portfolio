@@ -195,8 +195,8 @@ function resumeGuard() {
   };
 }
 
-/** Folders of public/ whose links carry a version (vercel.json names them too: browsers keep what is in them for a year). */
-const VERSIONED = ['him', 'outtakes'];
+/** Folders of public/ whose links carry a version (vercel.json: browsers keep what is in the first two for a year, the models for a week and more). */
+const VERSIONED = ['him', 'outtakes', '3d'];
 
 /** Every folder with files in it (and those inside it) -> a short hash of those files, names and all. */
 function folderVersions(dir, at, out = {}) {

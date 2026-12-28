@@ -33,6 +33,7 @@ import {
 } from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
+import { asset } from '../core/asset.js';
 import { fetchJSON, loadModel } from './stage.js';
 
 const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
@@ -67,7 +68,7 @@ let shared = null;
 export async function loadPeople(base = '/3d/_shared/') {
   if (shared) return shared;
   shared = (async () => {
-    const meta = await fetchJSON(`${base}people.json`);
+    const meta = await fetchJSON(asset(`${base}people.json`));
     const gltf = await loadModel(`${base}people.glb?v=${meta.hash ?? '0'}`);
     const clips = new Map(gltf.animations.map((c) => [c.name, c]));
     // Arms held in, hands together in front (the queueing pose's arms

@@ -70,6 +70,7 @@ META = {
     'world': ('#2a2348', 0.55),      # the hall it stands in, at evening
     'kicker': False,
     'nav_start': 'in_in',
+    'hall': True,
 }
 
 

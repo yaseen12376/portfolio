@@ -11,6 +11,11 @@
 const VERSIONS = typeof __VERSIONS__ === 'undefined' ? {} : __VERSIONS__;
 
 export function asset(path) {
-  const v = VERSIONS[path.slice(0, path.lastIndexOf('/'))];
+  const v = versionOf(path.slice(0, path.lastIndexOf('/')));
   return v ? `${path}?v=${v}` : path;
+}
+
+/** That version alone, of a folder ('/3d/finmind'); undefined in development. */
+export function versionOf(folder) {
+  return VERSIONS[folder];
 }

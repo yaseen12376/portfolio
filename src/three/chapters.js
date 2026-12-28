@@ -68,11 +68,15 @@ export class Chapters {
 
   /**
    * Switch to a chapter (id or index). `shot: false` keeps the camera where
-   * it is; `picked`: the visitor chose it (the 'chapter' event says so).
+   * it is; `picked`: the visitor chose it (the 'chapter' event says so, or
+   * 'again' where it is the one shown already).
    */
   go(which, { shot = true, picked = false } = {}) {
     const next = typeof which === 'number' ? this.list[(which + this.list.length) % this.list.length] : this.list.find((c) => c.id === which);
-    if (!next || next === this.current) return this.current;
+    if (!next || next === this.current) {
+      if (next && picked) this.emit('again', this.info());
+      return this.current;
+    }
     this.current?.exit?.();
     this.current = next;
     this.clock = 0;

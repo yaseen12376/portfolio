@@ -19,6 +19,7 @@
  * caveat), ?3d=cal (as force, and on the dev server every diorama shows the
  * calibration scene), ?3d=off.
  */
+import { versionOf } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel } from '../core/motion-pref.js';
 import { on } from '../core/signals.js';
@@ -163,7 +164,7 @@ export function attach3d(media, project, opts) {
   const h = { media, active: false, slot: null, started: null, near: false, shy: opts.context === 'shelf', destroyed: false, io: null, btn: null };
   const where = piece
     ? { base: `/pieces/${piece.id}/live/`, version: piece.v, meta: { chapters: h.shy ? [] : project.piece?.chapters ?? [] } }
-    : { base: `/3d/${id}/`, meta: sceneMeta(project) };
+    : { base: `/3d/${id}/`, version: versionOf(`/3d/${id}`), meta: sceneMeta(project) };
 
   const make = async () => {
     await pageLoaded;

@@ -11,6 +11,7 @@
  * full motion, he stands beside it (case-him.js). Everyone else gets the
  * jar's still.
  */
+import { asset } from '../core/asset.js';
 import { esc, icons } from '../core/util.js';
 import { workHref } from '../data/addresses.js';
 import { closest, readable } from '../data/closest.js';
@@ -32,7 +33,7 @@ export const lostPage = (path) => ({
 function picture(p) {
   const pc = pieceFor(p);
   if (pc) return `/pieces/${pc.id}/poster-720.webp?v=${pc.v}`;
-  return p.poster?.startsWith('/3d/') ? p.poster.replace(/poster\.webp$/, 'poster-sq.webp') : null;
+  return p.poster?.startsWith('/3d/') ? asset(p.poster.replace(/poster\.webp$/, 'poster-sq.webp')) : null;
 }
 
 // Links are real addresses, for a new tab; a plain click stays on the page (project-detail.js).

@@ -46,7 +46,7 @@ import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import common as C  # noqa: E402
-from kit import geo, nav as NAV, people as P, plinth as PL  # noqa: E402
+from kit import geo, hall_light, nav as NAV, people as P, plinth as PL  # noqa: E402
 
 LIGHT_SCALE = 5.0   # the lightmap stores light / 5 (p99.9 of the calibration bake is 5.25)
 GLOSS_SCALE = 2.0   # a piece's gloss map stores its light / 2
@@ -879,7 +879,8 @@ def write_scene_json(S, sc, data, out):
         # A piece's: the set's gloss as the camera sees it, added to colour x
         # light (stored / scale, on the lightmap's UVs).
         **({'gloss': {'file': 'gloss.webp', 'scale': data['gloss']}} if data.get('gloss') else {}),
-        'env': {'file': 'env.webp', 'scale': ENV_SCALE},
+        # (and what the brass of its base mirrors, if it stands on one: kit/hall_light.py)
+        'env': {'file': 'env.webp', 'scale': ENV_SCALE, **({'hall': hall_light.name()} if S.META.get('hall') else {})},
         # The key light, for everything lit live: direction it travels, colour,
         # strength (tuned per scene so live pieces sit in the baked light).
         'key': {'dir': C.y_up(d), 'color': '#' + ''.join(f'{round(c ** (1 / 2.2) * 255):02x}' for c in key.data.color) if key else '#ffffff',
@@ -937,6 +938,9 @@ def stage_still(S, out, samples, only=None):
     sc.render.film_transparent = True
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGBA'
+    brass = bpy.data.materials.get('base_brass')
+    if S.META.get('hall') and brass:
+        hall_light.on(brass, tuple(brass.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value))
     for name, (w, h) in ASPECTS.items():
         if only and name != only:
             continue

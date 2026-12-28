@@ -51,6 +51,7 @@ const GREET = 5; // the first glance up: not before he has been here this long
 const SPILL = 1.1; // a move may run this far into the next chapter
 const CROSS = 6; // the act waits this long for a shopper to cross the line, then starts anyway
 const ASKED = 2; // (and this long when the visitor pressed the plate: something has to come of it)
+const SETTLED = 2500; // ms he has stood there before he takes up a chapter that was on when he came
 const STILL = 1500; // ms each still of the act is held (reduced motion)
 
 /**
@@ -142,6 +143,8 @@ class WorkCameo {
     if (!this.player || this.slot !== slot || this.abort.signal.aborted) return;
     this.offChapters = slot.chapters?.on((type, data) => {
       if (type === 'chapter') this.chapter(data.id, data.picked);
+      // (The plate of his act, lit already, and pressed.)
+      if (type === 'again' && data.id === this.on.act) this.asked();
     });
     if (this.store) {
       this.store.attended = true;
@@ -198,6 +201,15 @@ class WorkCameo {
   shown(on) {
     this.stage.classList.toggle('has-cameo', on);
     if (this.him) this.him.hidden = !on;
+    clearTimeout(this.opening);
+    if (on) this.opening = setTimeout(() => this.open(), SETTLED);
+  }
+
+  /** A stage that opens on his own chapter: that came before he did. He takes it up once he is seen there, and has his pictures. */
+  open() {
+    if (this.acting || this.waiting || this.player.hold || this.slot?.chapters?.current?.id !== this.on.act) return;
+    if (this.mayAct && this.inSight) this.chapter(this.on.act);
+    else this.opening = setTimeout(() => this.open(), 1000);
   }
 
   /** The stage's Pause button: the store stops, and so does he. */
@@ -271,12 +283,17 @@ class WorkCameo {
     place(b, [x + w * 0.1, y + h * 0.08, w * 0.82, h * 0.52]);
     b.addEventListener('click', (e) => {
       e.stopPropagation(); // the diorama around him opens the case study
-      if (this.acting || !this.store || this.paused || !this.stage.classList.contains('has-cameo')) return;
-      brain.delight(this.delight, { asked: true, repeat: true });
-      this.act();
+      this.asked();
     });
     this.media.append(b);
     return b;
+  }
+
+  /** Pressed, he or the plate he stands on: he does it, however often. */
+  asked() {
+    if (this.acting || !this.store || this.paused || !this.stage.classList.contains('has-cameo')) return;
+    brain.delight(this.delight, { asked: true, repeat: true });
+    this.act();
   }
 
   // "Line counting" opened: he starts when someone crosses, or soon.
@@ -375,6 +392,7 @@ class WorkCameo {
 
   leave() {
     cancelAnimationFrame(this.wait);
+    clearTimeout(this.opening);
     this.quit();
     this.offChapters?.();
     this.offCross?.();

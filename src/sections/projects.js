@@ -72,8 +72,8 @@ export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720, film
     const still = !p.poster
       ? typeFrame(p)
       : shape === 'stage' && sq
-        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(sq)}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" /></picture>`
-        : `<picture>${sq ? `<source media="(max-width: 599.98px)" srcset="${esc(sq)}" />` : ''}<img src="${esc(p.poster)}" alt="" loading="${loading}" decoding="async" /></picture>`;
+        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(asset(sq))}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" /></picture>`
+        : `<picture>${sq ? `<source media="(max-width: 599.98px)" srcset="${esc(asset(sq))}" />` : ''}<img src="${esc(asset(p.poster))}" alt="" loading="${loading}" decoding="async" /></picture>`;
     return `<div class="media media-diorama" data-id="${id}"${sceneFor(p) ? ' data-scene' : ''}>${still}</div>`;
   }
   const pc = pieceFor(p);
