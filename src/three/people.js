@@ -118,7 +118,8 @@ function blob() {
   if (!blobTex) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
-    const g = c.getContext('2d');
+    // (Drawn once, so by the CPU: for the graphics card Chrome would first build a program, and the page stands still up to 0.1 s.)
+    const g = c.getContext('2d', { willReadFrequently: true });
     const grd = g.createRadialGradient(32, 32, 2, 32, 32, 32);
     // Contact darkening only: the real shadow comes from the key light.
     grd.addColorStop(0, 'rgba(0,0,0,0.4)');

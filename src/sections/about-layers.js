@@ -34,6 +34,7 @@ import '../styles/about-layers.css';
 import { asset } from '../core/asset.js';
 import { gsap } from '../core/motion.js';
 import { isCoarsePointer } from '../core/device.js';
+import { NEAR, ahead, inLine } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { PART } from '../character/clip-parts.js';
 import { Pics } from '../character/pics.js';
@@ -71,6 +72,7 @@ const TURN = -17; // degrees: how the whole of it stands to us
 /** The five sheets: where they are, and what runs on them. */
 class System {
   constructor(home) {
+    this.home = home;
     this.box = el('div', 'al-depth');
     this.box.setAttribute('aria-hidden', 'true');
     this.group = el('div', 'al-system');
@@ -93,8 +95,8 @@ class System {
     const on = (key) => this.sheets.find((s) => s.key === key).inner;
     this.film = el('video', 'al-film');
     // (The WebM is unpacked by the browser, not by the graphics chip, whose decoder holds up every picture for 0.1 s when it is shut down: pack_about.py.)
-    const kind = this.film.canPlayType('video/webm; codecs="vp9"') ? 'webm' : 'mp4';
-    Object.assign(this.film, { muted: true, playsInline: true, loop: true, preload: 'auto', src: asset(`${DIR}/cam.${kind}`), poster: asset(`${DIR}/cam.webp`), disablePictureInPicture: true });
+    this.kind = this.film.canPlayType('video/webm; codecs="vp9"') ? 'webm' : 'mp4';
+    Object.assign(this.film, { muted: true, playsInline: true, loop: true, preload: 'auto', disablePictureInPicture: true });
     on('cameras').prepend(this.film, el('span', 'al-cam', '<i></i>cam 01 · entrance'));
     this.draw = Object.fromEntries(['model', 'tracking'].map((k) => {
       const c = el('canvas', 'al-draw');
@@ -116,7 +118,22 @@ class System {
     this.counts = [];
     this.shown = -1;
     this.lit = null; // the part a proof has asked for
-    fetch(asset(`${DIR}/cam.json`)).then((r) => r.json()).then((d) => (this.data = d));
+  }
+
+  /** The recording it runs on, and who is where in it. */
+  bring() {
+    this.asked ??= Promise.all([
+      // (its picture first; the film waits for its turn with him: a browser would leave it till last)
+      Object.assign(new Image(), { fetchPriority: 'high', src: (this.film.poster = asset(`${DIR}/cam.webp`)) }),
+      fetch(asset(`${DIR}/cam.json`)).then((r) => r.json()).then((d) => (this.data = d)),
+      inLine(this.home, (priority, signal) => fetch(asset(`${DIR}/cam.${this.kind}`), { priority, signal }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`cam: ${r.status}`)))), { first: true }).then((film) => {
+        this.film.src = URL.createObjectURL(film);
+        this.play();
+      }),
+    ]).catch((e) => {
+      this.asked = null;
+      console.warn('[about-layers]', e);
+    });
   }
 
   /** Runs, or stands still and dark. */
@@ -268,9 +285,9 @@ class System {
 
 /** His pictures: fetched whole, decoded a few ahead of the one that is on. */
 class Reel {
-  constructor(info) {
-    this.info = info;
-    this.files = new Pics(DIR);
+  /** files: where his pictures come from (Pics). */
+  constructor(info, files) {
+    Object.assign(this, { info, files });
     this.blobs = new Map(); // piece -> [{ him, over }]
     this.pics = new Map(); // "piece/frame" -> { him, over } decoded
   }
@@ -345,8 +362,10 @@ class About {
       this.near = true;
       this.stage.classList.add('is-near');
       this.set();
-    }, { rootMargin: '150% 0px' });
+    }, { rootMargin: NEAR });
     io.observe(this.stage);
+    this.files = new Pics(DIR, this.stage);
+    ahead(() => this.first());
     new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '10% 0px' }).observe(this.stage);
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
@@ -396,10 +415,27 @@ class About {
     this.grid.addEventListener('focusout', () => over(null));
   }
 
+  /** What it is first seen with: the hall, the system and him. */
+  async first() {
+    Object.values(this.rooms).forEach((i) => (i.src ||= asset(i.dataset.src)));
+    this.system.bring();
+    if (this.mode === 'still') return void (new Image().src = asset(`${DIR}/still.webp`));
+    if (!this.mode) return;
+    const { over } = (await this.whole()).pieces.about_think;
+    await Promise.all([this.files.get('him/about_think', 1, 'high'), over.length && this.files.get('over/about_think', 1, 'high')]);
+  }
+
+  /** What there is of him here. */
+  whole() {
+    this.told ??= fetch(asset(`${DIR}/about.json`), { priority: 'high' }).then((r) => r.json());
+    this.told.catch(() => (this.told = null)); // (whoever comes later asks again)
+    return this.told;
+  }
+
   async set() {
     this.leave();
     const mode = (this.is = this.mode);
-    Object.values(this.rooms).forEach((i) => (i.src ||= asset(i.dataset.src)));
+    this.first().catch(() => {}); // (what is wrong is said below)
     this.system.still = mode !== 'live';
     if (mode !== 'live') {
       this.tilt(0);
@@ -410,7 +446,7 @@ class About {
     }
     if (!mode) return;
     try {
-      this.info ??= await fetch(asset(`${DIR}/about.json`), { priority: 'high' }).then((r) => r.json());
+      this.info = await this.whole();
       if (this.is !== mode) return;
       this.arrive(mode);
       const { reel } = this;
@@ -422,7 +458,7 @@ class About {
         if (p && this.reel === reel) this.paint(p, end), this.stage.classList.add('has-him');
         return;
       }
-      await reel.load('about_think', 0, 24);
+      await reel.load('about_think', 0, 1); // (he is there with his first picture, and moves once a second of them is here)
       this.piece = 'about_think';
       this.clock = 0;
       this.phase = 'wait';
@@ -436,7 +472,7 @@ class About {
   poster() {
     const go = () => {
       const { system } = this;
-      if (!system.data) return setTimeout(go, 60);
+      if (!system.data || !system.film.src) return setTimeout(go, 60);
       system.box.classList.add('is-whole');
       system.whole = true;
       const { people, events, fps } = system.data;
@@ -468,7 +504,7 @@ class About {
     this.him = new Him(this.under, { width: w, height: h, look: this.info.look });
     this.him.onback = () => (this.shown = null);
     this.pen = this.over.getContext('2d');
-    this.reel = new Reel(this.info);
+    this.reel = new Reel(this.info, this.files);
     this.stage.classList.toggle('is-live', mode === 'live');
   }
 
@@ -559,7 +595,7 @@ class About {
     if (this.phase === 'rest') [this.piece, f] = ['about', pieces.about.count - 1];
     const pic = this.reel.get(this.coming(f));
     if (pic) {
-      if (this.phase !== 'rest') this.clock += Math.min(ms, 100) / 1000;
+      if (this.phase !== 'rest' && (this.phase !== 'wait' || this.reel.ready(this.piece, PART))) this.clock += Math.min(ms, 100) / 1000;
       if (this.phase !== 'wait') this.tilt(this.phase === 'rest' ? 0 : pieces[this.piece].tilt?.[f] ?? 0);
       const look = this.phase === 'rest' ? this.looker?.turn('rest', this.towards(now), now, ms, !!this.asked).look : null;
       this.paint(pic, f, now, ms, look);

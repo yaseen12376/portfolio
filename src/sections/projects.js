@@ -21,7 +21,7 @@ import { projects, liveMetrics } from '../data/projects.js';
 import pieces from '../data/pieces.json';
 import { asset } from '../core/asset.js';
 import { esc, icons } from '../core/util.js';
-import { attach3d, sceneFor } from '../three/gate.js';
+import { attach3d, mode3d, sceneFor } from '../three/gate.js';
 import { initShelfJars } from './shelf-jars.js';
 import { initWorkCameo } from './work-cameo.js';
 import { initWorkLayers } from './work-layers.js';
@@ -72,7 +72,7 @@ export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720, film
     const still = !p.poster
       ? typeFrame(p)
       : shape === 'stage' && sq
-        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(asset(sq))}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" /></picture>`
+        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(asset(sq))}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" fetchpriority="high" /></picture>`
         : `<picture>${sq ? `<source media="(max-width: 599.98px)" srcset="${esc(asset(sq))}" />` : ''}<img src="${esc(asset(p.poster))}" alt="" loading="${loading}" decoding="async" /></picture>`;
     return `<div class="media media-diorama" data-id="${id}"${sceneFor(p) ? ' data-scene' : ''}>${still}</div>`;
   }
@@ -84,7 +84,7 @@ export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720, film
                 aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback></video>`
       : '';
     return `<div class="media media-piece" data-id="${id}" data-piece="${esc(pc.id)}">
-        <img src="${base}/poster-${size}.webp?v=${esc(pc.v)}" alt="" width="${size}" height="${size}" loading="${loading}" decoding="async" />${video}
+        <img src="${base}/poster-${size}.webp?v=${esc(pc.v)}" alt="" width="${size}" height="${size}" loading="${loading}" decoding="async" fetchpriority="high" />${video}
       </div>`;
   }
   return `<div class="media" data-id="${id}">${typeFrame(p)}</div>`;
@@ -406,7 +406,7 @@ export function initProjects({ reduced, tier }) {
     if (!media || !p) return;
     // He stands over this one (desktop), once it is live; and it stands in a room.
     const on = standOf(p.id);
-    const cameo = on ? initWorkCameo(stage, media, on) : null;
+    const cameo = on ? initWorkCameo(stage, media, on, { soon: mode3d(tier) === 'auto' }) : null;
     if (cameo) signal.addEventListener('abort', () => cameo.destroy(), { once: true });
     const room = on ? initWorkLayers(stage, media, on, { signal }) : null;
     const h = attach3d(media, p, {

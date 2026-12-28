@@ -6,11 +6,13 @@
  * Put together from single pictures by scripts/publish-him.mjs.
  */
 import { asset } from '../core/asset.js';
+import { came, inLine } from '../core/line.js';
 import { PART, partName, unpack } from './clip-parts.js';
 
 export class Pics {
-  constructor(dir) {
-    this.dir = dir;
+  /** el: the section they are for, where they wait for their turn with the others' (line.js); without it they are asked for at once. */
+  constructor(dir, el = null) {
+    Object.assign(this, { dir, el });
     this.parts = new Map();
     this.halts = new Map(); // a file -> what stops it
   }
@@ -34,15 +36,21 @@ export class Pics {
     const here = [];
     const due = [];
     let over = null; // why nothing more will come
-    const read = () =>
-      fetch(url, { priority, signal: halt.signal }).then((r) => {
+    const load = (priority, sooner) => {
+      const stop = new AbortController();
+      for (const s of [halt.signal, sooner]) s?.addEventListener('abort', () => stop.abort(), { once: true });
+      if (halt.signal.aborted) stop.abort();
+      return fetch(url, { priority, signal: stop.signal }).then((r) => {
         if (!r.ok) throw new Error(`${url}: ${r.status}`);
         return unpack(r, (i, file) => {
           here[i] ??= file;
+          if (this.el) came(file.size);
           due[i]?.forEach(([ok]) => ok(here[i]));
           delete due[i];
         });
       });
+    };
+    const read = () => (this.el ? inLine(this.el, load, { first: priority === 'high' }) : load(priority));
     const end = (why) => {
       over = why;
       due.flat().forEach(([, no]) => no(why));

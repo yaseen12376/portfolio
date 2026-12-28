@@ -14,7 +14,7 @@
  * Here the compressed files are fetched once, a second of them at a time
  * (clip-parts.js), and kept (~30 kB a frame), and decoded off the main
  * thread (createImageBitmap) a second ahead of the playhead along the path
- * it will take; bitmaps behind it are closed.
+ * it will take (less before he is on the screen); bitmaps behind it are closed.
  * A frame that isn't decoded in time is held, never skipped (`stats.stalls`
  * counts the holds).
  *
@@ -61,12 +61,12 @@
  * far away again (the compressed files stay).
  */
 import { asset } from '../core/asset.js';
+import { NEAR, came, hurry, inLine } from '../core/line.js';
 import { PART, partName, unpack } from './clip-parts.js';
 
 const AHEAD = 24; // frames decoded ahead of the playhead (1 s at 24 fps)
-const LEAD = 8; // frames of a waiting cut decoded before it
+const LEAD = 8; // frames of a waiting cut decoded before it, and of a clip that isn't on the screen yet: it can begin, and the rest is quickly there
 const DECODING = 3; // decodes in flight
-const FETCHING = 2; // downloads in flight, of a clip that isn't wanted yet
 
 const ORIGIN = [0, 0];
 
@@ -89,14 +89,6 @@ const toBitmap =
 
 const close = (bm) => bm.close?.();
 
-async function pool(tasks, n) {
-  let i = 0;
-  const run = async () => {
-    while (i < tasks.length) await tasks[i++]();
-  };
-  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, run));
-}
-
 export class ClipPlayer {
   /**
    * base: the folder ('/him/work/'); clips: { name: { n, dir?, events?,
@@ -108,10 +100,12 @@ export class ClipPlayer {
    * over: { canvas, at: [x, y, w, h] }: every picture carries a second one,
    * packed in a corner of it, for a canvas of its own (About: what of him is
    * in front of the headline). onFrame(clip, k): each frame as it is drawn,
-   * for what on the page moves with him.
+   * for what on the page moves with him. el: the section he is in (the
+   * nearer it is, the sooner his pictures come: line.js).
    */
-  constructor({ base, clips, fps, canvas, over = null, pin = [], fetch = [], onEvent = () => {}, onFrame = null }) {
+  constructor({ base, clips, fps, canvas, el, over = null, pin = [], fetch = [], onEvent = () => {}, onFrame = null }) {
     this.base = base;
+    this.el = el;
     this.clips = clips;
     this.fps = fps;
     this.canvas = canvas;
@@ -160,13 +154,19 @@ export class ClipPlayer {
     const key = id(c, p);
     if (!this.parts.has(key)) {
       const url = asset(`${this.base}${this.clips[c].dir ?? c}/${partName(p)}`);
-      const coming = fetch(url).then((r) => {
-        if (!r.ok) throw new Error(`${url}: ${r.status}`);
-        return unpack(r, (i, file) => {
-          this.blobs.set(id(c, p * PART + i), file);
-          this.pump();
-        });
-      });
+      const coming = inLine(
+        this.el,
+        (priority, signal) =>
+          fetch(url, { priority, signal }).then((r) => {
+            if (!r.ok) throw new Error(`${url}: ${r.status}`);
+            return unpack(r, (i, file) => {
+              this.blobs.set(id(c, p * PART + i), file);
+              came(file.size);
+              this.pump();
+            });
+          }),
+        { first: !p && c === this.order[0]?.[0], of: `${this.base}${c}` },
+      );
       coming.catch(() => setTimeout(() => this.parts.delete(key), 1000)); // whoever wants it after that asks again
       this.parts.set(key, coming);
     }
@@ -182,10 +182,12 @@ export class ClipPlayer {
   load(c, from = 0) {
     const n = Math.ceil(this.clips[c].n / PART);
     const first = Math.floor(from / PART);
-    return pool(
-      Array.from({ length: n }, (_, i) => () => this.part(c, (first + i) % n)),
-      FETCHING,
-    );
+    return Promise.all(Array.from({ length: n }, (_, i) => this.part(c, (first + i) % n)));
+  }
+
+  /** All there is of him here, in the order given. */
+  bring() {
+    this.loading ||= Promise.all(this.order.map(([c, from]) => this.load(c, from))).catch((e) => console.warn('[clip-player]', e));
   }
 
   /**
@@ -237,7 +239,7 @@ export class ClipPlayer {
       const p = this.pending;
       if (p) for (let i = 0; i < Math.min(LEAD, this.clips[p.clip].n); i++) add(p.clip, i);
       const held = this.posed || (this.hold && this.idles.has(c));
-      for (let i = 0; i < (held ? 0 : AHEAD); i++) {
+      for (let i = 0; i < (held ? 0 : this.visible ? AHEAD : LEAD); i++) {
         k++;
         if (k >= this.clips[c].n) {
           if (this.idles.has(c)) ({ clip: c, k } = this.after(c));
@@ -307,11 +309,11 @@ export class ClipPlayer {
     });
   }
 
-  /** Near: download (in the order given) and decode around the playhead. */
+  /** Near: decode around the playhead. */
   activate() {
     if (this.active) return;
     this.active = true;
-    this.loading ||= this.order.reduce((p, [c, from]) => p.then(() => this.load(c, from)), Promise.resolve()).catch((e) => console.warn('[clip-player]', e));
+    this.bring();
     this.pump();
   }
 
@@ -325,15 +327,17 @@ export class ClipPlayer {
     this.drawn = '';
   }
 
-  /** Fetch near the screen, play on it, let go far from it. */
+  /** Fetch on the way there, decode near the screen, play on it, let go far from it. */
   watch(el, { near = '150% 0px', margin = '120px' } = {}) {
     this.io = [
+      new IntersectionObserver(([e]) => e.isIntersecting && this.bring(), { rootMargin: NEAR }),
       new IntersectionObserver(([e]) => (e.isIntersecting ? this.activate() : this.release()), { rootMargin: near }),
       new IntersectionObserver(
         ([e]) => {
           this.visible = e.isIntersecting;
           if (this.visible) this.play();
           else this.stop();
+          this.pump();
         },
         { rootMargin: margin },
       ),
@@ -402,6 +406,7 @@ export class ClipPlayer {
 
   cut(c, { when = () => true, fade = 0, then = null } = {}) {
     this.pending = { clip: c, when, fade, then };
+    hurry(`${this.base}${c}`);
     this.pump();
   }
 

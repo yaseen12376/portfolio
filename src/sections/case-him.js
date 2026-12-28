@@ -32,7 +32,7 @@ import { asset } from '../core/asset.js';
 import { gsap } from '../core/motion.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
-import { FrameParts } from '../character/frames.js';
+import { FrameParts, manifest } from '../character/frames.js';
 import { esc } from '../core/util.js';
 import { FPS, HimClips, askAll, clamp, kitOf, smooth } from './him-clips.js';
 
@@ -96,12 +96,8 @@ let store = null;
 let got = null;
 export function loadCaseCameo() {
   if (!caseCameoWanted()) return Promise.resolve(null);
-  return (store ??= fetch(asset(`${BASE}manifest.json`))
-    .then((r) => {
-      if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw new Error(`manifest: ${r.status}`);
-      return r.json();
-    })
-    .then((M) => (got = kitOf(M, new FrameParts(M, BASE))))
+  return (store ??= manifest(BASE)
+    .then((M) => (got = kitOf(M, new FrameParts(M, BASE, null))))
     .catch((e) => {
       console.warn('[case-him]', e);
       return null;
@@ -171,7 +167,8 @@ class ByTheJar extends HimClips {
 
   async load() {
     try {
-      await this.frames.fetch('stands');
+      await this.frames.begin('stands');
+      this.begun = true;
       const first = this.untold;
       if (first) await this.frames.fetch(this.shows);
       // (Few stay to lift the glass off nothing: that waits till he has shown them, or for a pointer on the jar.)
@@ -184,6 +181,10 @@ class ByTheJar extends HimClips {
     } catch (e) {
       console.warn('[case-him]', e);
     }
+  }
+
+  ready(n) {
+    return (this.begun || this.manual) && super.ready(n);
   }
 
   has_(part) {

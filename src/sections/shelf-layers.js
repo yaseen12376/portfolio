@@ -116,7 +116,7 @@ export class ShelfLayers {
     const hall = document.createElement('div');
     hall.className = 'sl-hall';
     hall.setAttribute('aria-hidden', 'true');
-    hall.innerHTML = ['lit', 'mid'].map((k) => `<img class="sl-room is-${k}" src="${asset(`${HALL}/${k}.webp`)}" alt="" loading="lazy" decoding="async">`).join('') + '<canvas class="sl-shade"></canvas>';
+    hall.innerHTML = ['lit', 'mid'].map((k) => `<img class="sl-room is-${k}" src="${asset(`${HALL}/${k}.webp`)}" alt="" decoding="async" fetchpriority="high">`).join('') + '<canvas class="sl-shade"></canvas>';
     c.shelf.prepend(hall);
     const canvas = document.createElement('canvas');
     canvas.className = 'sl-word';

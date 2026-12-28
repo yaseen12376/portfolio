@@ -1,13 +1,14 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync, openSync, closeSync, readSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { workHref } from './src/data/addresses.js';
 import { projects, liveMetrics } from './src/data/projects.js';
 import { caseCopy } from './src/data/case-copy.js';
 import { resumeModel } from './src/resume/content.js';
 import { resumeHash } from './scripts/lib/resume.mjs';
+import { filesOf, pack, partName } from './src/character/clip-parts.js';
 
 const SITE = 'https://portfolio-nu-swart-gv2up4w1vw.vercel.app';
 
@@ -244,8 +245,77 @@ function publicVersions() {
   };
 }
 
+/** The manifest beside his big files in a folder of public/him/, if it has any there. */
+function bigFiles(dir) {
+  const path = join(dir, 'manifest.json');
+  if (!existsSync(path)) return null;
+  const M = JSON.parse(readFileSync(path, 'utf8'));
+  const parts = Object.values(M.frames ?? {}).some((f) => f.file) ? filesOf(M) : {};
+  return { M, parts: Object.fromEntries(Object.entries(parts).filter(([part]) => existsSync(join(dir, `${part}.bin`)))) };
+}
+
+/** Of a big file, the frames of this name, packed as a clip's second is (clip-parts.js). */
+function cut(dir, M, part, names) {
+  const f = openSync(join(dir, `${part}.bin`), 'r');
+  try {
+    return Buffer.concat(
+      pack(
+        names.map((n) => {
+          const [at, size] = M.frames[n].file;
+          const b = Buffer.alloc(size);
+          if (readSync(f, b, 0, size, at) !== size) throw new Error(`${part}.bin ends before ${n}`);
+          return b;
+        })
+      )
+    );
+  } finally {
+    closeSync(f);
+  }
+}
+
+/**
+ * His big files (public/him/<place>/<part>.bin) reach the page in seconds,
+ * <part>/p24_00.bin …: what he is first seen in doesn't wait for all of it, and
+ * what is near goes before what is far (src/core/line.js). public/ keeps them
+ * whole, as the packers write them (scripts/pack_cameo_*.py); the build puts
+ * the seconds in their place, and the dev server cuts what is asked for.
+ */
+function himParts() {
+  let base = '';
+  return {
+    name: 'him-parts',
+    configResolved: (config) => void (base = config.publicDir),
+    async writeBundle(options) {
+      const him = join(base, 'him');
+      const out = join(options.dir ?? resolve('dist'), 'him');
+      for (const { name } of readdirSync(him, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+        const from = join(him, name);
+        const big = bigFiles(from);
+        for (const [part, files] of Object.entries(big?.parts ?? {})) {
+          await mkdir(join(out, name, part), { recursive: true });
+          for (const [p, names] of files.entries()) await writeFile(join(out, name, part, partName(p)), cut(from, big.M, part, names));
+          await rm(join(out, name, `${part}.bin`), { force: true });
+        }
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const [, name, part, p] = /^\/him\/([\w-]+)\/([\w-]+)\/p\d+_(\d+)\.bin(?:\?|$)/.exec(req.url) ?? [];
+        const dir = name && join(base, 'him', name);
+        if (!dir || !existsSync(join(dir, `${part}.bin`))) return next();
+        const { M, parts } = bigFiles(dir);
+        const names = parts[part]?.[Number(p)];
+        if (!names) return next();
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(cut(dir, M, part, names));
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [projectPages(), workPage(), resumeGuard(), publicVersions()],
+  plugins: [projectPages(), workPage(), resumeGuard(), publicVersions(), himParts()],
   define: {
     // Résumé links are hidden until the PDF actually exists (see src/main.js).
     // Read when the dev server or build starts; restart after adding the file.

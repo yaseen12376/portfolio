@@ -25,9 +25,10 @@
  * opens at once.
  */
 import '../styles/contact-layers.css';
-import { FrameParts } from '../character/frames.js';
+import { FrameParts, manifest } from '../character/frames.js';
 import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
+import { NEAR, ahead } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { addSpot } from '../character/spots.js';
 import { gsap } from '../core/motion.js';
@@ -116,7 +117,8 @@ class Room {
       io.disconnect();
       this.near = true;
       this.set();
-    }, { rootMargin: '150% 0px' });
+    }, { rootMargin: NEAR });
+    ahead(() => this.first());
     io.observe(this.stage);
     new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
     addEventListener('pointermove', (e) => {
@@ -141,7 +143,7 @@ class Room {
     const q = (s) => section.querySelector(s);
     section.classList.add('is-layered');
     this.stage = el('div', 'ct-stage');
-    const img = (k) => `<img class="ct-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async">`;
+    const img = (k) => `<img class="ct-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async" fetchpriority="high">`;
     this.stage.innerHTML = `<div class="ct-hall" aria-hidden="true">${img('back')}${img('mid')}</div><div class="ct-shade" aria-hidden="true"></div>`;
     this.rooms = [...this.stage.querySelectorAll('.ct-room')];
     this.light = new StageLight('contact');
@@ -171,11 +173,25 @@ class Room {
     for (const b of [this.button, this.paper]) b.addEventListener('click', (e) => this.ask(e));
   }
 
+  /** All there is of him here. */
+  async whole() {
+    const M = (this.M = await manifest(BASE));
+    return (this.kit ??= kitOf(M, new FrameParts(M, BASE, this.stage)));
+  }
+
+  /** What it is first seen with: the hall, and him. */
+  async first() {
+    this.rooms.forEach((i) => (i.src ||= asset(i.dataset.src)));
+    if (this.mq.matches) this.light.load();
+    this.paper.firstChild.src ||= asset(`${BASE}paper.webp`);
+    if (this.mode === 'still') return void (new Image().src = asset(`${BASE}still.webp`));
+    await (await this.whole()).parts.lead('leans');
+  }
+
   async set() {
     this.leave();
     const mode = (this.is = this.mode);
-    this.rooms.forEach((i) => (i.src ||= i.dataset.src));
-    if (this.mq.matches) this.light.load();
+    this.first().catch(() => {}); // (what is wrong is said below)
     this.stage.classList.toggle('is-live', mode === 'live');
     this.tag.querySelector('i').textContent = mode === 'live' ? 'tap it, he’ll bring it' : 'tap to open it';
     this.paper.setAttribute('aria-label', mode === 'live' ? 'Résumé: he’ll bring it to you' : 'Open the résumé');
@@ -189,16 +205,16 @@ class Room {
       this.stage.after(this.copy, this.card);
     }
     try {
-      this.M ??= await fetch(asset(`${BASE}manifest.json`)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`manifest: ${r.status}`))));
+      const { parts } = await this.whole();
       if (this.is !== mode) return;
       this.lay();
       if (mode === 'still') return this.poster();
-      this.kit ??= kitOf(this.M, new FrameParts(this.M, BASE));
-      await this.kit.parts.fetch('leans');
+      const him = (this.him = Object.assign(new AtTheGlass(this.kit, this), { sure: false }));
+      this.put(him.all.root);
+      await parts.begin('leans');
+      him.sure = true;
       if (this.is !== mode) return;
-      this.him = new AtTheGlass(this.kit, this);
-      this.put(this.him.all.root);
-      await this.kit.parts.fetch('act');
+      await parts.fetch('act');
       await still();
       if (this.is === mode) this.ensure(); // (the résumé's page and its print, before anyone asks)
     } catch (e) {
@@ -211,7 +227,6 @@ class Room {
     const { M } = this;
     const [x, y, w, h] = M.paper.box;
     const img = this.paper.firstChild;
-    img.src ||= asset(`${BASE}paper.webp`);
     const [l, t, r, b] = M.paper.tap; // where it can be tapped, in it
     Object.assign(this.paper.style, { left: `${x + l}em`, top: `${y + t}em`, width: `${r - l}em`, height: `${b - t}em` });
     Object.assign(img.style, { left: `${-l}em`, top: `${-t}em`, width: `${w}em`, height: `${h}em` });

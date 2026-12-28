@@ -33,16 +33,19 @@
  * passed to the store as it plays (scenes/retail-giant.js), which does the
  * counting and shows it. The tour waits until he is done.
  *
- * Desktop only, and only over the live diorama (never its still picture).
+ * Desktop only. Until the diorama is live he stands over its still picture,
+ * which was taken from the same view (only where it will come by itself), and
+ * looks at it and at you; what he does with it waits for the live one.
  * Reduced motion: he stands there without moving, and the act is told in five
  * stills. Motion off: he isn't here, and the diorama isn't either.
  */
-import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
+import { NEAR, ahead } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
 import { ClipPlayer } from '../character/clip-player.js';
+import { manifest } from '../character/frames.js';
 import { STAND } from './work-stands.js';
 
 // Seconds before a move may come again by itself.
@@ -56,11 +59,12 @@ const STILL = 1500; // ms each still of the act is held (reduced motion)
 
 /**
  * @param on  its stand (work-stands.js)
+ * @param soon  the live model comes by itself: until then he stands over its picture
  * @returns {{ live(slot), pause(on), destroy() } | null}
  */
-export function initWorkCameo(stage, media, on) {
+export function initWorkCameo(stage, media, on, { soon = false } = {}) {
   if (isCoarsePointer() || motionLevel() === 'off') return null;
-  const cameo = new WorkCameo(stage, media, on);
+  const cameo = new WorkCameo(stage, media, on, soon);
   cameo.ready = cameo.load().catch((err) => {
     console.warn('[work-cameo]', err);
     cameo.destroy();
@@ -69,10 +73,11 @@ export function initWorkCameo(stage, media, on) {
 }
 
 class WorkCameo {
-  constructor(stage, media, on) {
+  constructor(stage, media, on, soon) {
     this.stage = stage;
     this.media = media;
     this.on = on;
+    this.soon = soon;
     this.delight = `${on.name}-act`;
     this.abort = new AbortController();
     this.mq = STAND;
@@ -80,10 +85,8 @@ class WorkCameo {
   }
 
   async load() {
-    const M = await fetch(asset(`${this.on.him}manifest.json`), { signal: this.abort.signal }).then((r) => {
-      if (!r.ok) throw new Error(`manifest: ${r.status}`);
-      return r.json();
-    });
+    const M = await manifest(this.on.him);
+    if (this.abort.signal.aborted) return;
     this.M = M;
     this.fig = document.createElement('div');
     this.fig.className = 'wk-fig';
@@ -112,6 +115,7 @@ class WorkCameo {
     this.player = new ClipPlayer({
       base: this.on.him,
       canvas,
+      el: this.stage,
       fps: M.fps,
       clips,
       // in the order he's likely to need them
@@ -130,14 +134,38 @@ class WorkCameo {
     });
     const sig = { signal: this.abort.signal };
     this.media.parentElement.addEventListener('pointermove', (e) => this.near(e), sig);
-    this.mq.addEventListener('change', () => this.apply(), sig);
+    this.mq.addEventListener('change', () => (this.attend(), this.apply()), sig);
     this.offMotion = onMotionChange(() => this.apply());
     this.offSpot = addSpot(this.on.name, { frame: 'fourteen seconds', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
+    ahead(() => this.player && this.soon && this.mq.matches && Promise.all([this.come(), this.player.part('floor', 0)]));
+    this.attend();
+  }
+
+  /** His pictures come as the stage comes near, but only where he will be seen: not where the live one waits to be asked for, nor in a window he has no room in. */
+  attend() {
+    if (this.watching || !this.player || !(this.slot || this.soon) || !this.mq.matches) return;
+    this.watching = true;
+    this.player.watch(this.stage);
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      this.come();
+    }, { rootMargin: NEAR });
+    io.observe(this.stage);
+    this.abort.signal.addEventListener('abort', () => io.disconnect());
+  }
+
+  /** His first picture, and he is there. */
+  come() {
+    return (this.there ??= this.player.poster().then(() => this.apply(), (e) => {
+      this.there = null;
+      console.warn('[work-cameo]', e);
+    }));
   }
 
   /** The store is live (again, after a lost context): he takes his place on it. */
   async live(slot) {
-    this.leave();
+    if (this.slot) this.leave(); // (over its picture he is in his place already)
     this.slot = slot;
     await this.ready;
     if (!this.player || this.slot !== slot || this.abort.signal.aborted) return;
@@ -151,27 +179,23 @@ class WorkCameo {
       this.store.learn?.(this.M);
     }
     this.offCross = this.store?.onCross(() => this.waiting && this.begin());
-    // Nothing is fetched for a visitor who never gets this far: his first
-    // frame comes now, the rest behind it.
-    if (!this.watching) {
-      this.watching = true;
-      this.player.watch(this.stage);
-      await this.player.poster();
-    }
+    this.attend();
+    if (this.mq.matches) await this.come();
     this.apply();
+    if (this.stage.classList.contains('has-cameo')) this.takeUp();
   }
 
   get welcome() {
-    return !!this.slot?.rig && this.mq.matches && motionLevel() !== 'off';
+    return (this.slot ? !!this.slot.rig : this.soon) && this.mq.matches && motionLevel() !== 'off';
   }
 
   // In his place or not; moving, still or paused.
   apply() {
     const P = this.player;
-    if (!P || !this.slot) return;
+    if (!P || !(this.slot || this.soon)) return;
     const here = this.welcome;
     if (!here || (this.acting && this.player.hold !== (motionLevel() === 'reduced'))) this.quit();
-    this.slot.rig?.setHeld(here);
+    this.slot?.rig?.setHeld(here);
     P.hold = motionLevel() === 'reduced';
     P.off = !here || !!this.paused;
     if (P.hold && !this.acting) P.seek('floor', 0);
@@ -181,12 +205,19 @@ class WorkCameo {
     else this.settle();
   }
 
-  // He comes in once the camera is on the view he was drawn for.
+  /** The view he was drawn for is there: the live one with its camera at home, till then its picture. */
+  get set() {
+    if (this.slot) return this.slot.live && this.slot.rig.atHome;
+    const img = this.media.querySelector('picture > img');
+    return !!img?.complete && img.naturalWidth > 0;
+  }
+
+  // He comes in once there is what he was drawn over.
   settle() {
     cancelAnimationFrame(this.wait);
     const look = () => {
       if (!this.welcome) return;
-      if (!this.slot.live || !this.slot.rig.atHome) {
+      if (!this.set) {
         this.wait = requestAnimationFrame(look);
         return;
       }
@@ -200,9 +231,15 @@ class WorkCameo {
 
   shown(on) {
     this.stage.classList.toggle('has-cameo', on);
-    if (this.him) this.him.hidden = !on;
+    if (this.him) this.him.hidden = !on || !this.store;
     clearTimeout(this.opening);
-    if (on) this.opening = setTimeout(() => this.open(), SETTLED);
+    if (on) this.takeUp();
+  }
+
+  takeUp() {
+    if (this.him) this.him.hidden = !this.store;
+    clearTimeout(this.opening);
+    if (this.store) this.opening = setTimeout(() => this.open(), SETTLED);
   }
 
   /** A stage that opens on his own chapter: that came before he did. He takes it up once he is seen there, and has his pictures. */

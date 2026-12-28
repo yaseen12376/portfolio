@@ -28,9 +28,10 @@
  * (100 px at 1440 x 900) from where he sits.
  */
 import '../styles/experience-layers.css';
-import { FrameParts } from '../character/frames.js';
+import { FrameParts, manifest } from '../character/frames.js';
 import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
+import { NEAR, ahead } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { addSpot } from '../character/spots.js';
 import { gsap, ScrollTrigger } from '../core/motion.js';
@@ -270,7 +271,8 @@ class Room {
     new IntersectionObserver(([e]) => {
       this.near = e.isIntersecting;
       if (this.near) this.bring();
-    }, { rootMargin: '150% 0px' }).observe(this.stage);
+    }, { rootMargin: NEAR }).observe(this.stage);
+    ahead(() => this.first());
     new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
@@ -290,7 +292,7 @@ class Room {
     const { section } = this;
     const q = (s) => section.querySelector(s);
     section.classList.add('is-layered');
-    const img = (k) => `<img class="xl-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async">`;
+    const img = (k) => `<img class="xl-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async" fetchpriority="high">`;
     this.stage = el('div', 'xl-stage', `<div class="xl-hall" aria-hidden="true">${img('back')}${img('mid')}</div><div class="xl-shade" aria-hidden="true"></div>`);
     this.rooms = [...this.stage.querySelectorAll('.xl-room')];
     this.light = new StageLight('experience');
@@ -403,15 +405,28 @@ class Room {
     this.place(0);
   }
 
+  /** All there is of him here. */
+  async whole() {
+    const M = (this.M = await manifest(BASE));
+    return (this.kit ??= kitOf(M, new FrameParts(M, BASE, this.stage)));
+  }
+
+  /** What it is first seen with: the hall, and him. */
+  async first() {
+    this.rooms.forEach((i) => (i.src ||= asset(i.dataset.src)));
+    if (this.mq.matches) this.light.load();
+    if (this.mode === 'still') return void (new Image().src = asset(`${BASE}still.webp`));
+    await (await this.whole()).parts.lead('reads');
+  }
+
   /** Him and the hall, once the page gets near. */
   async bring() {
     const mode = this.is;
-    this.rooms.forEach((i) => (i.src ||= asset(i.dataset.src)));
-    if (this.mq.matches) this.light.load();
     if (this.root || this.bringing === mode) return;
     this.bringing = mode;
     try {
-      this.M ??= await fetch(asset(`${BASE}manifest.json`)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`manifest: ${r.status}`))));
+      this.first().catch(() => {}); // (what is wrong is said below)
+      const { parts } = await this.whole();
       if (this.is !== mode) return;
       if (mode === 'still') {
         const root = el('div', '');
@@ -419,11 +434,8 @@ class Room {
         root.setAttribute('aria-hidden', 'true');
         return this.put(root);
       }
-      this.kit ??= kitOf(this.M, new FrameParts(this.M, BASE));
-      await this.kit.parts.fetch('reads');
-      if (this.is !== mode) return;
-      this.him = new OnTheLine(this.kit, this);
-      this.put(this.him.all.root);
+      const him = (this.him = Object.assign(new OnTheLine(this.kit, this), { sure: false }));
+      this.put(him.all.root);
       this.steam = new Steam();
       this.steam.size(this.em * Math.min(2, devicePixelRatio));
       this.me = Object.assign(el('button', 'xl-me'), { type: 'button' });
@@ -431,10 +443,12 @@ class Room {
       this.me.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.him?.since > 4 && this.him.asked());
       this.me.addEventListener('click', () => this.him?.asked());
       this.seat.append(this.steam.canvas, this.me);
-      await this.kit.parts.fetch('rides');
-      await this.kit.parts.fetch('toasts');
+      await parts.begin('reads');
+      him.sure = true;
+      if (this.is === mode) await Promise.all(['rides', 'toasts'].map((k) => parts.fetch(k)));
     } catch (e) {
       console.warn('[experience-layers]', e);
+      if (this.him && !this.him.sure) this.leave(); // (whoever comes back later asks again)
     } finally {
       if (this.bringing === mode) this.bringing = null;
     }

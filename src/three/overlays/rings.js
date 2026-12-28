@@ -13,7 +13,7 @@ import { OVERLAY_LAYER } from './lines.js';
 function ring() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // (by the CPU: people.js, blob)
   // A crisp ring with a soft glow either side and a faint fill.
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, 'rgba(255,255,255,0.10)');

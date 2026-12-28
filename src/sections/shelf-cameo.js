@@ -37,10 +37,10 @@
  * Nothing here takes the pointer: the jars work as they do without him. He is
  * here with a mouse, from 1000 px, at full motion.
  */
-import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
+import { NEAR, ahead } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
-import { FrameParts, closing, lidsAt } from '../character/frames.js';
+import { FrameParts, closing, lidsAt, manifest } from '../character/frames.js';
 import { ShelfLayers } from './shelf-layers.js';
 
 const BASE = '/him/shelf/';
@@ -100,9 +100,22 @@ class ShelfCameo {
         this.near = true;
         this.set();
       },
-      { rootMargin: '120% 0px' },
+      { rootMargin: NEAR },
     );
     io.observe(this.shelf);
+    ahead(async () => this.mode && (await this.whole()).lead('ways', this.entrance));
+  }
+
+  /** All there is of him here. */
+  async whole() {
+    this.M = await manifest(BASE);
+    return (this.frames ||= new FrameParts(this.M, BASE, this.shelf));
+  }
+
+  /** What he comes in with, from the left as he does by himself, and stands there with. */
+  get entrance() {
+    const all = (set, n = this.M.sets[set].n) => Array.from({ length: n }, (_, i) => `${set}_${two(i)}`);
+    return [restAt('R'), ...all('walkR'), ...all('stopR'), ...all('idleR', 24)];
   }
 
   async set() {
@@ -112,18 +125,16 @@ class ShelfCameo {
     if (!this.is) return void ShelfLayers.hold(this.shelf, false);
     const on = (this.here = new AbortController());
     try {
-      this.M ||= await fetch(asset(`${BASE}manifest.json`)).then((r) => {
-        if (!r.ok) throw new Error(`manifest: ${r.status}`);
-        return r.json();
-      });
+      const frames = await this.whole();
       // Rough clay frames are for trying the movement: never on the live site.
       if (this.M.clay && !import.meta.env.DEV) return;
-      this.frames ||= new FrameParts(this.M, BASE);
-      await this.frames.fetch('ways');
       if (on.signal.aborted) return;
-      this.build(on.signal);
+      this.build(on.signal); // (the hall and the words don't wait for him)
+      const lead = frames.lead('ways', this.entrance);
+      await Promise.all([lead, frames.fetch('ways')]);
     } catch (err) {
       console.warn('[shelf-cameo]', err);
+      if (on.signal.aborted) return;
       this.leave();
       ShelfLayers.hold(this.shelf, false);
     }
@@ -419,6 +430,7 @@ class ShelfCameo {
     }
     const from = s === 'R' ? -this.left - EDGE * this.u : this.W - this.left + EDGE * this.u;
     const w = this.way(from, j.x, { from: false, oy0: j.oy, oy1: j.oy, row, most });
+    if (!w.f.every((q) => this.frames.has(q.n))) return null; // (still on their way)
     if (most === 1) w.f.forEach((q, i) => (q.a = ease(clamp(i / FADE, 0, 1))));
     Object.assign(this, { gone: false, row, been: new Set(), pause: 1.2 });
     return { ...w, what: 'enter', quick: most === 1, end: () => Object.assign(this, { x: j.x, oy: j.oy, face: s }) };
@@ -451,9 +463,14 @@ class ShelfCameo {
     if (this.gone) {
       this.act = null;
       if (row === null || this.onScreen(row) < 0.45) return null;
-      const first = at || this.rows[row].jars[0];
-      this.rows[row].jars.forEach((j) => this.frames.fetch(j.id).catch(() => {}));
-      return this.enter(row, first);
+      const script = this.enter(row, at || this.rows[row].jars[0]);
+      if (script) this.rows[row].jars.forEach((j) => this.frames.fetch(j.id).catch(() => {}));
+      return script;
+    }
+    if (!this.frames.got.has('ways')) {
+      // (On his feet and breathing, till he has all his ways; left behind on the screen's far side, he comes in anew.)
+      if (row !== null && row !== this.row && !this.onScreen(this.row)) this.gone = true;
+      return null;
     }
     const rested = this.t - this.since;
     if (this.act) {
@@ -500,8 +517,8 @@ class ShelfCameo {
       }
       return null;
     }
-    if (!this.frames.got.has(at.id)) {
-      this.frames.fetch(at.id).catch(() => {});
+    if (!this.frames.flows(at.id)) {
+      this.frames.hurry(at.id).catch(() => {});
       if (Math.abs(at.x - this.x) < 2) return null;
     }
     const d = at.x - this.x;

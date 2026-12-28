@@ -35,13 +35,13 @@ const ROLL = 'power3.inOut'; // (as large as it is, it sets off softly too)
 
 /** @param on  its stand (work-stands.js) */
 export function initWorkLayers(stage, media, on, { signal }) {
-  const img = (k) => `<img class="wl-room is-${k}" src="${asset(`${HALL}/${k}.webp`)}" alt="" loading="lazy" decoding="async">`;
+  const img = (k) => `<img class="wl-room is-${k}" src="${asset(`${HALL}/${k}.webp`)}" alt="" loading="lazy" decoding="async" fetchpriority="high">`;
   const hall = el('div', 'wl-hall', `${img('back')}${img('mid')}`);
   const shade = el('div', 'wl-shade');
   const count = el('div', 'wl-count', `<span class="wl-digits"></span><span class="wl-label">${on.counts}</span>`);
   for (const x of [hall, shade, count]) x.setAttribute('aria-hidden', 'true');
   stage.prepend(hall, shade, count);
-  const floor = Object.assign(new Image(), { className: 'wl-floor', alt: '', loading: 'lazy', decoding: 'async', src: asset(on.floor) });
+  const floor = Object.assign(new Image(), { className: 'wl-floor', alt: '', loading: 'lazy', decoding: 'async', fetchPriority: 'high', src: asset(on.floor) });
   floor.onerror = () => floor.remove();
   media.before(floor);
   stage.classList.add('is-layered');

@@ -20,6 +20,7 @@
 import '../styles/toolkit-layers.css';
 import { asset } from '../core/asset.js';
 import { Pics } from '../character/pics.js';
+import { NEAR, ahead } from '../core/line.js';
 import { ToolkitCameo, clamp } from './toolkit-cameo.js';
 import { Him, readMaps } from './hero-him.js';
 import { picture } from './him-looks.js';
@@ -45,7 +46,7 @@ class Room {
     this.grid = grid;
     const section = (this.section = document.querySelector('#skills'));
     section.classList.add('is-layered');
-    const img = (k) => `<img class="tl-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async">`;
+    const img = (k) => `<img class="tl-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async" fetchpriority="high">`;
     this.hall = el('div', 'tl-hall', `${img('lit')}${img('mid')}<div class="tl-shade"></div>`);
     this.bench = el('div', 'tl-bench');
     for (const e of [this.hall, this.bench]) e.setAttribute('aria-hidden', 'true');
@@ -59,11 +60,13 @@ class Room {
     const fit = () => this.fit();
     new ResizeObserver(fit).observe(section);
     document.fonts?.ready.then(fit);
+    const bring = () => Object.values(this.rooms).forEach((i) => (i.src ||= asset(i.dataset.src)));
     new IntersectionObserver(([e], io) => {
       if (!e.isIntersecting) return;
       io.disconnect();
-      Object.values(this.rooms).forEach((i) => (i.src = asset(i.dataset.src)));
-    }, { rootMargin: '150% 0px' }).observe(section);
+      bring();
+    }, { rootMargin: NEAR }).observe(section);
+    ahead(bring);
     new IntersectionObserver(([e]) => this.show(e.isIntersecting)).observe(section);
     fit();
   }
@@ -156,7 +159,7 @@ class ToolkitHim extends ToolkitCameo {
       this.crops?.forEach((c) => c?.close());
       this.crops = this.him = null;
     });
-    const pics = new Pics(base.slice(0, -1));
+    const pics = new Pics(base.slice(0, -1), this.grid);
     const n = look.gx * look.gy;
     const crops = Array(n * look.lids).fill(null);
     const [maps, ready] = await Promise.all([

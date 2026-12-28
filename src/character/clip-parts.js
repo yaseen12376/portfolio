@@ -6,14 +6,31 @@
  * a request's work for every picture. So <clip>/p24_00.bin holds f_0000.webp
  * to f_0023.webp, their sizes first and then the files, byte for byte.
  *
- * public/ keeps the frames as the encoders write them: the build packs them
- * (clipParts, vite.config.js), and the dev server packs what is asked for.
+ * Clips are packed so in public/ (scripts/publish-him.mjs). The big files of
+ * the places where the visitor decides what he does next (<part>.bin beside
+ * their manifest.json) are cut by the build, and by the dev server when one is
+ * asked for (himParts, vite.config.js).
  */
 export const PART = 24; // frames in a file: a second of him
 const HEAD = 4 * PART; // bytes: each frame's size (0: there is none)
 
 /** The file frame `p * PART` starts. (Its name has PART in it: packed another way, it is another file.) */
 export const partName = (p) => `p${PART}_${String(p).padStart(2, '0')}.bin`;
+
+/**
+ * The frames of a manifest whose pictures lie one after another in a few big
+ * files (<part>.bin), as they come to the page: a second of them to a file here
+ * too, <part>/p24_00.bin … -> { part: [[name, …], …] }, in the order they lie in it.
+ */
+export function filesOf(M) {
+  const parts = {};
+  for (const [name, f] of Object.entries(M.frames)) (parts[f.in ?? 'frames'] ??= []).push([f.file[0], name]);
+  for (const [part, list] of Object.entries(parts)) {
+    const names = list.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
+    parts[part] = Array.from({ length: Math.ceil(names.length / PART) }, (_, p) => names.slice(p * PART, (p + 1) * PART));
+  }
+  return parts;
+}
 
 /** The pieces of a file: the sizes, then `frames` (Uint8Arrays, PART at most). */
 export function pack(frames) {

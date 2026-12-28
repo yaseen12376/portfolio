@@ -4,7 +4,12 @@
  * frames are places to be in, and these take him between them.
  */
 
-import { asset } from '../core/asset.js';
+import { versionOf } from '../core/asset.js';
+import { came, hurry, inLine, pace } from '../core/line.js';
+import { filesOf, partName, unpack } from './clip-parts.js';
+
+const FPS = 30; // he goes through no more of them in a second
+const SPARE = 0.75; // ...and the rest of a part has to come in this much of the time he takes to go through it
 
 /** A number that goes where it's sent in a given time, from whatever speed it has, and stops there. */
 export class Glide {
@@ -40,23 +45,112 @@ export class Glide {
   }
 }
 
-/** The frames: every file as it came, and the few he can be in next unpacked. */
+const manifests = new Map();
+
+/** What there is in a folder ('/him/contact/'): its manifest, fetched once, by whoever asks first. */
+export function manifest(base) {
+  if (!manifests.has(base)) {
+    const v = versionOf(base.slice(0, -1));
+    const coming = fetch(`${base}manifest.json${v ? `?v=${v}` : ''}`).then((r) => {
+      if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw new Error(`manifest: ${r.status}`);
+      return r.json();
+    });
+    coming.catch(() => manifests.delete(base)); // (whoever wants it later asks again)
+    manifests.set(base, coming);
+  }
+  return manifests.get(base);
+}
+
+/**
+ * The frames: every file as it came, and the few he can be in next unpacked.
+ *
+ * They come in parts (the manifest's `bins`; a frame's `in` says which; with
+ * none, all are 'frames'), and a part in files of a second each. A frame can be
+ * had as soon as it is here, before the rest of its file.
+ */
 export class FrameFiles {
   static CAP = 72e6; // bytes unpacked, at most (what he needs now is never let go)
 
-  constructor(M, files) {
-    Object.assign(this, { M, files, open: new Map(), busy: new Set(), queue: [], want: new Set(), bytes: 0 });
+  /** el: the section they are for: the nearer it is, the sooner they come (line.js). */
+  constructor(M, base, el) {
+    Object.assign(this, { M, base, el, files: new Map(), open: new Map(), busy: new Set(), queue: [], want: new Set(), bytes: 0 });
+    this.v = versionOf(base.slice(0, -1));
+    this.got = new Set(); // parts that are all here
+    this.coming = new Map();
+    this.seconds = Object.fromEntries(Object.entries(filesOf(M)).map(([part, files]) => [part, files.map((names, p) => ({ part, p, names, bytes: names.reduce((n, f) => n + M.frames[f].file[1], 0), coming: null, here: false }))]));
   }
 
-  /** All of them in one file, one after another (the manifest says where each is). */
-  static async load(base, M) {
-    const r = await fetch(asset(`${base}frames.bin`));
-    if (!r.ok) throw new Error(`frames: ${r.status}`);
-    const all = await r.blob();
-    if (all.size !== M.bytes) throw new Error(`frames: ${all.size} of ${M.bytes} bytes`);
-    return new this(M, new Map(Object.entries(M.frames).map(([n, { file: [at, size] }]) => [n, all.slice(at, at + size, 'image/webp')])));
+  // ------------------------------------------------------------- on their way
+  /** One second of a part; first: he is seen with it. */
+  second(s, first) {
+    const ask = () => inLine(this.el, (priority, signal) => this.read(s, priority, signal), { first, of: `${this.base}${s.part}` });
+    s.coming ??= ask().catch(() => new Promise((r) => setTimeout(r, 1200)).then(ask)); // (once more: a phone changes networks)
+    s.coming.catch(() => (s.coming = null));
+    return s.coming;
   }
 
+  async read(s, priority, signal) {
+    const url = `${this.base}${s.part}/${partName(s.p)}${this.v ? `?v=${this.v}` : ''}`;
+    const r = await fetch(url, { priority, signal });
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    await unpack(r, (i, file) => {
+      this.files.set(s.names[i], file);
+      came(file.size);
+    });
+    s.here = true;
+  }
+
+  /** What he is first seen in and no more: the first two seconds of a part, or those these frames are in, in that order. */
+  lead(part, first) {
+    const all = this.seconds[part];
+    const at = new Map(all.flatMap((s) => s.names.map((n) => [n, s])));
+    const need = first ? new Set(first.map((n) => at.get(n)).filter(Boolean)) : all.slice(0, 2);
+    return Promise.all(Array.from(need, (s) => this.second(s, true)));
+  }
+
+  /** All of a part. */
+  fetch(part) {
+    if (!this.coming.has(part)) {
+      const all = Promise.all(this.seconds[part].map((s) => this.second(s))).then(() => void this.got.add(part));
+      all.catch(() => this.coming.delete(part));
+      this.coming.set(part, all);
+    }
+    return this.coming.get(part);
+  }
+
+  /** Someone waits for him to do it. */
+  hurry(part) {
+    hurry(`${this.base}${part}`);
+    return this.fetch(part);
+  }
+
+  /**
+   * All of a part is asked for, and this resolves as soon as he can begin with
+   * it: its first two seconds are here, and the rest comes faster than he goes
+   * through it. On a slow line that is later: he would stop in the middle.
+   */
+  async begin(part) {
+    const lead = this.lead(part);
+    const all = this.fetch(part);
+    await lead;
+    for (const s of this.seconds[part]) {
+      if (this.flows(part)) return;
+      await s.coming;
+    }
+    await all;
+  }
+
+  /** It will be here in time, if he goes through it from its first frame on. */
+  flows(part) {
+    if (this.got.has(part)) return true;
+    const list = this.seconds[part];
+    if (!list[0].here || (list.length > 1 && !list[1].here)) return false;
+    const left = list.reduce((n, s) => n + (s.here ? 0 : s.bytes), 0);
+    const time = list.reduce((n, s) => n + s.names.length, 0) / FPS;
+    return !left || left < pace() * time * SPARE;
+  }
+
+  // ------------------------------------------------------------- unpacked
   get(name) {
     return this.open.get(name);
   }
@@ -87,7 +181,10 @@ export class FrameFiles {
   }
 
   pump() {
-    while (this.busy.size < 6 && this.queue.length) this.unpack(this.queue.shift());
+    while (this.busy.size < 6 && this.queue.length) {
+      const n = this.queue.shift();
+      if (this.files.has(n)) this.unpack(n); // (not here yet: whoever needs it asks again)
+    }
   }
 
   async unpack(n) {
@@ -128,29 +225,8 @@ export class FrameFiles {
   }
 }
 
-/** Frames in parts, each a file of its own, fetched when it's wanted (the manifest's `bins`; a frame's `in` says which). */
+/** Frames that are whole pictures, each with a blink of its own (`<name>b`) where there is one. */
 export class FrameParts extends FrameFiles {
-  constructor(M, base) {
-    super(M, new Map());
-    this.base = base;
-    this.got = new Set();
-    this.coming = new Map();
-  }
-
-  fetch(part) {
-    if (!this.coming.has(part)) this.coming.set(part, this.add(part).catch((e) => (this.coming.delete(part), Promise.reject(e))));
-    return this.coming.get(part);
-  }
-
-  async add(part) {
-    const r = await fetch(asset(`${this.base}${part}.bin`));
-    if (!r.ok) throw new Error(`${part}: ${r.status}`);
-    const all = await r.blob();
-    if (all.size !== this.M.bins[part]) throw new Error(`${part}: ${all.size} of ${this.M.bins[part]} bytes`);
-    for (const [n, f] of Object.entries(this.M.frames)) if (f.in === part) this.files.set(n, all.slice(f.file[0], f.file[0] + f.file[1], 'image/webp'));
-    this.got.add(part);
-  }
-
   /** A blink is only laid over its frame when it's wanted. */
   parts(n) {
     return [n];

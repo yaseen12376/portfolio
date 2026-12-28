@@ -124,7 +124,7 @@ export function pigeons({ scene, rand, rect, count = 4, disposables }) {
 function drawDot() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // (by the CPU: people.js, blob)
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)');
   r.addColorStop(0.35, 'rgba(255,255,255,0.7)');

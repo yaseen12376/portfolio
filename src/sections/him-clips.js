@@ -19,7 +19,7 @@ export class HimClips {
   /** kit: what there is of him, { M, parts } (kitOf); view: which of its views. */
   constructor(kit, view) {
     const { M, parts } = kit;
-    Object.assign(this, { kit, M, frames: parts, view: M.views[view], idle: 0, loop: null, script: null, i: 0, acc: 0, frame: null, alpha: 0, still: false, gaps: [], stalls: 0, manual: false });
+    Object.assign(this, { kit, M, frames: parts, view: M.views[view], idle: 0, loop: null, script: null, i: 0, acc: 0, frame: null, alpha: 0, still: false, gaps: [], stalls: 0, manual: false, sure: true });
     // All of him, and what of him is nearer than the jar.
     [this.all, this.near] = ['cr-him', 'cr-him is-near'].map((cls) => {
       const canvas = document.createElement('canvas');
@@ -114,10 +114,10 @@ export class HimClips {
     this.ask();
   }
 
-  /** Round and round, till there's something to do. */
+  /** Round and round, till there's something to do. (Not `sure`: his first picture is here, and the rest not yet as fast as he goes through it. He is there, and holds it.) */
   breathe(dt) {
     const { n, every } = this.M.sets[this.loop];
-    const next = (this.idle + (this.still ? 0 : (dt * FPS) / every)) % n;
+    const next = (this.idle + (this.still || !this.sure ? 0 : (dt * FPS) / every)) % n;
     const f = this.run(this.loop, Math.floor(next), Math.floor(next))[0];
     if (this.frame?.n !== f.n && !this.ready(f.n)) return;
     this.idle = next;

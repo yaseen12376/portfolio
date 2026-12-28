@@ -15,6 +15,7 @@ import './print.css';
 
 import { gsap, ScrollTrigger, revealSectionHeadings } from './core/motion.js';
 import { detectTier, prefersReducedMotion } from './core/device.js';
+import { ahead } from './core/line.js';
 import { initSmoothScroll, setSmoothScroll, bindFocusScroll, getLenis } from './core/smooth-scroll.js';
 import { isReducedMotion, onMotionChange } from './core/motion-pref.js';
 import { initSignals, state as signals, on as onSignal, emit as emitSignal } from './core/signals.js';
@@ -96,6 +97,9 @@ function boot() {
   // 2. Scroll layer.
   initSmoothScroll();
   bindFocusScroll();
+
+  // The page's own pictures come before anyone gets to them, and before him: they are small, and what is seen first.
+  ahead(() => document.querySelectorAll('main img[loading="lazy"], #footer img[loading="lazy"]').forEach((i) => (i.loading = 'eager')));
 
   // 3. Chrome that isn't breakpoint-dependent.
   const preloader = initPreloader({ reduced });

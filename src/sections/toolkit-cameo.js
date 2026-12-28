@@ -44,10 +44,10 @@
  * Nothing here takes the pointer: the tools work as they do without him.
  * He is here with a mouse, from 1000 px, at full motion.
  */
-import { asset } from '../core/asset.js';
 import { isCoarsePointer } from '../core/device.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
-import { BLINK, FrameFiles, Glide, closing, lidsAt } from '../character/frames.js';
+import { NEAR, ahead } from '../core/line.js';
+import { BLINK, FrameFiles, Glide, closing, lidsAt, manifest } from '../character/frames.js';
 import { turn } from '../character/turns.js';
 
 const WIDE = '(min-width: 1000px)';
@@ -123,9 +123,23 @@ export class ToolkitCameo {
         this.near = true;
         this.set();
       },
-      { rootMargin: '150% 0px' },
+      { rootMargin: NEAR },
     );
     io.observe(this.grid);
+    ahead(() => this.mode && this.whole());
+  }
+
+  /** All there is of him here. */
+  async whole() {
+    const M = await manifest(this.base);
+    this.M ||= widen(M);
+    return (this.frames ||= new Frames(this.M, this.base, this.grid));
+  }
+
+  /** What he comes in with: his walk from the right, the way he stops, and stands there. (What he is asked for takes all of them: point.) */
+  get entrance() {
+    const { sets } = this.M;
+    return ['path_00', ...['goL', 'walkL', 'toL0', `toL${this.M.step}`, 'down0', 'down1', 'down2', 'look'].flatMap((s) => Array.from({ length: sets[s] }, (_, i) => `${s}_${two(i)}`))];
   }
 
   async set() {
@@ -135,17 +149,18 @@ export class ToolkitCameo {
     if (!this.is) return;
     const on = (this.here = new AbortController());
     try {
-      this.M ||= await fetch(asset(`${this.base}manifest.json`)).then((r) => {
-        if (!r.ok) throw new Error(`manifest: ${r.status}`);
-        return r.json().then(widen);
-      });
+      const frames = await this.whole();
       // Rough clay frames are for trying the movement: never on the live site.
       if (this.M.clay && !import.meta.env.DEV) return;
-      this.frames ||= await Frames.load(this.base, this.M);
+      const lead = frames.lead('frames', this.entrance);
+      const all = frames.fetch('frames');
+      await lead;
       if (on.signal.aborted) return;
       this.build(on.signal);
+      await all;
     } catch (err) {
       console.warn('[toolkit-cameo]', err);
+      if (on.signal.aborted) return;
       this.leave();
     }
   }
@@ -286,7 +301,8 @@ export class ToolkitCameo {
     this.top = g.top;
     const p = (this.p = this.pointer && { x: this.pointer.x - g.left, y: this.pointer.y - g.top });
     let tool = null;
-    if (this.focused) tool = this.tools.find((t) => t.el === this.focused);
+    if (!this.frames.got.has('frames')) this.next = null; // (he can't reach for it yet)
+    else if (this.focused) tool = this.tools.find((t) => t.el === this.focused);
     else if (p) {
       let best = 16;
       for (const t of this.tools) {
@@ -724,8 +740,9 @@ export class ToolkitCameo {
 
 /** His frames, and which of them he can be in next. */
 class Frames extends FrameFiles {
-  constructor(M, files) {
-    super(M, files);
+  constructor(...all) {
+    super(...all);
+    const { M } = this;
     // where each frame can go from here: [names]
     this.ways = new Map(Object.keys(M.frames).map((n) => [n, []]));
     const way = (a, b, back) => {
