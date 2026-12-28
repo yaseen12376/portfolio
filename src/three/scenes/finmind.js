@@ -22,15 +22,18 @@
  */
 import { Box3, BoxGeometry, CanvasTexture, Color, CylinderGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 
+import { drawMarks } from '../overlays/detect2d.js';
 import { GLOW } from '../overlays/lines.js';
 import { Rings } from '../overlays/rings.js';
 import { breathe } from '../pace.js';
 import { Director } from '../sim/director.js';
 import { inPoly } from '../sim/grid.js';
+import { Hello } from '../sim/hello.js';
 import { partyKit } from '../sim/party.js';
 import { Districts } from '../sim/spread.js';
 import { base } from './base.js';
 import CAP from './finmind-captures.js';
+import { mindGiant } from './mind-giant.js';
 import { ASSUMPTIONS, CHECKS, TAX_YEARS, WEIGHTS, allowedFrom, breakEven, compact, figureOk, fireNumber, inr, regimeTax, rrf, simulate, solveSip, trustScore } from './finmind-model.js';
 import { besideOf as besideFor, jobBoard } from './kit/staff.js';
 import { act, asideFrom, clockFeed, go, near, placeNamer, rng, spotsOf } from './kit/util.js';
@@ -44,6 +47,8 @@ const TOK_ALL = 51; // tok/s with every layer on the GPU (application.properties
 const TOK_SPLIT = 16; // with Ollama's default split, 48% on the GPU (RTX 3050 Ti, 4 GB)
 const GROSS = 16_40_000; // the plan's salary and bonus, a year
 const MAXED = 1_50_000 + 50_000 + 25_000; // Sec 123 (80C) + NPS 80CCD(1B) + 80D, as the engine maxes them
+/** The archive he rests his hand on, metres: his picture lies over the canvas there. */
+const ARCHIVE = { x: 5.52, z: -2.95, halfW: 0.77, halfD: 0.86, height: 3.43 };
 const MADE_UP = 4_37_000; // the figure the sabotage slips in: not in CALCULATIONS
 const TOOLS = [
   { id: 'fire', label: 'FIRE Planner', module: 'fire' },
@@ -88,6 +93,7 @@ export async function create(ctx) {
     retries: 0,
     fallbacks: 0,
     stamps: 0,
+    checked: 0, // answers through the numbers check, passed or not
     history: 3, // interactions already filed for the saved profile
     profile: 'guest',
     taxYear: '2026-27',
@@ -402,6 +408,7 @@ export async function create(ctx) {
     }
     if (stop.gate != null) {
       stampGate(stop.gate, req);
+      if (CHECKS[stop.gate][0] === 'numbers') works.checked++;
       const [key, label] = CHECKS[stop.gate];
       req.checks ??= {};
       const failsNow = req.fail?.[key] && req.attempt <= req.fail[key];
@@ -472,10 +479,68 @@ export async function create(ctx) {
     return 'Your previous answer failed validation. Named fund house(s): a fund house the user doesn’t hold. Rewrite using only figures copied from CALCULATIONS, or no figures at all.';
   }
 
+  /** What whoever stands over the works does to the belt (mind-giant.js). */
+  const belt = {
+    rush: 1, // how much faster it runs, to have an answer ready for him
+    top: BELT_TOP,
+    start: S_LLM,
+    numbers: gateS[1],
+    at: pointAt,
+    /** The answer being written now, if it is one a slip can spoil. */
+    writing: () => trays.find((r) => r.state === 'belt' && r.writing > 0 && r.attempt === 1 && !r.fail && !r.tool.chat && Math.abs(r.s - S_LLM) < 0.02) ?? null,
+    /** It stays under the model's pen. */
+    wait: (req) => (req.hold = Math.max(req.hold, 0.5)),
+    /** With none being written, the next one is, at once. */
+    force() {
+      const next = belt.writing() ?? trays.filter((r) => r.state === 'belt' && r.next <= LLM_STOP && !r.tool.chat).sort((x, y) => y.s - x.s)[0] ?? submit(toolIndex('fire'), null, { s: S_LLM - 0.4, opening: true });
+      for (const r of [...trays]) if (r !== next && r.state === 'belt' && r.s > S_LLM - 0.05) Object.assign(r, { s: beltLen, hold: 0, next: STOPS.length - 1 });
+      if (!next.writing) {
+        next.s = S_LLM;
+        next.next = LLM_STOP + 1;
+        arrive(next, STOPS[LLM_STOP]);
+        placeTray(next);
+      }
+      return next;
+    },
+    /** Written: it goes where it is driven, until it is freed or rejected. */
+    finish(req) {
+      req.driven = true;
+      req.writing = 0;
+      req.written = 1;
+      req.hold = 0;
+      req.parts.answer.visible = true;
+      req.parts.answer.material = trayMat.answer;
+      if (req.log.at(-1)?.status === 'start') log(req, 'llm', 'done', 'Explanation drafted');
+    },
+    drive(req, s) {
+      const first = STOPS.findIndex((q) => q.gate === 0);
+      if (req.s < STOPS[first].s && s >= STOPS[first].s) arrive(req, STOPS[first]);
+      req.s = s;
+      placeTray(req);
+    },
+    reject(req) {
+      req.driven = false;
+      req.hold = 0;
+      req.fail = FAILS.figure;
+      req.sabotage = 'figure';
+      works.marked = req;
+      req.s = gateS[1];
+      arrive(req, STOPS.find((q) => q.gate === 1));
+    },
+    /** Cut short: on its way as if nothing had been. */
+    free(req) {
+      if (!req.driven) return;
+      req.driven = false;
+      req.next = STOPS.findIndex((q) => q.s > req.s + 1e-3);
+    },
+  };
+
   function trayTick(dt) {
+    dt *= belt.rush;
     // Most advanced first, so each keeps its distance from the one ahead.
     const order = trays.filter((r) => r.state === 'belt').sort((x, y) => y.s - x.s);
     for (const req of order) {
+      if (req.driven) continue;
       if (req.hold > 0) {
         req.hold -= dt;
         if (req.writing) {
@@ -1850,6 +1915,7 @@ export async function create(ctx) {
   director.beat('tools', () => ask(Math.floor(rand() * TOOLS.length)));
   // (On a card's tour, a made-up figure is slipped in; in a case study the visitor does it.)
   director.beat('safety', () => {
+    if (giant.attended) return null; // (whoever stands over it does it himself)
     if (card) chapters.find((c) => c.id === 'safety').act('fake_figure');
     return null;
   });
@@ -1859,9 +1925,31 @@ export async function create(ctx) {
     return null;
   });
 
+  // ---------------------------------------------------------------- whoever stands over it
+  const giant = mindGiant({ scene, figure: inr(MADE_UP), belt, checked: () => works.checked, event });
+  const hello = new Hello({ slot, crowd: b.crowd });
+  const nameOf = (a) => (a.role !== 'visitor' ? `${a.name} · ${nearestPlace(a.pos.x, a.pos.y)}` : a.request ? `${a.name} · ${a.request.tool.label}` : a.name);
+  /** From his side of it: every tray marked, and one full tag, on whoever is pointed at, or else the tray the chapter is about. */
+  const marks = () => {
+    const cur = slot.chapters?.current?.id;
+    const on = trays.filter((r) => r.state === 'belt');
+    const met = hello.who;
+    const lit = giant.on || met ? null : cur === 'safety' ? on.find((r) => r.s >= S_LLM - 0.02) : cur === 'tools' ? on.at(-1) : null;
+    const items = on.map((r) => {
+      const back = r.log.at(-1)?.status === 'retry';
+      return { x: r.g.position.x, z: r.g.position.z, yaw: r.g.rotation.y, base: BELT_TOP, height: 0.12, halfW: 0.16, halfD: 0.12, color: back ? INK.red : INK.glow, tag: `${r.tool.label} · ${back ? 'back to the model' : STAGE_NAME[stageOf(r)] ?? 'a question in'}`, lit: hello.soft(r, r === lit ? 1 : 0), alpha: 1 - 0.7 * giant.quiet };
+    });
+    for (const a of people) {
+      const on = hello.soft(a, a === met ? 1 : 0);
+      if (on && a.visible) items.push({ x: a.pos.x, z: a.pos.y, yaw: a.heading, height: 1.52 * a.fig.root.scale.x, color: INK.glow, tag: nameOf(a), lit: on, alpha: on * a.fade });
+    }
+    return items;
+  };
+
   // ---------------------------------------------------------------- frame
   return {
     chapters,
+    giant,
     agents: b.agents,
     grid: b.grid,
     crowd: b.crowd,
@@ -1905,20 +1993,28 @@ export async function create(ctx) {
       drawPanel();
       return { image: panel.canvas, fps: 6 };
     },
-    draw2d: null,
+    draw2d(g, w, h, camera) {
+      if (!slot.rig?.stand) return;
+      drawMarks(g, w, h, camera, marks(), { px: slot.css?.w ? w / slot.css.w : 1, clear: ARCHIVE });
+    },
     pickables: () => [...b.picks, ...people.filter((p) => p.visible).map((p) => p.proxy)],
     onClick(hit) {
       const a = hit.object.userData.agent;
-      if (a) ctx.emit('person', a.role === 'visitor' ? `${a.name}${a.request ? `: ${a.request.tool.label}` : ''}` : `${a.name}, ${nearestPlace(a.pos.x, a.pos.y)}`);
+      if (!a) return;
+      hello.press(a);
+      ctx.emit('person', nameOf(a));
     },
+    onHover: (hit) => hello.point(hit),
     onDrag() {},
     update(dt) {
       works.clock += dt;
+      hello.update(dt);
       runTimers();
       if ((districtT -= dt) <= 0) {
         districts.tick(0.2 - districtT, people);
         districtT = 0.2;
       }
+      giant.update(dt);
       trayTick(dt);
       drawTrays();
       // An answer nobody came for is filed by the clerk after a while.
@@ -1969,6 +2065,7 @@ export async function create(ctx) {
         boardTick();
         dialTick();
       }
+      if (giant.note) labels.set('slip', { text: giant.note.text, tone: giant.note.tone, at: [giant.note.x, 1.3, giant.note.z], priority: true });
       // Labels on the case study: whatever the chapter is about.
       if (!card) {
         const cur = slot.chapters?.current?.id;
@@ -1991,6 +2088,7 @@ export async function create(ctx) {
     reset() {},
     dispose() {
       timers = [];
+      giant.dispose();
       b.dispose();
       rings.dispose?.();
       for (const m of Object.values(inst)) {

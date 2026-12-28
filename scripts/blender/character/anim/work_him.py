@@ -43,8 +43,8 @@ def things(s, wear):
             continue
         v, q, c = held.mesh(t, G.K); n = L.Nodes('held.' + t)
         if t == 'slip':
-            uv = np.stack([v[:, 0] / (held.SLIP[0] * G.K) + 0.5, v[:, 2] / (held.SLIP[1] * G.K) + 0.5, 0 * v[:, 0]], 1); im = n.node('TexImage', {'Vector': n.vattr('uv')}); im.image = bpy.data.images.load(os.path.join(wear, 'slip.png')); c = im.outputs['Color']
-            sh = n.node('MixShader', {0: 0.25, 1: n.node('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.7}).outputs[0], 2: n.node('BsdfTranslucent', {'Color': c}).outputs[0]}).outputs[0]; r[t] = L.mesh('held.slip', v, q, n.surface(sh), {'uv': uv})
+            uv = np.stack([v[:, 0] / (held.SLIP[0] * G.K) + 0.5, v[:, 2] / (held.SLIP[1] * G.K) + 0.5, 0 * v[:, 0]], 1); im = n.node('TexImage', {'Vector': n.vattr('writing')}); im.image = bpy.data.images.load(os.path.join(wear, 'slip.png')); c = im.outputs['Color']
+            sh = n.node('MixShader', {0: 0.25, 1: n.node('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.7}).outputs[0], 2: n.node('BsdfTranslucent', {'Color': c}).outputs[0]}).outputs[0]; r[t] = L.mesh('held.slip', v, q, n.surface(sh), {'writing': uv})      # (not 'uv': Cycles keeps that name for the mesh's own map, and finds none)
         else:
             r[t] = L.mesh('held.' + t, v, q, n.surface(n.node('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.32, 'Coat Weight': 0.6, 'Coat Roughness': 0.1}).outputs[0]), sub=1)
         r[t].rotation_mode = 'QUATERNION'

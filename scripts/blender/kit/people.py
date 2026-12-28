@@ -1009,14 +1009,29 @@ def _talk(P, ph):
         P[f'hand.{s_}'].rotation_euler.y = sgn * 0.4 * up
 
 
+def _wave_with(P, ph, s_, sgn):
+    # A small wave: the elbow in front, the forearm folded up, the hand beside
+    # the cheek, the wrist a little behind the arm. (Never the upper arm out
+    # sideways: the side of the chest hangs on it, and is pulled out like a wing.)
+    _breathe(P, ph)
+    _rest_arms(P)
+    P[f'upperarm.{s_}'].rotation_euler.x = 1.25
+    P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.3
+    P[f'forearm.{s_}'].rotation_euler.x = 2.1
+    P[f'forearm.{s_}'].rotation_euler.z = -sgn * (0.78 + 0.33 * _s(ph * 2))
+    P[f'hand.{s_}'].rotation_euler.z = -sgn * 0.3 * _s(ph * 2 - 0.12)
+    P['head'].rotation_euler.z = -sgn * 0.06
+
+
 @clip('wave', 40)
 def _wave(P, ph):
-    _rest_arms(P)
-    P['upperarm.R'].rotation_euler.x = 0.4
-    P['upperarm.R'].rotation_euler.z = -1.6
-    P['forearm.R'].rotation_euler.x = 0.3
-    P['forearm.R'].rotation_euler.z = 0.45 * _s(ph * 2)
-    P['head'].rotation_euler.z = 0.06
+    _wave_with(P, ph, 'R', -1)
+
+
+@clip('wave_l', 40)
+def _wave_l(P, ph):
+    # The same with the left hand: for someone with a tool in the right one.
+    _wave_with(P, ph, 'L', 1)
 
 
 @clip('hammer', 36)

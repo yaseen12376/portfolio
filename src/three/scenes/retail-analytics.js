@@ -25,6 +25,7 @@ import { Director, crowdScore } from '../sim/director.js';
 import { partyKit } from '../sim/party.js';
 import { Districts } from '../sim/spread.js';
 import { footprint, inPoly } from '../sim/grid.js';
+import { Hello } from '../sim/hello.js';
 import { base } from './base.js';
 import { alertQueue } from './kit/alerts.js';
 import { CameraHealth, Evidence, INK, countInView, drawCctv, drawFrustums, inkOf, occlusion, siteCameras } from './kit/cctv.js';
@@ -1377,6 +1378,7 @@ export async function create(ctx) {
   // Who has the one full tag: the one pointed at, or followed; who has just
   // crossed the line; else someone else every few seconds.
   let pointed = null;
+  const hello = new Hello({ slot, crowd: b.crowd, busy: (p) => p === intruder });
   const turn = { who: null, left: 0, rand: rng(77) }; // (its own dice: the shoppers' stay as they fall)
   const litNow = new Map();
   function chooseLit(dt) {
@@ -1389,7 +1391,7 @@ export async function create(ctx) {
       turn.left = 4.5;
     }
     const crossing = show.line && people.find((a) => a.flash > 0.2);
-    lit = pointed?.pos && pointed.visible ? pointed : following?.visible ? following : crossing || turn.who;
+    lit = pointed?.pos && pointed.visible ? pointed : following?.visible ? following : hello.who || crossing || turn.who;
   }
   let lit = null;
   function litOf(a, dt) {
@@ -1422,13 +1424,16 @@ export async function create(ctx) {
       if (show.parties && a.party) color = GLOW.violet;
       if (show.staffFocus && isStaff) color = recognised ? GLOW.violet : GLOW.amber;
       a.flash = Math.max(0, (a.flash ?? 0) - dt * 1.5);
-      if (show.boxes) {
+      // (Pointed at, or pressed, they have their label in the chapters without boxes too.)
+      const met = !show.boxes && slot.rig?.stand && (a === hello.who || hello.shown.has(a));
+      if (show.boxes || met) {
         if (recheck && slot.camera) hiddenNow.set(a, occluded(a, slot.camera));
         const hidden = hiddenNow.get(a) ?? false;
         const id = a === intruder ? 'unknown' : recognised ? a.staffId : `ID ${String(a.track).padStart(2, '0')}`;
         const crossed = show.line && a.flash > 0.2 ? (a.flashIn ? ' · +1 in' : ' · +1 out') : '';
         const tag = hidden ? `${recognised ? 'Staff ' : ''}${id} · hidden, still held` : recognised ? `Staff ${id}` : crossed ? `${id}${crossed}` : `${id} · ${confidence(a.id, store.clock / 6).toFixed(2)}`;
-        detections.push({ who: a, hidden, lit: litOf(a, dt), x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade * (1 - giant.quiet) });
+        const k = met ? hello.soft(a, a === hello.who ? 1 : 0) : litOf(a, dt);
+        detections.push({ who: a, hidden, lit: k, x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade * (1 - giant.quiet) * (met ? k : 1) });
       } else if (show.people) {
         rings.add(x, z, color, s, a.fade * (flagged && (show.security || show.zones) ? 0.85 + 0.15 * Math.sin(store.clock) : 1));
       }
@@ -2483,7 +2488,7 @@ export async function create(ctx) {
     },
     /** The main view's detection boxes, drawn onto the frame after it lands. */
     draw2d(g, w, h, camera) {
-      if (!show.boxes || !detections.length) return;
+      if (!detections.length) return;
       drawMarks(g, w, h, camera, detections, { px: slot.css?.w ? w / slot.css.w : 1, clear: slot.rig?.stand ? BLOCK : undefined });
     },
     pickables: () => [...b.picks, ...clickables, ...lineHandles, ...zoneHandles, planHandle, ...people.filter((p) => p.visible).map((p) => p.proxy)].filter((o) => o.visible !== false),
@@ -2526,6 +2531,7 @@ export async function create(ctx) {
       let o = hit?.object;
       while (o && !o.userData.agent && !o.userData.mannequin && o.parent) o = o.parent;
       pointed = o?.userData.agent ?? (o?.userData.mannequin ? o : null);
+      hello.point(hit);
     },
     onClick(hit) {
       // A camera, a mannequin: find the piece that was tagged (the hit may be a child).
@@ -2547,6 +2553,7 @@ export async function create(ctx) {
         slot.chapters.act('away');
         return;
       }
+      hello.press(a);
       if (a && slot.chapters?.current?.id === 'track' && a.role === 'shopper') {
         following = a;
         ctx.rig.setShot({ target: [a.pos.x, 0.8, a.pos.y], zoom: 0.45 });
@@ -2557,6 +2564,7 @@ export async function create(ctx) {
     },
     update(dt) {
       store.clock += dt * 6; // a store minute passes every ten seconds
+      hello.update(dt);
       healthTick(dt * 6);
       if ((districtT -= dt) <= 0) {
         districts.tick(0.2 - districtT, people);

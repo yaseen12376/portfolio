@@ -20,7 +20,8 @@
  *  1. every stage's diorama reaches data-3d="live" as it scrolls in, and its
  *     canvas is not blank; its stepper turns into a button per toured
  *     chapter that follows the tour, fills as it runs, takes the diorama to
- *     a chapter when clicked, and Pause holds the diorama still until Play
+ *     a chapter when clicked, and Pause holds the diorama still until Play;
+ *     someone in it who is pressed turns and waves, and goes on
  *  2. an orbit drag on the first stage turns the camera and springs back home
  *  3. for every diorama, a click on its stage's backdrop opens the case study
  *     at the chapter the stage was showing; its diorama goes live and drives the
@@ -318,6 +319,48 @@ async function stepper(id) {
   check(`${id}: Play lets it go on`, !f.held && f.hold === 'Pause' && f.time - e.time > 0.2, `label ${f.hold}, time ${e.time.toFixed(2)} -> ${f.time.toFixed(2)}`);
 }
 
+/**
+ * Someone in the diorama is pressed: they turn to whoever looks in, wave with
+ * a hand that has nothing in it, and go on with what they were at; and the
+ * case study, which a press on the model itself opens, stays shut.
+ */
+async function greeting(id) {
+  const who = await page.evaluate((sel) => {
+    const media = document.querySelector(sel);
+    const slot = [...window.__three.slots].find((s) => s.media === media && s.opts.context === 'stage');
+    const b = slot.canvas.getBoundingClientRect();
+    const seen = new Map();
+    for (let y = Math.max(4, b.top); y < Math.min(b.bottom, innerHeight - 4); y += 6) {
+      for (let x = Math.max(4, b.left); x < Math.min(b.right, innerWidth - 4); x += 6) {
+        if (document.elementFromPoint(x, y) !== slot.canvas) continue;
+        const a = slot.pick({ clientX: x, clientY: y })?.object.userData.agent;
+        if (a?.pos && !a.fadeDir && !/^(slip|down|getup|weld|conceal)$/.test(a.task?.act)) seen.set(a, [...(seen.get(a) ?? []), [x, y]]);
+      }
+    }
+    // Standing about, and in plain sight, before anyone on their way somewhere.
+    const [a, at] = [...seen].sort((p, q) => !!p[0].moving - !!q[0].moving || q[1].length - p[1].length)[0] ?? [];
+    window.__greeted = { a, slot };
+    return a ? { at: at[at.length >> 1], people: seen.size } : null;
+  }, mediaOf(id));
+  if (!who) return check(`${id}: someone in it can be pressed`, false, 'nobody under the pointer');
+  const now = () =>
+    page.evaluate(() => {
+      const { a, slot } = window.__greeted;
+      const eye = slot.camera.getWorldPosition(a.fig.root.position.clone());
+      const off = Math.atan2(eye.x - a.pos.x, eye.z - a.pos.y) - a.heading;
+      return { clip: a.fig.clip, off: Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), full: a.fig.clip === 'wave' && a.fig.freeHand === 'L' };
+    });
+  await page.mouse.move(...who.at);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(1300);
+  const during = await now();
+  check(`${id}: whoever is pressed turns and waves`, /^wave/.test(during.clip) && during.off < 0.15 && !during.full, `${during.clip}, ${((during.off * 180) / Math.PI).toFixed(0)} degrees off, one of ${who.people} in sight`);
+  const after = await page.waitForFunction(() => !/^wave/.test(window.__greeted.a.fig.clip), null, { timeout: SOFTWARE_GL ? 60000 : 6000 }).then(now, now);
+  check(`${id}: and goes on with what they were at`, !/^wave/.test(after.clip), after.clip);
+  check(`${id}: a press on someone does not open the case study`, !(await page.evaluate(() => document.body.classList.contains('detail-open'))));
+}
+
 /** The stages with a diorama, as the page has them. */
 const dioramas = () => page.$$eval('#work-stages .media[data-scene]', (els) => els.map((e) => e.dataset.id));
 
@@ -342,6 +385,7 @@ async function stages() {
     check(`stage ${id} goes live`, state === 'live' || state === 'paused', `state ${state}, variance ${v.toFixed(0)}`);
     check(`stage ${id} canvas has content`, v > 20);
     if (!opts.cal) await stepper(id);
+    if (!opts.cal) await greeting(id);
   }
   check('at least one stage has a diorama', withScene.length > 0, withScene.join(', '));
 }

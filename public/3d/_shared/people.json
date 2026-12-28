@@ -135,6 +135,11 @@
    "seconds": 1.3333,
    "loop": true
   },
+  "wave_l": {
+   "frames": 40,
+   "seconds": 1.3333,
+   "loop": true
+  },
   "hammer": {
    "frames": 36,
    "seconds": 1.2,

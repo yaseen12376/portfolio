@@ -16,18 +16,20 @@
  */
 import { AdditiveBlending, Box3, Color, CylinderGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Vector3 } from 'three';
 
-import { drawDetections } from '../overlays/detect2d.js';
+import { drawDetections, drawMarks } from '../overlays/detect2d.js';
 import { GLOW } from '../overlays/lines.js';
 import { Rings } from '../overlays/rings.js';
 import { breathe } from '../pace.js';
 import { Director } from '../sim/director.js';
 import { inPoly } from '../sim/grid.js';
+import { Hello } from '../sim/hello.js';
 import { Districts } from '../sim/spread.js';
 import { base } from './base.js';
 import { alertQueue } from './kit/alerts.js';
 import { Evidence, countInView, drawCctv, drawFrustums, occlusion, siteCameras } from './kit/cctv.js';
 import { particles, spin } from './kit/living.js';
 import { besideOf as besideFor, jobBoard } from './kit/staff.js';
+import { siteGiant } from './site-giant.js';
 import { act, asideFrom, clockFeed, go, hhmm, near, placeNamer, rng, spotsOf } from './kit/util.js';
 
 // ---------------------------------------------------------------- the product's numbers
@@ -71,6 +73,9 @@ const MODEL_OF = { face: 'face', ppe: 'ppe', fall: 'fall', fire: 'fire', ppe_fal
 const TOOLS = ['hammer', 'broom', 'torch', 'box', 'clipboard'];
 const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
 
+/** The part of the deck under his hands, metres: his picture lies over the canvas there. */
+const DECK = { x: -4.4, z: -3.3, halfW: 1.75, halfD: 0.85, height: 3.4 };
+
 export async function create(ctx) {
   const { stage, labels, context, slot } = ctx;
   const data = stage.data;
@@ -87,7 +92,7 @@ export async function create(ctx) {
   // the blocks pallet, where a delivery is counted (the pallets' baked spots
   // stand in the yard's single-file aisle, so they're only ever pickups).
   const baked = spotsOf(data);
-  const OWN_SPOTS = { pallet_count: { x: 0.2, z: -1.95, face: 0 } };
+  const OWN_SPOTS = { pallet_count: { x: 1.7, z: -1.75, face: 0 } };
   const spot = (k) => OWN_SPOTS[k] ?? baked(k);
 
   // ---------------------------------------------------------------- the site's state
@@ -195,6 +200,15 @@ export async function create(ctx) {
     }
   }
   const newStarterName = 'Rahul';
+  /** What the pointer finds of someone: a shape round them. */
+  const proxyOf = (p) => {
+    const m = new Mesh(pickGeo, pickMat);
+    m.position.y = 0.75;
+    m.userData.pick = 'click';
+    m.userData.agent = p;
+    p.fig.root.add(m);
+    return m;
+  };
   for (const entry of cast) {
     await breathe(); // (a figure is a skeleton of its own: a millisecond or two each)
     const role = entry.role ?? 'worker';
@@ -202,6 +216,7 @@ export async function create(ctx) {
       const f = b.figure({ ...entry, carry: [...new Set([...(entry.carry ?? []), 'hammer'])] });
       f.root.position.y = entry.lift ?? 0;
       const s = { fig: f, role, name: entry.name, enrolled: true, ppe: { hat: true, mask: true, vest: true }, base: entry.lift ?? 0, visible: true, id: 100 + posed.length };
+      s.proxy = proxyOf(s);
       posed.push(s);
       continue;
     }
@@ -219,12 +234,7 @@ export async function create(ctx) {
     if (worker) hold(a, (entry.carry ?? []).find((t) => TOOLS.includes(t)) ?? null);
     // Carry on with what the page opened on for a few seconds (each their own few).
     if (entry.clip && !['walk', 'carry'].includes(entry.clip) && role !== 'guard') a.st.tasks.push({ act: entry.clip, secs: 4 + rand() * 10, face: a.heading, opening: true });
-    const proxy = new Mesh(pickGeo, pickMat);
-    proxy.position.y = 0.75;
-    proxy.userData.pick = 'click';
-    proxy.userData.agent = a;
-    a.fig.root.add(proxy);
-    a.proxy = proxy;
+    a.proxy = proxyOf(a);
     people.push(a);
   }
   site.enrolled = people.filter((p) => p.enrolled).length + posed.length;
@@ -1913,20 +1923,20 @@ export async function create(ctx) {
   ];
   const SHOTS = {
     cameras: { zoom: 0.96, pitch: 0.06 },
-    ppe: { target: [-3.4, 0.8, 1.9], zoom: 0.55, yaw: -0.12 },
-    faces: { target: [5.2, 0.9, -0.4], zoom: 0.46, yaw: 0.22 },
+    ppe: { target: [-3.4, 0.8, 1.9], zoom: 0.55, yaw: 0.12 },
+    faces: { target: [5.6, 0.9, 2.05], zoom: 0.46, yaw: 0.22 },
     falls: { target: [-3.6, 0.7, -2.3], zoom: 0.5, yaw: -0.08, pitch: 0.06 },
-    // (Turned left of the gate hut, which would hide the bin.)
-    fire: { target: [3.8, 0.8, -3.0], zoom: 0.48, yaw: -0.45 },
-    alerts: { target: [4.6, 1.0, 2.9], zoom: 0.42, yaw: 0.05 },
+    fire: { target: [0.8, 0.8, -3.0], zoom: 0.48, yaw: -0.1 },
+    alerts: { target: [4.7, 1.0, -3.0], zoom: 0.42, yaw: 0.05 },
     playback: { zoom: 0.96, pitch: 0.06 },
     productivity: { zoom: 0.92, pitch: 0.22 },
-    office: { target: [5.0, 1.0, 3.0], zoom: 0.36, yaw: 0.02, pitch: -0.02 },
+    office: { target: [4.7, 1.0, -3.0], zoom: 0.36, yaw: 0.02, pitch: -0.02 },
   };
   for (const c of chapters) if (SHOTS[c.id]) c.shot = SHOTS[c.id];
 
   // Beats: when a chapter opens (on a card's tour too), its feature happens.
-  director.beat('ppe', () => (people.some((p) => p.ppeFix) ? null : (takeOff(rand() < 0.5 ? 'hat' : 'mask'), null)));
+  // (Whoever stands over it has someone without a hat up there already.)
+  director.beat('ppe', () => (giant?.attended || people.some((p) => p.ppeFix) ? null : (takeOff(rand() < 0.5 ? 'hat' : 'mask'), null)));
   director.beat('falls', () => (camState.cam03.fall?.fallen ? null : slip()));
   director.beat('fire', () => {
     if (fire.phase === 'smoke' || fire.phase === 'fire') return null;
@@ -1955,10 +1965,52 @@ export async function create(ctx) {
     }
   }
 
+  // ---------------------------------------------------------------- whoever stands over it
+  // The highest one up is on the boards before the deck, by his hand. (No deck, no hats: an older model of the site.)
+  const top = posed.reduce((x, p) => (!x || p.base > x.base ? p : x), null);
+  const spare = stage.byName.get('spare_hat_2');
+  const noHat = () => [...camState.cam02.seen.values()].filter((s) => s.missing?.includes('Hardhat')).length;
+  const giant = top && spare
+    ? siteGiant({ who: top, wear: (p, on) => setPPE(p, 'hat', on), spare, frameNow: () => (camState.cam02.t = FRAME), missing: noHat, event, emit: (k, v) => ctx.emit(k, v) })
+    : null;
+  const hello = new Hello({ slot, crowd: b.crowd, busy: (p) => p === giant?.who && giant.on });
+  /** From his side of it: everyone marked, and one full tag, on whoever is pointed at, or else the chapter is about. */
+  const turn = { who: null, until: 0 };
+  function marks() {
+    const cur = slot.chapters?.current?.id;
+    const items = show.boxes ? mainItems().filter((i) => !i.thin) : [];
+    let lit = null;
+    for (const s of subjects()) {
+      const on = s.who === hello.who;
+      const at = items.findIndex((i) => i.who === s.who);
+      if (!on && (at >= 0 || !hello.shown.has(s.who))) continue;
+      // (Where they are now: a camera's own box is as old as its last picture.)
+      const box = personBox(s, { color: INKS.person, tag: `${s.who.enrolled ? s.who.name : 'Unknown'} · ${nearestPlace(s.x, s.z)}`, who: s.who });
+      if (at < 0) items.push({ ...box, own: true });
+      else items[at] = { ...box, color: items[at].color, tag: items[at].tag ?? box.tag };
+      if (on) lit = items.at(at < 0 ? -1 : at);
+    }
+    if (lit) {
+      // (whoever is pointed at, or was pressed)
+    } else if (cur === 'ppe') {
+      lit = items.find((i) => i.who === giant.who && giant.lit) ?? items.find((i) => i.color === INKS.unsafe);
+      if (!lit) {
+        if (site.clock > turn.until || !items.some((i) => i.who === turn.who)) Object.assign(turn, { who: items[Math.floor(site.clock) % (items.length || 1)]?.who, until: site.clock + 4.5 * RATE });
+        lit = items.find((i) => i.who === turn.who);
+      }
+    } else if (cur === 'falls' || cur === 'fire') lit = items.find((i) => i.tag) ?? null;
+    // (While he is at it the label beside them says it: it lies over his hand, this one under it.)
+    return items.map((i) => {
+      const k = hello.soft(i.who ?? i.tag, i === lit && !(giant.note && i.who === giant.who) ? 1 : 0);
+      return { ...i, lit: k, alpha: i.own ? k : i.alpha };
+    });
+  }
+
   // ---------------------------------------------------------------- frame
   setShow({ rings: true });
   return {
     chapters,
+    giant,
     agents: b.agents,
     grid: b.grid,
     crowd: b.crowd,
@@ -2017,15 +2069,18 @@ export async function create(ctx) {
       return null;
     },
     draw2d(g, w, h, camera) {
-      const items = show.boxes ? mainItems() : [];
       const px = slot.css?.w ? w / slot.css.w : 1;
+      const standing = giant && slot.rig?.stand;
+      if (standing && (show.boxes || hello.who || hello.shown.size)) drawMarks(g, w, h, camera, marks(), { px, clear: DECK });
+      const items = show.boxes && !standing ? mainItems() : [];
       if (items.length) drawDetections(g, w, h, camera, (slot.css?.w ?? 1000) < 600 ? items.map((i) => ({ ...i, tag: i.tag?.split(':')[0] })) : items, { px });
       if (show.skeleton && camState.cam03.fall) drawSkeleton(g, w, h, camera, camState.cam03.fall);
       if (show.cams && !card) {
         // (frustums are drawn in the line batch)
       }
     },
-    pickables: () => [...b.picks, ...clickables, ...people.filter((p) => p.visible).map((p) => p.proxy)],
+    pickables: () => [...b.picks, ...clickables, ...people.filter((p) => p.visible).map((p) => p.proxy), ...posed.map((p) => p.proxy)],
+    onHover: (hit) => hello.point(hit),
     onClick(hit) {
       let o = hit.object;
       while (o && !o.userData.camRole && o.parent) o = o.parent;
@@ -2035,12 +2090,15 @@ export async function create(ctx) {
         return;
       }
       const a = hit.object.userData.agent;
-      if (a) ctx.emit('person', a.enrolled ? a.name : 'Unknown');
+      if (!a) return;
+      hello.press(a);
+      ctx.emit('person', a.enrolled ? a.name : 'Unknown');
     },
     onDrag() {},
     update(dt) {
       const dts = dt * RATE;
       site.clock += dts;
+      hello.update(dt);
       runTimers();
       if ((districtT -= dt) <= 0) {
         districts.tick(0.2 - districtT, people);
@@ -2082,6 +2140,8 @@ export async function create(ctx) {
       b.lines.begin();
       if (show.cams) drawFrustums(b.lines, labels, cams, { selected: selectedCam, color: (r) => CAMS[r]?.color ?? '#a1a1aa', name: (r) => CAMS[r]?.name ?? r });
       b.lines.end();
+      giant?.update(dt);
+      if (giant?.note) labels.set('hat', { text: `${top.name} · ${giant.note.text}`, tone: giant.note.tone, at: [top.fig.root.position.x + 2.3, top.base + 0.75, top.fig.root.position.z], priority: true });
       drawPeopleRings(dt);
       moveParts(dt);
       director.update(dt);

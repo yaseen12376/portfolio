@@ -105,17 +105,26 @@ def belt_turn(name='belt_turn', w=0.42, h=0.8):
 
 # ---------------------------------------------------------------- the kiosk
 
-def booth(name='booth', title='FIRE'):
-    """One tool's kiosk lectern: a slim pedestal with a tilted screen facing
-    the visitor (+Y), and the tool's name on the side the camera sees (-Y)."""
-    frame = navy()
-    parts = [geo.box(f'{name}_foot', (0.5, 0.36, 0.04), (0, 0, 0), material=frame, bev=0.008),
-             geo.box(f'{name}_post', (0.26, 0.16, 0.92), (0, 0, 0.04), material=frame, bev=0.01),
-             geo.box(f'{name}_head', (0.5, 0.08, 0.34), (0, 0.02, 0.9), rot=(-24, 0, 0), material=frame, bev=0.01),
-             geo.box(f'{name}_glass', (0.44, 0.006, 0.27), (0, 0.068, 0.93), rot=(-24, 0, 0),
+def booth(name='booth', title='FIRE', number=1):
+    """One tool's terminal: an oak pedestal under a brass-rimmed screen that is
+    tilted up to the visitor (+Y). The side the camera sees (-Y) has the tool's
+    number, large enough to read from the page, and its name."""
+    frame, brass = navy(), geo.pbr('slot_brass', BRASS, rough=0.3, metal=1.0)
+    tilt, mid = 14, (0, 0.02, 1.08)
+    s_, c_ = math.sin(math.radians(tilt)), math.cos(math.radians(tilt))
+    on = lambda up, out, h=0.0: (0, mid[1] + c_ * out - s_ * up, mid[2] + s_ * out + c_ * up - h / 2)       # on the head: how far up it, and out of its middle to the visitor
+    ink = geo.pbr(f'ink_{CREAM}', CREAM, rough=0.5)
+    parts = [geo.box(f'{name}_foot', (0.52, 0.38, 0.05), (0, 0, 0), material=frame, bev=0),
+             geo.box(f'{name}_post', (0.34, 0.20, 0.86), (0, 0, 0.05), material=frame, bev=0.012),
+             geo.box(f'{name}_panel', (0.28, 0.02, 0.46), (0, -0.104, 0.09), material=geo.textured('table_oak', 'oak_veneer_01', tint='#c2a27c', rough=0.55, scale=0.3), bev=0),
+             geo.box(f'{name}_rim', (0.555, 0.045, 0.395), on(0, 0, 0.395), rot=(tilt, 0, 0), material=brass, bev=0.012),
+             geo.box(f'{name}_head', (0.525, 0.075, 0.365), on(0, 0, 0.365), rot=(tilt, 0, 0), material=frame, bev=0.012),
+             geo.box(f'{name}_glass', (0.45, 0.006, 0.29), on(0, 0.040, 0.29), rot=(tilt, 0, 0),
                      material=geo.pbr('booth_glass', '#123a34', rough=0.2, emit=GLOW, emit_strength=0.55), bev=0),
-             geo.box(f'{name}_slot', (0.2, 0.05, 0.02), (0, 0.1, 0.84), material=geo.pbr('slot_brass', BRASS, rough=0.3, metal=1.0), bev=0.003)]
-    parts += label(f'{name}_name', [title], 0.44, 0.1, 0.045, loc=(0, -0.085, 0.55), ink=CREAM, paper=NAVY_DEEP)
+             geo.box(f'{name}_line', (0.20, 0.006, 0.020), on(-0.135, -0.040, 0.020), rot=(tilt, 0, 0), material=geo.pbr('belt_stripe', EMERALD, rough=0.4), bev=0),
+             geo.text(f'{name}_number', str(number), size=0.27, depth=0, loc=on(-0.085, -0.0385), rot=(90 + tilt, 0, 0), material=ink, font_path=_font(), resolution=2),
+             geo.box(f'{name}_slot', (0.2, 0.05, 0.02), (0, 0.12, 0.84), material=brass, bev=0)]
+    parts += label(f'{name}_name', [title], 0.50, 0.125, 0.072, loc=(0, -0.099, 0.64), ink=CREAM, paper=NAVY_DEEP)
     return _join(parts, name)
 
 
@@ -123,7 +132,7 @@ def booth(name='booth', title='FIRE'):
 
 def cabinet(name='cabinet', title='PROFILE', w=0.5, d=0.6, h=1.3):
     """A four-drawer filing cabinet, drawer fronts to -Y, its label on top drawer."""
-    body = geo.pbr('cabinet_body', '#c9cdc6', rough=0.5, metal=0.2)
+    body = geo.pbr('cabinet_body', '#8d948f', rough=0.5, metal=0.2)
     parts = [geo.box(f'{name}_body', (w, d, h), (0, 0, 0), material=body, bev=0.008)]
     dh = (h - 0.06) / 4
     for k in range(4):
@@ -381,6 +390,6 @@ def pendant(name='pendant', drop=0.9, top=2.6):
 
 
 def water_cooler(name='water_cooler'):
-    parts = [geo.box(f'{name}_body', (0.32, 0.32, 0.95), (0, 0, 0), material=geo.pbr('cooler_white', CREAM, rough=0.4), bev=0.02),
-             geo.cyl(f'{name}_bottle', 0.14, 0.4, (0, 0, 0.95), material=geo.pbr('cooler_bottle', '#9cc9e0', rough=0.05, alpha=0.5), verts=24, bev=0.02)]
+    parts = [geo.box(f'{name}_body', (0.32, 0.32, 0.95), (0, 0, 0), material=navy(), bev=0.02),
+             geo.cyl(f'{name}_bottle', 0.14, 0.4, (0, 0, 0.95), material=geo.pbr('cooler_bottle', '#6fa9c6', rough=0.2), verts=24, bev=0.02)]
     return _join(parts, name)

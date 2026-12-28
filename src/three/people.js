@@ -304,6 +304,11 @@ export function makeFigure(people, entry, paths) {
       current.crossFadeTo(next, fade, false);
       current = next;
     },
+    /** The hand with nothing in it, the right one first: 'R', 'L', or null (both full, or a box held). */
+    get freeHand() {
+      if (current.getClip().name === 'carry' || mesh.skeleton.getBoneByName('chest')?.children.some((o) => o.isMesh && o.visible)) return null;
+      return ['R', 'L'].find((s) => !mesh.skeleton.getBoneByName(boneName(`hand.${s}`))?.children.some((o) => o.isMesh && o.visible)) ?? null;
+    },
     /**
      * Fade the whole figure (body, hair, what they carry, contact shadow):
      * 0 gone, 1 solid. Used only inside portals, so nobody pops in or out.

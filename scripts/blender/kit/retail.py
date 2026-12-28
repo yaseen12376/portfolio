@@ -310,12 +310,12 @@ def planter(name='planter', w=0.9, d=0.4, h=0.45):
     return _join([box, soil], name)
 
 
-def sign(name, text, w=1.8, h=0.28, font=None):
-    """The shop's name over the door: black steel fascia, brass letters."""
+def sign(name, text, w=1.8, h=0.28, font=None, fill=0.46):
+    """The shop's name over the door: black steel fascia, brass letters (`fill`: how large, of its height)."""
     import os
     fascia = geo.box(f'{name}_fascia', (w, 0.06, h), (0, 0, 0), material=steel(), bev=0.01)
     font = font or os.path.join(C.FONTS, 'geist-mono-latin-wght-normal.woff2')
-    letters = geo.text(f'{name}_text', text, size=h * 0.46, depth=0.008, loc=(0, -0.034, h / 2), rot=(90, 0, 0),
+    letters = geo.text(f'{name}_text', text, size=h * fill, depth=0.008, loc=(0, -0.034, h / 2), rot=(90, 0, 0),
                        material=geo.pbr('sign_brass', BRASS, rough=0.3, metal=1.0, emit='#ffd9a0', emit_strength=0.6),
                        font_path=font if os.path.exists(font) else None)
     return _join([fascia, letters], name)

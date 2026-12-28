@@ -82,6 +82,11 @@ const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from
 // pointing, paying, sweeping): someone doing it needs that much more room.
 const REACH = { browse: 0.06, fold: 0.07, point: 0.1, pay: 0.05, scan: 0.05, type: 0.03, tryon: 0.05, talk: 0.05, wave: 0.08, sweep: 0.1, hammer: 0.08, weld: 0.06, thumbs: 0.05 };
 
+/** How long a greeting takes (s): the wave, twice; or, with their hands full, only the look up. */
+export const GREET = { wave: 2.75, look: 1.7 };
+/** Nobody waves from the floor, with a weld going, or with something up their jumper. */
+const NOT_NOW = new Set(['slip', 'down', 'getup', 'weld', 'conceal']);
+
 export class Agent {
   /**
    * @param {object} fig     a figure from people.js makeFigure()
@@ -120,6 +125,7 @@ export class Agent {
     this.lookYaw = null; // where the head turns while walking (relative), or null
     this.twist = 0; // shoulders turned to squeeze past someone
     this.glance = null; // { who, t }: a look at someone coming the other way
+    this.greets = null; // { left, eye, wave }: waving to whoever looks in from above (Crowd.greet)
     this.gaze = null; // a scene's own reason to look somewhere: (time) -> [x, y, z] or null
   }
 
@@ -134,7 +140,7 @@ export class Agent {
 
   /** Standing still on purpose: others go round. */
   get anchored() {
-    return this.fixed || !!(this.task && !this.task.go);
+    return this.fixed || !!this.greets || !!(this.task && !this.task.go);
   }
 
   /** Standing still, on purpose or not (a walker held up for a while): routes go round. */
@@ -665,6 +671,17 @@ export class Crowd {
 
   // ------------------------------------------------------------ frame
 
+  /**
+   * `a` stops, turns to `eye` (a Vector3) and waves (with the clip `wave`), or with their hands full (null)
+   * only looks up. What they were at waits, its clock too, and goes on from there. False if this is no
+   * moment for it.
+   */
+  greet(a, eye, wave = 'wave') {
+    if (!a.visible || a.fadeDir || a.greets || NOT_NOW.has(a.task?.act)) return false;
+    a.greets = { left: wave ? GREET.wave : GREET.look, eye, wave };
+    return true;
+  }
+
   update(dt) {
     if (!dt) return;
     this.time += dt;
@@ -684,6 +701,16 @@ export class Crowd {
       a.lookYaw = null;
       a.lastPref = a.pref;
       a.pref = null; // where they wanted to go this frame (set below when walking)
+
+      if (a.greets) {
+        a.timer -= dt;
+        a.twist = 0;
+        a.tuck = 0;
+        a.vel.multiplyScalar(Math.exp(-9 * dt));
+        if (!a.fixed) this.move(a, dt);
+        if ((a.greets.left -= dt) <= 0) a.greets = null;
+        continue;
+      }
 
       // Leaving: once inside the portal, fade out there (and stop).
       if (t.exit && a.fadeDir >= 0 && this.inPortal(a.pos.x, a.pos.y, this.portal(t.exit))) a.fadeDir = -1;
@@ -1389,7 +1416,9 @@ export class Crowd {
     const t = a.task ?? {};
     let want = a.heading;
     const speed = a.vel.length();
-    if (speed > 0.06) want = Math.atan2(a.vel.x, a.vel.y);
+    const eye = a.greets?.eye;
+    if (eye) want = Math.atan2(eye.x - a.pos.x, eye.z - a.pos.y);
+    else if (speed > 0.06) want = Math.atan2(a.vel.x, a.vel.y);
     else if (a.turnTo != null) want = a.turnTo;
     else if (t.face != null) {
       want = Array.isArray(t.face) ? Math.atan2(t.face[0] - a.pos.x, t.face[1] - a.pos.y) : t.face;
@@ -1404,7 +1433,7 @@ export class Crowd {
       let lift = 0;
       const who = a.lookAtWho;
       a.lookAtWho = null;
-      const to = a.gaze?.(this.time);
+      const to = eye ? [eye.x, eye.y, eye.z] : a.gaze?.(this.time);
       if (to) {
         yaw = angleTo(a.heading, Math.atan2(to[0] - a.pos.x, to[2] - a.pos.y));
         lift = Math.atan2(to[1] - 1.5 * f.root.scale.y, Math.hypot(to[0] - a.pos.x, to[2] - a.pos.y));
@@ -1447,6 +1476,7 @@ export class Crowd {
     // Someone carrying a carton walks with it held: their own walk clip.
     const walk = a.walkClip ?? 'walk';
     if (t.go) clip = speed > 0.06 ? walk : 'idle';
+    if (a.greets) clip = a.greets.wave ?? (a.walkClip === 'carry' ? a.clip : 'idle');
     if (clip !== a.clip) {
       f.play(clip, clip === walk || a.clip === walk ? 0.25 : 0.4);
       a.clip = clip;

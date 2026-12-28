@@ -3,7 +3,7 @@
   python lay_work.py <dir with counts/ watches/ you/ follows/, each with him/ or him_steady/> <out dir> [--jobs 4]      <out dir>/<clip>/f_0001.png ...
 
 The shade is clay_work.py's (Shot.shade), worked out from where he is. The store has cut him already; what shines through its seams (it is a shell, its walls
-meet in hair-thin gaps) is taken out where clay_work.py shows nothing of him."""
+meet in hair-thin gaps) is taken out where clay_work.py shows nothing of him, and so is a crumb of him in a hole of the model (whole)."""
 import os
 import sys
 from multiprocessing import Pool
@@ -20,12 +20,24 @@ ACTS = os.path.join(C.G.HERE, '..', '..', '..', '..', '..', 'build', '3d', 'char
 CLIPS = (dict(store='counts', site='hats', mind='slip')[C.G.CLIP], 'watches', 'you', 'follows')
 
 
+def whole(al):
+    """Him without the crumbs a hole in the model shows of his jeans: a few px, far from the rest of him, there on one picture and gone on the next."""
+    k, l, s, _ = cv2.connectedComponentsWithStats((al > 0.04).astype(np.uint8), connectivity=8)
+    if k < 3:
+        return al
+    big = 1 + int(np.argmax(s[1:, 4])); far = cv2.distanceTransform((l != big).astype(np.uint8), cv2.DIST_L2, 5)
+    for i in range(1, k):
+        if i != big and s[i, 4] < 60 and far[l == i].min() > 40:
+            al = np.where(cv2.dilate((l == i).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 0, al)
+    return al
+
+
 def some(x):
     src, act, out, fs = x; cv2.setNumThreads(1); rig = Rig(); look, face = Look(rig), V.X.Face(); d = C.load(act, False); w = cv2.imread(os.path.join(src, fs[0]), cv2.IMREAD_UNCHANGED).shape[1]; shot = C.Shot(rig.floor, C.BOX, w / (C.BOX[2] - C.BOX[0]), 1)
     for i in range(0, len(fs), 10):
         g = fs[i:i + 10]; pts, _ = C.points(rig, look, face, d, np.array([int(n[2:6]) - 1 for n in g]))
         for k, n in enumerate(g):
-            a = cv2.imread(os.path.join(src, n), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255; assert a.shape[:2] == (shot.H, shot.W), (n, a.shape, (shot.H, shot.W)); al = a[..., 3]; shot.draw(look, pts, k); zb, leg = shot.deep; on = (zb > 0) & np.where(leg, shot.zb <= 0, zb > shot.zb); gap = (shot.zb > 0) & (cv2.dilate(on.astype(np.uint8), np.ones((7, 7), np.uint8)) == 0); al = al * (1 - cv2.GaussianBlur(gap.astype(np.float32), (0, 0), 0.7)); sh = shot.shade(pts, k); o = al + sh * (1 - al)
+            a = cv2.imread(os.path.join(src, n), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255; assert a.shape[:2] == (shot.H, shot.W), (n, a.shape, (shot.H, shot.W)); al = a[..., 3]; shot.draw(look, pts, k); zb, leg = shot.deep; on = (zb > 0) & np.where(leg, shot.zb <= 0, zb > shot.zb); gap = (shot.zb > 0) & (cv2.dilate(on.astype(np.uint8), np.ones((7, 7), np.uint8)) == 0); al = whole(al * (1 - cv2.GaussianBlur(gap.astype(np.float32), (0, 0), 0.7))); sh = shot.shade(pts, k); o = al + sh * (1 - al)
             cv2.imwrite(os.path.join(out, n), np.round(np.clip(np.dstack([a[..., :3] * (al / np.maximum(o, 1e-4))[..., None], o]), 0, 1) * 255).astype(np.uint8))
     return len(fs)
 

@@ -1,7 +1,7 @@
 {
  "id": "finmind",
- "hash": "abb0e6cb22d36ca1",
- "triangles": 72402,
+ "hash": "6532f7a8ca912a29",
+ "triangles": 71500,
  "drawCalls": 57,
  "nodes": 22,
  "animations": 0,
@@ -10,16 +10,17 @@
   "warnings": 0
  },
  "sizes": {
-  "env.webp": 5342,
-  "lightmap-small.webp": 498556,
-  "lightmap.webp": 980596,
-  "manifest.json": 545,
-  "poster-960.webp": 43364,
-  "poster-sq.webp": 107450,
-  "poster-wide.webp": 114754,
-  "poster.webp": 112308,
-  "scene.glb": 1093068,
-  "scene.json": 17656
+  "env.webp": 10886,
+  "lightmap-small.webp": 510024,
+  "lightmap.webp": 1069726,
+  "manifest.json": 571,
+  "poster-960.webp": 55696,
+  "poster-sq.webp": 105790,
+  "poster-wide.webp": 143484,
+  "poster.webp": 142572,
+  "scene.glb": 1132716,
+  "scene.json": 19729,
+  "stage.webp": 157128
  },
  "posters": [
   "poster.webp",

@@ -39,7 +39,6 @@ const ALL = {
     act: 'ppe',
     ask: 'Watch him hand over a hard hat',
     flipped: true,
-    draft: true,
   },
   finmind: {
     name: 'mind',
@@ -50,9 +49,8 @@ const ALL = {
     moves: { tools: 'door' },
     act: 'safety',
     ask: 'Watch him try to slip in a made-up figure',
-    draft: true,
   },
 };
 
-/** The project's stand, or null. (A draft shows on the dev server only.) */
-export const standOf = (id) => (ALL[id] && (!ALL[id].draft || import.meta.env.DEV) ? ALL[id] : null);
+/** The project's stand, or null. */
+export const standOf = (id) => ALL[id] ?? null;
