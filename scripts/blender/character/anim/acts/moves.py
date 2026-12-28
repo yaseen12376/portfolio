@@ -217,11 +217,11 @@ class Clip(Body):
         """Hand s goes with a part of him: his hips when it is in a pocket, his head when it is on his beard."""
         j, b = IX['hand.' + s], IX[part]; M = self.R[:, b] @ np.swapaxes(self.R0[:, b], 1, 2); at = self.p[:, b] + np.einsum('fij,fj->fi', M, self.p0[:, j] - self.p0[:, b]); q = self.p0; e0 = unit(q[:, IX['loarm.' + s]] - (q[:, IX['uparm.' + s]] + q[:, j]) / 2); self.arm(s, at, M @ self.R0[:, j], np.ones(self.N), e0)
 
-    def ease(self, s, touch, held):
+    def ease(self, s, touch, held, keep=(0.8, 0.8, 0.8)):
         """The wrist shares its turn with the arm, but both ends stay as they were."""
-        keep = self.R.copy(); Wr.relax(self.rig, self.R, self.pel, s, touch, np.clip(held, 0, 1), None, fps=30); w = 1 - ss(0.12, 0.30, self.u) * (1 - ss(self.T - 0.45, self.T - 0.15, self.u))
+        was = self.R.copy(); Wr.relax(self.rig, self.R, self.pel, s, touch, np.clip(held, 0, 1), None, fps=30, keep=keep); w = 1 - ss(0.12, 0.30, self.u) * (1 - ss(self.T - 0.45, self.T - 0.15, self.u))
         for b in ('uparm.', 'loarm.', 'hand.'):
-            self.R[:, IX[b + s]] = slerp(self.R[:, IX[b + s]], keep[:, IX[b + s]], w)
+            self.R[:, IX[b + s]] = slerp(self.R[:, IX[b + s]], was[:, IX[b + s]], w)
         self.see()
 
     def face(self, words, bl, gaze_):

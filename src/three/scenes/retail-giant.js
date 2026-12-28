@@ -27,7 +27,7 @@ const HIGH = 2; // m: the curtain's height
 const RISE = 0.5; // s
 const FALL = 0.55;
 const PULSE = 0.21; // s: a crossing's flash, up and down again
-const FACE = [2.1, 5.4, -1.9]; // where his face is while he plays, store metres
+const FACE = [3.65, 5.25, -3.45]; // where his face is while he plays, store metres
 const LINGER = 4; // s the last note stays after the act
 const ONE = 2; // s after 'home' that he holds up one finger: the count is still his
 
@@ -138,7 +138,7 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
     curtain_off: () => Object.assign(g, { up: false, tells: Infinity }),
     home() {
       g.tells = ONE;
-      say('giant visitor · counted once');
+      say('giant · counted once');
     },
     end: () => (g.ending = LINGER),
     cancel() {
@@ -154,14 +154,18 @@ export function giantVisitor({ scene, store, line, event, emit, people, time, ex
     get inside() {
       return g.inside;
     },
-    /** Whether shoppers wait outside while his hand is in the doorway (the new character's act: the count must stand still while he tries to fool it). */
-    keepsDoor: false,
+    /** He stands over it: shoppers wait outside while his hand is in the doorway (the count must stand still while he tries to fool it). */
+    attended: false,
     /** His hand is in the doorway, or he's telling the count: nobody comes in just now. */
     get inTheWay() {
-      return this.keepsDoor && (g.up || g.tells > 0);
+      return this.attended && (g.up || g.tells > 0);
     },
     /** The store's own count of who came in. */
     get entries() {
+      return store.entries;
+    },
+    /** ... which is what the stage shows (src/sections/work-layers.js). */
+    get number() {
       return store.entries;
     },
     /** 0..1: how far the marks on everyone else are faded out, so his count reads. */

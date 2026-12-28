@@ -1,6 +1,7 @@
 """What the room needs to know, frame by frame, put with the dressed act (after wear.py): python scene_extra.py <act.npz>
 
 In About: the camera of the finished pictures, and how far the sheets beside him are on (they light him).
+(For Work's other two models: WORK=constructsafe or finmind before it, as in acts/work_set.py; the hat or the slip he holds comes along.)
 In a case study, Contact, Experience, Work or Toolkit: python scene_extra.py <act.npz> [pixels to one of the page's, 1.75]: the camera, cut to that view's box, and where the glass is."""
 import os
 import sys
@@ -39,10 +40,14 @@ if __name__ == '__main__':
         px = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0; W, H = round((BOX[2] - BOX[0]) * px), round((BOX[3] - BOX[1]) * px); k = float(d['cam_lens']) / 24 * 900; c, at = d['cam'][0].astype(float), d['cam_at'][0].astype(float); F = len(d['cam']); assert np.abs(d['cam'] - d['cam'][0]).max() < 1e-6
         z = (at - c) / np.linalg.norm(at - c); x = np.cross(z, [0, 0, 1.0]); x /= np.linalg.norm(x); y = np.cross(x, z); ray = z + x * (SEAT - 720) / k + y * (450 - LINE) / k; hip = d['joints'][0, 0].astype(float); line = c + ray * ((hip - c) @ z)      # the line, where he sits: as far from the camera as his hips
         s.update(size=np.array([W, H]), lens=np.array(k * px / H * 24), axis=np.array([(720 - BOX[0]) / (BOX[2] - BOX[0]), (450 - BOX[1]) / (BOX[3] - BOX[1])]), px=np.array(px), cam=np.repeat(c[None], F, 0), cam_at=np.repeat(at[None], F, 0), mug=d['mug'], fog=d['fog'], line_at=line, line_along=x, view='line'); print('LINE', n, 'size', s['size'], 'lens %.2f' % s['lens'], 'axis', np.round(s['axis'], 3), 'the line', np.round(line, 3), 'his hips', np.round(hip, 3))
-    if n.startswith('store_'):
+    if n.split('_')[0] in ('store', 'site', 'mind'):
+        import held
         from acts import work_set as G
-        px = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0; BOX = (1010, 0, 1440, 660); W, H = round((BOX[2] - BOX[0]) * px), round((BOX[3] - BOX[1]) * px); F = len(d['cam']); g = G.Set(float(d['floor']) if 'floor' in d.files else float(s['floor'])); c, at = G.camera(F, g.floor); assert np.abs(d['cam'] - c).max() < 1e-5      # (clay_work.py's box)
-        s.update(size=np.array([W, H]), lens=np.array(g.f * px / H * 24), axis=np.array([(G.W / 2 - BOX[0]) / (BOX[2] - BOX[0]), (G.H / 2 - BOX[1]) / (BOX[3] - BOX[1])]), px=np.array(px), cam=c, cam_at=at, view='store'); print('STORE', n, 'size', s['size'], 'lens %.2f' % s['lens'], 'axis', np.round(s['axis'], 3))
+        assert n.startswith(G.CLIP + '_'), f'{n}: WORK is {G.SITE}'; s.update({k: d[k] for k in d.files if k.split('_')[0] in held.THINGS})
+        if 'slip' in s:
+            held.paper(os.path.join(a[:-4] + '_wear', 'slip.png'))
+        px = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0; from clay_work import BOX; W, H = round((BOX[2] - BOX[0]) * px), round((BOX[3] - BOX[1]) * px); F = len(d['cam']); g = G.Set(float(d['floor']) if 'floor' in d.files else float(s['floor'])); c, at = G.camera(F, g.floor); assert np.abs(d['cam'] - c).max() < 1e-5
+        s.update(size=np.array([W, H]), lens=np.array(g.f * px / H * 24), axis=np.array([(G.AT[0] - BOX[0]) / (BOX[2] - BOX[0]), (G.SKY - BOX[1]) / (BOX[3] - BOX[1])]), px=np.array(px), cam=c, cam_at=at, view='store'); print('STORE', n, 'size', s['size'], 'lens %.2f' % s['lens'], 'axis', np.round(s['axis'], 3))
     if n.startswith('shelf_'):
         from acts import shelf_set as G
         px = float(sys.argv[2]) if len(sys.argv) > 2 else 1.7888; X0, Y0, BW, BH = (-255, -480, 485, 556); W, H = round(BW * px), round(BH * px); F = len(d['cam']); c, at = G.camera(F, float(d['floor'])); go = d['cam_at'][:, 0] - at[:, 0]; assert np.abs(d['cam'] - c - np.stack([go, 0 * go, 0 * go], 1)).max() < 1e-4      # (clay_shelf.py's box round his place; the camera goes along with him)

@@ -14,14 +14,14 @@
 }
 /* (the room goes dark at the stage's top; so does the light in it, or it would end in a straight line there as the page scrolls) */
 .sl-beam { z-index: 0; }
-.sl-beam:not(.is-work) { mask-image: linear-gradient(180deg, transparent var(--sl-top), #000 calc(var(--sl-top) + 1.6em), #000 calc(var(--sl-top) + var(--sl-h) - 0.9em), transparent calc(var(--sl-top) + var(--sl-h))); }
+.sl-beam { mask-image: linear-gradient(180deg, transparent var(--sl-top), #000 calc(var(--sl-top) + 1.6em), #000 calc(var(--sl-top) + var(--sl-h) - 0.9em), transparent calc(var(--sl-top) + var(--sl-h))); }
 .sl-beam.is-there { opacity: var(--sl-light, 0.5); }
 .sl-near { z-index: 6; will-change: transform; }
 .sl-near.is-there { opacity: 1; }
 :is(.sl-beam, .sl-near) > img { position: absolute; max-width: none; }
 /* (on a wide, low screen the room goes on below the hall's picture: the glass does too, and the camera's stand goes into the dark) */
-.sl-near:not(.is-work) > .is-pane { scale: 1 1.7; }
-.sl-near:not(.is-work) > .is-watch { mask-image: linear-gradient(180deg, #000 84%, transparent 99%); }
+.sl-near > .is-pane { scale: 1 1.7; }
+.sl-near > .is-watch { mask-image: linear-gradient(180deg, #000 84%, transparent 99%); }
 
 /* The glass goes past the stage above and below: two dark corners take it out of sight before that (small, and they stand still: a mask on what moves would cost every frame). */
 :is(.xl-stage, .ct-stage)::after {

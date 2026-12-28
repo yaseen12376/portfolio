@@ -67,6 +67,7 @@ const allProjects = [
     // numbers only from the metrics and limitations on this page.
     scene3d: {
       id: 'retail-analytics',
+      still: true,
       tour: ['track', 'line', 'heat'],
       chapters: [
         {
@@ -84,12 +85,14 @@ const allProjects = [
         {
           id: 'track',
           title: 'Detect and track',
+          brief: 'Tracking',
           caption: 'YOLO11 finds every person and BoT-SORT keeps their ID, even while a fitting-room curtain hides them. A mannequin looks like a person until 240 s of stillness end its track, or an IGNORE zone rules it out.',
           hint: 'Click a shopper to follow them, or draw an IGNORE zone.',
         },
         {
           id: 'line',
           title: 'Line counting',
+          brief: 'Counting',
           caption: 'A line across the doorway counts every entry and exit. A dead band and confirmation frames stop someone hovering on it from counting again and again, and moving it keeps today’s counts.',
           hint: 'Have someone linger in the doorway, or drag the line.',
         },
@@ -102,6 +105,7 @@ const allProjects = [
         {
           id: 'heat',
           title: 'Heatmap and journeys',
+          brief: 'Heatmap',
           caption: 'Where people stood, summed over the day, its five busiest places numbered, and the routes that ended without reaching the till.',
           hint: 'Drag a rail: shoppers re-route and the heat re-forms.',
         },
@@ -261,6 +265,7 @@ const allProjects = [
         {
           id: 'tools',
           title: 'Seven tools, one pipeline',
+          brief: 'Seven tools',
           caption: 'FIRE planning, a money health score, a tax wizard, life events, a couples’ planner, a portfolio X-ray and a scam shield all run the same stages: input, memory, calculation, retrieval, context, a local LLM and safety checks. Each stage streams to the app as it finishes. On a measured FIRE plan: 37 ms to calculate, 222 ms to retrieve, 5.3 s for the LLM, 6 ms to check.',
           hint: 'Pick a tool to ask it a question.',
         },
@@ -297,6 +302,7 @@ const allProjects = [
         {
           id: 'safety',
           title: 'Five checks before it’s shown',
+          brief: 'Five checks',
           caption: 'Sources, every ₹ figure traced to the calculator, output structure, no named fund houses, and agreement with the calculator, weighted 25, 40, 15, 10 and 10 into a trust score. A failing answer goes back once, told exactly what was wrong. If it fails again, the calculator’s own explanation is shown.',
           hint: 'Slip a made-up figure into the next answer.',
         },

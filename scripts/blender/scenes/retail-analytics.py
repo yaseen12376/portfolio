@@ -32,7 +32,8 @@ from __future__ import annotations
 import math
 
 import common as C
-from kit import geo, plinth, props, retail as R
+from kit import geo, plinth, props, retail as R, stand
+from kit.stand import dusk
 
 W, D = 11.4, 7.6
 HW, HD = W / 2, D / 2
@@ -49,6 +50,8 @@ PART_H = 1.45
 OFFICE_X = (0.0, 1.3)        # the manager's office, x range
 STAFF_DOOR = (1.6, 2.5)      # the staff and stock room's door in the partition, x range (0.9 m: two can pass at a squeeze)
 SERVICE = (1.8, 2.7)         # the service door in the back wall, x range
+# Where the model stands on the page, and the size of its walnut base (written by scripts/blender/character/anim/acts/work_set.py: he stands behind it).
+STAND = stand.load('retail')
 TILL = (-4.55, -1.3)         # the counter's centre
 QUEUE_Y = -2.8
 ROPE_Y = -2.2
@@ -58,14 +61,14 @@ BLOCK_Y = 2.2                # the next building's south face
 META = {
     'id': 'retail-analytics',
     'label': '01 / RETAIL ANALYTICS',
-    'plinth': {'w': W, 'd': D, 'radius': 0.3, 'strata': [('screed', 0.06), ('soil', 0.2), ('stone', 0.16)]},
-    'view': {'yaw': 30, 'pitch': 36, 'fov': 26, 'margin': 1.03},
-    'post': {'focus': 0.5, 'band': 0.24, 'ramp': 0.34, 'bloom': 0.35, 'bloomThreshold': 1.0, 'sat': 1.05, 'vignette': 0.28,
+    'plinth': {'w': W, 'd': D, 'radius': 0.3},
+    'view': {'yaw': 30, 'pitch': 24, 'fov': 24, 'margin': 1.03},
+    'post': {'focus': 0.5, 'band': 0.24, 'ramp': 0.34, 'bloom': 0.08, 'bloomThreshold': 1.0, 'sat': 0.94, 'vignette': 0.28,
              'case': {'band': 0.34, 'ramp': 0.4, 'blurAmount': 0.55}},
     'lightmap': 4096,
     'tiled': True,
-    'world': ('#0f1016', 0.3),
-    'kicker': {'power': 160},
+    'world': ('#2a2348', 0.55),      # the hall it stands in, at evening
+    'kicker': False,
     'nav_start': 'in_in',
 }
 
@@ -86,26 +89,37 @@ def placed(obj, center, rot_deg, col):
     return obj
 
 
+def stand_camera(sc):
+    return stand.camera(STAND, sc)
+
+
 def lights(sc):
-    key = C.area_light('key', (8.0, -7.0, 9.0), (-0.4, 0.3, 0.5), 5200, size=6.0, color='#fff3e6')
-    C.area_light('fill', (-7.5, -5.5, 4.5), (0, 0, 0.8), 1300, size=5.5, color='#d9e2ff')
-    # Practicals: track lights over each district, the office desk, the street lamp.
+    """Evening: the shop's own warm lamps, violet from the hall over the street, and a soft light on the base's front."""
+    warm, P = '#ffe2bc', 1.7
+    lamp = lambda name, at, to, power, size, color: C.area_light(name, at, to, power * P, size=size, color=color)
     for i, (x, y, p) in enumerate(((-3.9, 1.9, 75), (-1.2, 1.9, 70), (-1.0, -0.2, 80), (1.0, -0.9, 80), (-3.2, -1.8, 80),
                                    (2.6, -2.6, 60), (0.65, 2.0, 45), (2.3, 2.0, 45), (2.6, 0.5, 60))):
-        C.area_light(f'track{i}', (x, y, 2.75), (x, y, 0), p, size=1.3, color='#ffe9d2')
-    C.point_light('street_lamp', (4.9, -0.8, 2.75), 60, color='#ffcf8a', radius=0.08)
-    C.point_light('arcade_lamp', (4.2, 2.8, 2.05), 18, color='#ffc27a', radius=0.05)
-    return key
+        lamp(f'track{i}', (x, y, 2.9), (x, y, 0), 1.25 * p, 0.55, warm)
+    for i in range(11):
+        lamp(f'wash{i}', (-5.0 + i * 0.78, 2.3, 2.3), (-5.0 + i * 0.78, 2.86, 1.0), 9, 0.25, warm)
+    lamp('street', (4.6, -1.2, 3.4), (4.6, -1.2, 0), 60, 1.2, '#dac4ff')
+    lamp('street_lamp', (4.9, -0.8, 2.6), (4.7, -0.9, 0), 45, 0.4, '#ffdcaa')
+    lamp('arcade_lamp', (4.2, 2.6, 2.05), (4.2, 2.2, 0), 22, 0.3, '#ffdaaa')
+    lamp('base', (0.0, -10.5, 1.2), (0, -4.2, -0.9), 260, 5.0, '#ffeeda')
+    lamp('base_end', (12.5, -4.0, 1.0), (5.9, 0, -0.9), 120, 4.0, '#c9b6ff')
+    lamp('front', (6.0, -9.0, 4.0), (1, -2, 0.5), 300, 4.0, '#ffeee4')
+    return lamp('over', (-3.0, -7.0, 8.0), (0, 0, 0), 420, 5.0, '#e6dcff')
 
 
 def build(col):
     P = META['plinth']
-    floor = geo.textured('parquet', 'herringbone_parquet', tint='#c2a88a', rough=0.45, scale=0.3)
-    base = plinth.build(col, W, D, top=floor, radius=P['radius'],
-                        strata=[(geo.mat(k, rough=0.9), t) for k, t in P['strata']], label=META['label'])
+    floor = geo.textured('parquet', 'herringbone_parquet', tint=dusk('#c2a88a', (0.50, 0.43, 0.40)), rough=0.3, scale=1.0)
+    slab = geo.extrude('plinth_top', plinth.rounded_rect(W, D, P['radius']), 0.05, -0.05, col, floor, bev=0.006, caps='top')
+    geo.tag(slab, 'set', bake='plinth')
+    base = stand.base(STAND, col)
 
-    wall = geo.textured('wall', 'white_plaster_02', tint='#e9e6e0', rough=0.85, scale=0.7, strength=0.6)
-    accent = geo.textured('wall_accent', 'painted_plaster_wall', tint='#5e6b5c', rough=0.85, scale=0.6, strength=0.6)
+    wall = geo.textured('wall', 'white_plaster_02', tint=dusk('#e9e6e0', (0.45, 0.405, 0.50)), rough=0.85, scale=0.7, strength=0.6)
+    accent = geo.textured('wall_accent', 'painted_plaster_wall', tint=dusk('#5e6b5c', (0.70, 0.52, 1.25)), rough=0.85, scale=0.6, strength=0.6)
     trim = geo.mat('trim', rough=0.5)
     steel = R.steel()
     rnd = C.Rand(11)
@@ -167,13 +181,13 @@ def build(col):
             material=geo.textured('mat', 'rubber_tiles', tint='#3a3a3e', rough=0.9, scale=0.5), bev=0.003)
 
     # ------------------------------------------------------------ the street
-    pave = geo.textured('pavement', 'patterned_paving_02', tint='#9a958d', rough=0.8, scale=0.5)
+    pave = geo.textured('pavement', 'patterned_paving_02', tint=dusk('#9a958d', (0.50, 0.47, 0.62)), rough=0.8, scale=0.5)
     street_y = (FRONT_Y, BLOCK_Y)
     geo.box('pavement', (5.0 - FRONT_X - 0.06, street_y[1] - street_y[0], 0.035), ((FRONT_X + 0.06 + 5.0) / 2, sum(street_y) / 2, 0), col=col, material=pave, bev=0.004)
     geo.box('kerb', (0.12, street_y[1] - street_y[0], 0.06), (5.06, sum(street_y) / 2, 0), col=col,
             material=geo.textured('kerb', 'smooth_concrete_floor', tint='#b3aea6', rough=0.8, scale=0.5), bev=0.012)
     geo.box('road', (HW - 0.05 - 5.12, BLOCK_Y - FRONT_Y + 0.05, 0.02), ((5.12 + HW - 0.05) / 2, (FRONT_Y - 0.05 + BLOCK_Y) / 2, 0), col=col,
-            material=geo.textured('road', 'asphalt_02', tint='#3b3c40', rough=0.9, scale=0.35), bev=0.003)
+            material=geo.textured('road', 'asphalt_02', tint=dusk('#3b3c40', (0.6, 0.6, 0.75)), rough=0.9, scale=0.35), bev=0.003)
     geo.box('road_line', (0.06, BLOCK_Y - FRONT_Y - 0.3, 0.004), (HW - 0.25, (FRONT_Y + BLOCK_Y) / 2, 0.02), col=col, material=geo.pbr('road_paint', '#e8e4d8', rough=0.7), bev=0)
     lamp = R.lamp_post('lamp', h=2.7)
     geo.place(lamp, (4.85, -0.8, 0.035), (0, 0, -90))
@@ -199,18 +213,22 @@ def build(col):
 
     # The next building: brick, with a passage through it (the arcade) where
     # the street carries on out of sight.
-    brick = geo.textured('brick', 'red_brick_03', tint='#9c5b46', rough=0.85, scale=0.5)
+    brick = geo.textured('brick', 'red_brick_03', tint=dusk('#9c5b46', (0.68, 0.52, 0.56)), rough=0.85, scale=0.5)
     blk_h = 2.9
     geo.box('block_w', (ARCH[0] - FRONT_X - 0.06, BACK_Y + 0.04 - BLOCK_Y, blk_h), ((FRONT_X + 0.06 + ARCH[0]) / 2, (BLOCK_Y + BACK_Y + 0.04) / 2, 0), col=col, material=brick, bev=0.01)
     geo.box('block_e', (HW - 0.05 - ARCH[1], HD - 0.05 - BLOCK_Y, blk_h), ((ARCH[1] + HW - 0.05) / 2, (BLOCK_Y + HD - 0.05) / 2, 0), col=col, material=brick, bev=0.01)
     geo.box('block_lintel', (ARCH[1] - ARCH[0], 0.4, blk_h - 2.2), (sum(ARCH) / 2, BLOCK_Y + 0.2, 2.2), col=col, material=brick, bev=0.01)
     geo.box('block_roof', (HW - 0.05 - FRONT_X - 0.06, HD - 0.05 - BLOCK_Y, 0.12), ((FRONT_X + 0.06 + HW - 0.05) / 2, (BLOCK_Y + HD - 0.05) / 2, blk_h), col=col,
-            material=geo.pbr('roof_felt', '#3a3b40', rough=0.9), bev=0.01)
+            material=geo.pbr('roof_felt', dusk('#3a3b40', (0.7, 0.62, 0.95)), rough=0.9), bev=0.01)
     geo.box('passage_floor', (ARCH[1] - ARCH[0], HD - 0.1 - BLOCK_Y, 0.03), (sum(ARCH) / 2, (BLOCK_Y + HD - 0.1) / 2, 0), col=col,
             material=geo.textured('passage_tiles', 'terrazzo_tiles', tint='#5e5852', rough=0.6, scale=0.4), bev=0.004)
+    # Its two windows are lit: four panes each, in a dark frame with a sill.
+    wx, panes = (ARCH[1] + HW) / 2, []
     for i, z in enumerate((0.9, 1.75)):
-        geo.box(f'block_window_{i}', (0.7, 0.02, 0.55), ((ARCH[1] + HW) / 2, BLOCK_Y - 0.01, z), col=col,
-                material=geo.pbr('dark_glass', '#1c2530', rough=0.1, emit='#ffcf8a', emit_strength=0.25), bev=0.004)
+        geo.box(f'block_window_{i}', (0.70, 0.02, 0.55), (wx, BLOCK_Y - 0.01, z), col=col, material=trim, bev=0.004)
+        geo.box(f'block_sill_{i}', (0.78, 0.07, 0.035), (wx, BLOCK_Y - 0.035, z - 0.035), col=col, material=geo.textured('kerb', 'smooth_concrete_floor', tint='#b3aea6', rough=0.8, scale=0.5), bev=0.004)
+        panes += [(wx + sx * 0.1625 + a * 0.1425, BLOCK_Y - 0.0225, z + 0.275 + sz * 0.125 + b * 0.105) for sx in (-1, 1) for sz in (-1, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    geo.mesh('block_panes', panes, [tuple(range(k, k + 4)) for k in range(0, len(panes), 4)], col, geo.pbr('lit_window', '#3a2412', rough=0.4, emit='#ff9f45', emit_strength=0.75), role='prop')
     geo.box('arcade_sign', (0.9, 0.03, 0.16), (sum(ARCH) / 2, BLOCK_Y - 0.02, 2.4), col=col,
             material=geo.pbr('arcade_sign', '#1f2024', emit='#f3d7a6', emit_strength=0.5), bev=0.006)
 
@@ -342,7 +360,7 @@ def build(col):
     geo.retire(pl)
 
     # ------------------------------------------------------------ back of house
-    part = geo.textured('partition', 'white_plaster_02', tint='#ddd5c8', rough=0.85, scale=0.7, strength=0.5)
+    part = geo.textured('partition', 'white_plaster_02', tint=dusk('#ddd5c8', (0.50, 0.42, 0.62)), rough=0.85, scale=0.7, strength=0.5)
     cap = R.walnut('cap')
     ox0, ox1 = OFFICE_X
     # The office: a glass front with a door, a partition to the stock room.
@@ -531,5 +549,5 @@ def build(col):
          'clip': 'walk', 'at': (4.35, 1.4), 'face': face_to((0, 0), (0, 1)), 'phase': 0.1},
     ]
 
-    return {'plinth': {k: v for k, v in base.items() if k != 'parts'}, 'anchors': {}, 'paths': paths, 'cast': cast,
+    return {'plinth': base, 'anchors': {}, 'paths': paths, 'cast': cast,
             'spots': spots, 'zones': zones, 'cameras': cameras, 'lines': lines, 'portals': portals}

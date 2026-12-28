@@ -9,6 +9,8 @@
  * media box and checks:
  *   - the binding dimension is filled 70 to 96% (the rest is breathing room)
  *   - every edge keeps a margin of at least 3%
+ *     (a model that stands in the hall fills its canvas: of it, nothing may
+ *     reach the canvas's edge)
  *   - where a caption chip shows (the QA bench's card), it never overlaps the
  *     silhouette's box
  * and writes build/qa/framing-<name>.png with the box drawn on.
@@ -50,7 +52,19 @@ const measure = (page, sel) =>
     const c = chip && !chip.hidden && getComputedStyle(chip).opacity !== '0' ? chip.getBoundingClientRect() : null;
     const box = { l: r.left + x0 * r.width, r: r.left + x1 * r.width, t: r.top + y0 * r.height, b: r.top + y1 * r.height };
     const overlap = c ? c.left < box.r && c.right > box.l && c.top < box.b && c.bottom > box.t : false;
-    return { x0, x1, y0, y1, w: r.width, h: r.height, overlap, chip: !!c, box };
+    // One that stands in the hall (src/sections/work-layers.js) fills its canvas: there, nothing of it may be cut off.
+    let cut = null;
+    if (slot.rig.stand) {
+      await new Promise((ok) => setTimeout(ok, 300));
+      const live = media.querySelector('canvas.media-3d');
+      const flat = Object.assign(document.createElement('canvas'), { width: live.width, height: live.height });
+      const g = flat.getContext('2d', { willReadFrequently: true });
+      g.drawImage(live, 0, 0);
+      const solid = (...at) => g.getImageData(...at).data.filter((v, i) => i % 4 === 3 && v > 128).length;
+      const { width: W, height: H } = flat;
+      cut = { left: solid(0, 0, 1, H), right: solid(W - 1, 0, 1, H), top: solid(0, 0, W, 1), bottom: solid(0, H - 1, W, 1), all: solid(0, 0, W, H) / (W * H) };
+    }
+    return { x0, x1, y0, y1, w: r.width, h: r.height, overlap, chip: !!c, box, cut };
   });
 
 async function judge(page, name, sel) {
@@ -61,8 +75,11 @@ async function judge(page, name, sel) {
   const aspectBox = (fw * m.w) / (fh * m.h);
   const fill = aspectBox > m.w / m.h ? fw : fh; // the dimension that binds
   const margin = Math.min(m.x0, 1 - m.x1, m.y0, 1 - m.y1);
-  check(`${name}: filled 70 to 96%`, fill >= 0.7 && fill <= 0.96, `${(fill * 100).toFixed(0)}% (${fw > fh ? 'w' : 'h'} ${(fw * 100).toFixed(0)} x ${(fh * 100).toFixed(0)})`);
-  check(`${name}: margins at least 3%`, margin >= 0.03, `${(margin * 100).toFixed(1)}%`);
+  if (m.cut) {
+    const { all, ...edges } = m.cut;
+    check(`${name}: stands whole in its canvas`, all > 0.2 && Object.values(edges).every((n) => !n), `${(all * 100).toFixed(0)}% of it filled; cut at ${Object.entries(edges).filter(([, n]) => n).map(([k, n]) => `${k} (${n} px)`).join(', ') || 'no edge'}`);
+  } else check(`${name}: filled 70 to 96%`, fill >= 0.7 && fill <= 0.96, `${(fill * 100).toFixed(0)}% (${fw > fh ? 'w' : 'h'} ${(fw * 100).toFixed(0)} x ${(fh * 100).toFixed(0)})`);
+  if (!m.cut) check(`${name}: margins at least 3%`, margin >= 0.03, `${(margin * 100).toFixed(1)}%`);
   if (m.chip) check(`${name}: caption chip clear of the diorama`, !m.overlap);
   await page.evaluate((b) => {
     const d = document.createElement('div');

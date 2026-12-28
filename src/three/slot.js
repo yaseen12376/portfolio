@@ -322,6 +322,11 @@ export class Slot {
     this.css = { w: cw, h: ch };
     // Before the size check: the observer's first call comes before the rig
     // exists, so the rig must still get the aspect when load() calls this.
+    if (this.opts.stand && this.rig) {
+      this.rig.setStand(this.opts.stand());
+      // (Sharp from edge to edge: he and the hall round it are.)
+      this.postParams.blur = !this.rig.stand;
+    }
     this.rig?.frame(cw / ch);
     this.fitInsets();
     const d = this.dpr();

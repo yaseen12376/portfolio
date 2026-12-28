@@ -462,6 +462,10 @@ export class Crowd {
     // Stuck: round everyone, even the rest of one's own party. Where people
     // standing close the only way through, go anyway: they will make way.
     a.path = this.grid.path(from, to, this.crowdCells(a, !avoidCrowd, !avoidCrowd), { cost }) ?? this.grid.path(from, to, null, { cost });
+    // A place to go through is not swapped for a free one near it, as a place to
+    // stop at is (that may lie on the near side of the door): they'll have moved on.
+    const end = a.task.via && a.path?.at(-1);
+    if (end && Math.hypot(end[0] - to[0], end[1] - to[1]) > 0.3) a.path = this.grid.path(from, to, null, { cost }) ?? a.path;
     a.wp = 1;
     a.pathVersion = this.grid.version;
     a.replanIn = REPLAN;
@@ -511,7 +515,7 @@ export class Crowd {
       }
       if (st.held) return null;
       if (s < st.s0 - LOOK_AHEAD) return null;
-      const inside = st.inside || s > st.s0 + 0.3;
+      const inside = st.inside || s > st.s0 + 0.3 || st.squeezed >= 3;
       if (this.traffic.request(a, st, this.time, inside)) return null;
       // Wait back from the wide end and to the left, clear of whoever comes out.
       if (!st.waitAt) {
@@ -559,6 +563,11 @@ export class Crowd {
     // b is behind: ignore them only if they really are behind (not alongside, in front).
     const rel = Math.abs(angleTo(a.heading, Math.atan2(b.pos.x - a.pos.x, b.pos.y - a.pos.y)));
     return rel > 1.4 ? 1 : 0;
+  }
+
+  /** A walker brought to a stop by `a`, who stands in their way (or null). */
+  heldUpBy(a) {
+    return this.agents.find((b) => b !== a && b.visible && b.task?.go && !b.waitGate && !b.detour && b.vel.length() < 0.08 && this.blocker(b) === a) ?? null;
   }
 
   /** Who is right in front of `a`, in the way of where it wants to go (or null). */
@@ -807,6 +816,21 @@ export class Crowd {
           }
           if (gate.who) a.lookAtWho = gate.who;
           a.timer -= dt; // waiting one's turn is not a route that never ends
+          // The spot they wait on may be the very one whoever comes out needs:
+          // out of the way, then, and their turn from there. With nowhere to step
+          // to, waiting helps nobody: on they go (gateAhead). Nor does it when
+          // they are stepping out of someone's way already.
+          const held = this.heldUpBy(a);
+          a.inWay = held ? (a.inWay ?? 0) + dt : 0;
+          if (a.inWay > (a.resume ? 0.2 : 1)) {
+            a.inWay = 0;
+            if (this.makeWay(a, held)) {
+              this.stats.makeWay++;
+              this.note('makeWay', held, a);
+              continue;
+            }
+            gate.st.squeezed = (gate.st.squeezed ?? 0) + (a.resume ? 3 : 1);
+          }
         } else {
           px = (d.x / Math.max(dist, 1e-6)) * speed;
           pz = (d.y / Math.max(dist, 1e-6)) * speed;
@@ -839,6 +863,14 @@ export class Crowd {
             // id steps aside straight away (anyone else would wait for ever).
             const other = this.blocker(a);
             if (other && !other.anchored && other.task?.go && this.blocker(other) === a && a.id > other.id && !a.detour && this.sidestep(a, true)) {
+              a.stuck.t = 0;
+              a.stuck.remain = Infinity;
+              continue;
+            }
+            // One of their own, standing in the way: they make room.
+            if (other && a.party && other.party === a.party && !other.task?.go && this.makeWay(other, a)) {
+              this.stats.makeWay++;
+              this.note('makeWay', a, other);
               a.stuck.t = 0;
               a.stuck.remain = Infinity;
               continue;

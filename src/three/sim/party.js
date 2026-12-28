@@ -13,7 +13,7 @@
  *     FILE                 a pace, between one and the next in single file
  *
  * `outdoors(x, z)`: single file there even standing (a pavement). `avoid(x,
- * z)`: never a follower's place (an entrance). Registers a crowd hook, so
+ * z)`: never a follower's place (an entrance), nor within a step of it. Registers a crowd hook, so
  * make it where a scene's other hooks are made.
  */
 
@@ -23,6 +23,9 @@ const act = (clip, secs, face, extra = {}) => ({ act: clip, secs, face, ...extra
 export function partyKit({ people, crowd, grid, rand, outdoors = () => false, avoid = () => false }) {
   /** A pace apart in single file. */
   const FILE = 0.8;
+
+  /** In the entrance, or so near it that whoever comes through brushes past. */
+  const byDoor = (x, z) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([i, j]) => avoid(x + i, z + j));
 
   /** Is the whole party near its leader (in single file, each within their place in the line)? */
   const together = (L) => {
@@ -71,7 +74,6 @@ export function partyKit({ people, crowd, grid, rand, outdoors = () => false, av
    * they gather round in a loose V, on open floor.
    */
   const singleFile = (L) => (L.task?.go && L.vel.length() > 0.12) || outdoors(L.pos.x, L.pos.y);
-  /** A pace apart in single file. */
   /**
    * A follower's next task: in the leader's footsteps while they walk, else a
    * place beside them. `leave(a, L)` is the scene's own say first (the party
@@ -84,15 +86,18 @@ export function partyKit({ people, crowd, grid, rand, outdoors = () => false, av
     // A place in a V behind the leader; walking there ends as soon as the
     // leader has moved on (a fresh place is worked out), and so does lingering.
     const i = people.filter((p) => p.leader === L && p !== L).indexOf(a) + 1;
-    if (singleFile(L)) {
-      // One behind another in the leader's footsteps, a pace (0.9 m) apart:
-      // nobody squeezes in beside the leader in the doorway.
-      const at = inFootsteps(L, FILE * i);
+    // One behind another in the leader's footsteps, a pace (0.8 m) apart:
+    // nobody squeezes in beside the leader in the doorway, nor when they are
+    // held up there. But nobody waits in it either: with the leader stopped
+    // past it, the rest come on out to them.
+    const inDoor = avoid(L.pos.x, L.pos.y);
+    const at = singleFile(L) || inDoor ? inFootsteps(L, FILE * i) : null;
+    if (at && (inDoor || L.vel.length() > 0.12 || !avoid(at[0], at[1]))) {
       const fx = L.pos.x;
       const fz = L.pos.y;
       const on = () => Math.hypot(L.pos.x - fx, L.pos.y - fz) > 0.3 || !L.visible;
-      if (at && grid.free(at[0], at[1]) && Math.hypot(at[0] - a.pos.x, at[1] - a.pos.y) > 0.3) return { go: at, until: on };
-      if (at && grid.free(at[0], at[1])) return act('idle', 0.6, [L.pos.x, L.pos.y], { until: on });
+      if (grid.free(at[0], at[1]) && Math.hypot(at[0] - a.pos.x, at[1] - a.pos.y) > 0.3) return { go: at, until: on };
+      if (grid.free(at[0], at[1])) return act('idle', 0.6, [L.pos.x, L.pos.y], { until: on });
     }
     const place = () => {
       // Behind the leader to one side, 0.7 m off (two bodies and a hand's
@@ -102,13 +107,13 @@ export function partyKit({ people, crowd, grid, rand, outdoors = () => false, av
       const ang = L.heading + Math.PI + (i === 1 ? 0.9 : -0.9);
       const want = [L.pos.x + Math.sin(ang) * 0.7, L.pos.y + Math.cos(ang) * 0.7];
       const other = people.find((p) => p.leader === L && p !== L && p !== a);
-      let best = [L.pos.x, L.pos.y];
+      let best = null;
       let bc = Infinity;
       for (let k = 0; k < 16; k++) {
         const t = (k / 16) * Math.PI * 2;
         const x = L.pos.x + Math.sin(t) * 0.7;
         const z = L.pos.y + Math.cos(t) * 0.7;
-        if (!grid.free(x, z) || !grid.los(L.pos.x, L.pos.y, x, z) || avoid(x, z)) continue;
+        if (!grid.free(x, z) || !grid.los(L.pos.x, L.pos.y, x, z) || byDoor(x, z)) continue;
         // Clear of the other one's place, and of anyone else.
         if (other && Math.hypot(other.pos.x - x, other.pos.y - z) < 0.6) continue;
         const crowded = people.filter((p) => p !== a && p.visible && !(p.party && p.leader === L) && Math.hypot(p.pos.x - x, p.pos.y - z) < 0.8).length;
@@ -121,13 +126,16 @@ export function partyKit({ people, crowd, grid, rand, outdoors = () => false, av
       }
       return best;
     };
-    const target = place();
     const lx = L.pos.x;
     const lz = L.pos.y;
+    const target = place();
+    // No room beside them (in the doorway, say): where they are, till the leader
+    // has gone on. (Up against the leader they would only stop them.)
+    if (!target) return act('idle', 0.6, [lx, lz], { until: () => Math.hypot(L.pos.x - lx, L.pos.y - lz) > 0.3 || !L.visible });
     // Ends once the leader has actually gone somewhere (not on a twitch).
     const moved = () => {
       const p = place();
-      return Math.hypot(L.pos.x - lx, L.pos.y - lz) > 0.3 || Math.hypot(p[0] - target[0], p[1] - target[1]) > 0.45 || !L.visible;
+      return Math.hypot(L.pos.x - lx, L.pos.y - lz) > 0.3 || (p && Math.hypot(p[0] - target[0], p[1] - target[1]) > 0.45) || !L.visible;
     };
     if (Math.hypot(target[0] - a.pos.x, target[1] - a.pos.y) > 0.35) return { go: target, until: moved };
     const clips = ['idle', 'phone', 'point', 'idle'];

@@ -17,13 +17,13 @@ import preview as V
 from stage import *
 
 ACTS = os.path.join(C.G.HERE, '..', '..', '..', '..', '..', 'build', '3d', 'character', 'P', 'anim')
-CLIPS = ('counts', 'watches', 'you', 'follows')
+CLIPS = (dict(store='counts', site='hats', mind='slip')[C.G.CLIP], 'watches', 'you', 'follows')
 
 
 def some(x):
     src, act, out, fs = x; cv2.setNumThreads(1); rig = Rig(); look, face = Look(rig), V.X.Face(); d = C.load(act, False); w = cv2.imread(os.path.join(src, fs[0]), cv2.IMREAD_UNCHANGED).shape[1]; shot = C.Shot(rig.floor, C.BOX, w / (C.BOX[2] - C.BOX[0]), 1)
     for i in range(0, len(fs), 10):
-        g = fs[i:i + 10]; pts, _ = V.points(rig, look, face, d, np.array([int(n[2:6]) - 1 for n in g]))
+        g = fs[i:i + 10]; pts, _ = C.points(rig, look, face, d, np.array([int(n[2:6]) - 1 for n in g]))
         for k, n in enumerate(g):
             a = cv2.imread(os.path.join(src, n), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255; assert a.shape[:2] == (shot.H, shot.W), (n, a.shape, (shot.H, shot.W)); al = a[..., 3]; shot.draw(look, pts, k); zb, leg = shot.deep; on = (zb > 0) & np.where(leg, shot.zb <= 0, zb > shot.zb); gap = (shot.zb > 0) & (cv2.dilate(on.astype(np.uint8), np.ones((7, 7), np.uint8)) == 0); al = al * (1 - cv2.GaussianBlur(gap.astype(np.float32), (0, 0), 0.7)); sh = shot.shade(pts, k); o = al + sh * (1 - al)
             cv2.imwrite(os.path.join(out, n), np.round(np.clip(np.dstack([a[..., :3] * (al / np.maximum(o, 1e-4))[..., None], o]), 0, 1) * 255).astype(np.uint8))
@@ -38,7 +38,7 @@ def main():
             print('NOT THERE', n); continue
         fs = sorted(x for x in os.listdir(h) if x.endswith('.png')); os.makedirs(os.path.join(out, n), exist_ok=True); parts = [list(p) for p in np.array_split(fs, min(jobs, len(fs)))]
         with Pool(len(parts)) as p:
-            print('LAID', n, sum(p.map(some, [(h, os.path.join(ACTS, f'store_{n}.npz'), os.path.join(out, n), q) for q in parts])), flush=True)
+            print('LAID', n, sum(p.map(some, [(h, os.path.join(ACTS, f'{C.G.CLIP}_{n}.npz'), os.path.join(out, n), q) for q in parts])), flush=True)
 
 
 if __name__ == '__main__':

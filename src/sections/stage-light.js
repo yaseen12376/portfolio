@@ -15,7 +15,7 @@ import { asset } from '../core/asset.js';
 const BASE = '/him/stage/';
 
 export class StageLight {
-  /** name: 'contact', 'experience' or 'work'. */
+  /** name: 'contact' or 'experience'. */
   constructor(name) {
     this.name = name;
     const part = (cls, ...kinds) => {

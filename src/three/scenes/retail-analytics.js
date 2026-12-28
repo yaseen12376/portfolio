@@ -15,7 +15,7 @@ import { Box3, CylinderGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Pla
 
 import { Coverage } from '../overlays/coverage.js';
 import { Dashboard } from '../overlays/dashboard.js';
-import { confidence, drawDetections } from '../overlays/detect2d.js';
+import { confidence, drawDetections, drawMarks } from '../overlays/detect2d.js';
 import { HeatMap, Trails, Zone } from '../overlays/floor.js';
 import { Rings } from '../overlays/rings.js';
 import { GLOW, OVERLAY_LAYER } from '../overlays/lines.js';
@@ -39,6 +39,8 @@ const MATCH = { 1: 87, 2: 46, 4: 24 };
 const TENSORRT = 2.4; // x faster, 0 of 7 test clips changed count
 const STREAMS = 6;
 const AGG_FPS = 143; // aggregate, six streams, laptop RTX 3050 Ti
+/** The brick building he leans on, metres: his picture lies over the canvas there (his legs, in its archway). */
+const BLOCK = { x: 4.475, z: -2.975, halfW: 1.175, halfD: 0.775, height: 3.02 };
 // Zone.loiter_seconds is per zone; this store's fitting area: well past a
 // try-on (8 to 12 s in a booth, with the walk in and a wait for a free one).
 const LOITER_SECS = 30;
@@ -88,6 +90,14 @@ export async function create(ctx) {
   const rand = rng(ctx.seed ?? 1234);
   const scene = stage.scene;
   const card = context !== 'case';
+
+  // The brass round the base mirrors the shop alone, which is lamplight: as
+  // brass it would be orange. Paler and quieter it looks like brass.
+  scene.traverse((o) => {
+    if (o.material?.name !== 'base_brass') return;
+    o.material.color.set('#cbd0bd');
+    o.material.envMapIntensity = 0.5;
+  });
 
   // ---------------------------------------------------------------- places
   const spot = spotsOf(data);
@@ -1372,7 +1382,34 @@ export async function create(ctx) {
     return false;
   }
 
+  // Who has the one full tag: the one pointed at, or followed; who has just
+  // crossed the line; else someone else every few seconds.
+  let pointed = null;
+  const turn = { who: null, left: 0, rand: rng(77) }; // (its own dice: the shoppers' stay as they fall)
+  const litNow = new Map();
+  function chooseLit(dt) {
+    turn.left -= dt;
+    const clear = (a) => a.visible && a.fade > 0.95 && !hiddenNow.get(a);
+    if (turn.who && !clear(turn.who)) turn.left = Math.min(turn.left, 0.3);
+    if (turn.left <= 0) {
+      const from = people.filter((a) => a !== turn.who && a.role === 'shopper' && clear(a));
+      turn.who = from.length ? from[Math.floor(turn.rand() * from.length)] : null;
+      turn.left = 4.5;
+    }
+    const crossing = show.line && people.find((a) => a.flash > 0.2);
+    lit = pointed?.pos && pointed.visible ? pointed : following?.visible ? following : crossing || turn.who;
+  }
+  let lit = null;
+  function litOf(a, dt) {
+    const x = litNow.get(a) ?? 0;
+    const to = a === lit ? 1 : 0;
+    const next = Math.abs(to - x) < 0.01 ? to : x + (to - x) * Math.min(1, dt * 9);
+    litNow.set(a, next);
+    return next;
+  }
+
   function drawPeople(dt) {
+    chooseLit(dt);
     const L = b.lines;
     detections = [];
     rings.begin();
@@ -1398,8 +1435,8 @@ export async function create(ctx) {
         const hidden = hiddenNow.get(a) ?? false;
         const id = a === intruder ? 'unknown' : recognised ? a.staffId : `ID ${String(a.track).padStart(2, '0')}`;
         const crossed = show.line && a.flash > 0.2 ? (a.flashIn ? ' · +1 in' : ' · +1 out') : '';
-        const tag = hidden ? `${id} · hidden` : recognised ? `staff · ${id}` : `person ${confidence(a.id, store.clock / 6).toFixed(2)} · ${id}${crossed}`;
-        detections.push({ x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade * (1 - giant.quiet) });
+        const tag = hidden ? `${recognised ? 'Staff ' : ''}${id} · hidden, still held` : recognised ? `Staff ${id}` : crossed ? `${id}${crossed}` : `${id} · ${confidence(a.id, store.clock / 6).toFixed(2)}`;
+        detections.push({ who: a, hidden, lit: litOf(a, dt), x, z, yaw: a.heading, height: 1.52 * s, color: inkOf(color), tag, dashed: hidden, alpha: a.fade * (1 - giant.quiet) });
       } else if (show.people) {
         rings.add(x, z, color, s, a.fade * (flagged && (show.security || show.zones) ? 0.85 + 0.15 * Math.sin(store.clock) : 1));
       }
@@ -1440,8 +1477,8 @@ export async function create(ctx) {
       const v = new Vector3();
       for (const m of mannequins) {
         m.o.getWorldPosition(v);
-        if (m.ended) detections.push({ x: v.x, z: v.z, yaw: 0, height: 1.55, color: INK.grey, tag: `ID ${m.id} · static_object · ended`, dashed: true, alpha: 0.8 });
-        else detections.push({ x: v.x, z: v.z, yaw: 0, height: 1.55, color: INK.turq, tag: `person ${(0.61 + (m.id % 5) * 0.03).toFixed(2)} · ID ${m.id} · still ${mmss(m.age)}`, alpha: 1 });
+        if (m.ended) detections.push({ x: v.x, z: v.z, yaw: 0, height: 1.55, color: INK.grey, tag: `ID ${m.id} · static object, ended`, dashed: true, alpha: 0.8, lit: pointed === m.o || (!card && m === mannequins[0]) ? 1 : 0 });
+        else detections.push({ x: v.x, z: v.z, yaw: 0, height: 1.55, color: INK.turq, tag: `ID ${m.id} · ${(0.61 + (m.id % 5) * 0.03).toFixed(2)} · still ${mmss(m.age)}`, alpha: 1, lit: pointed === m.o || (!card && m === mannequins[0]) ? 1 : 0 });
       }
     }
     if (show.track && ignoreZone && displayBox) {
@@ -2455,10 +2492,7 @@ export async function create(ctx) {
     /** The main view's detection boxes, drawn onto the frame after it lands. */
     draw2d(g, w, h, camera) {
       if (!show.boxes || !detections.length) return;
-      // On a small canvas (a phone's card) the tags say only who: the ID.
-      const small = (slot.css?.w ?? 1000) < 600;
-      const items = small ? detections.map((d) => ({ ...d, tag: d.tag.replace(/^(person [\d.]+|staff) · /, '').replace(/ · \+1 (in|out)$/, ' +1') })) : detections;
-      drawDetections(g, w, h, camera, items, { px: slot.css?.w ? w / slot.css.w : 1 });
+      drawMarks(g, w, h, camera, detections, { px: slot.css?.w ? w / slot.css.w : 1, clear: slot.rig?.stand ? BLOCK : undefined });
     },
     pickables: () => [...b.picks, ...clickables, ...lineHandles, ...zoneHandles, planHandle, ...people.filter((p) => p.visible).map((p) => p.proxy)].filter((o) => o.visible !== false),
     onDrag(phase, hit, ev, ray) {
@@ -2495,6 +2529,11 @@ export async function create(ctx) {
         else d.end();
       }
       placeHandles();
+    },
+    onHover(hit) {
+      let o = hit?.object;
+      while (o && !o.userData.agent && !o.userData.mannequin && o.parent) o = o.parent;
+      pointed = o?.userData.agent ?? (o?.userData.mannequin ? o : null);
     },
     onClick(hit) {
       // A camera, a mannequin: find the piece that was tagged (the hit may be a child).

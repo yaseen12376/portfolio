@@ -377,7 +377,7 @@ def tile_uvs(objs):
         me = o.data
         uv = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')
         mats = list(me.materials)
-        if not any(m and m.get('texture') for m in mats):
+        if o.get('own_uv') or not any(m and m.get('texture') for m in mats):      # (its own: it brings them)
             continue
         buf = np.zeros(len(me.loops) * 2, np.float32)
         uv.data.foreach_get('uv', buf)
@@ -961,6 +961,9 @@ def stage_draft(S, out, samples, res=(1600, 900)):
     sc.render.image_settings.file_format = 'PNG'
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.camera = camera_for(S, sc, res[0] / res[1], bounds, hull)
+    if hasattr(S, 'stand_camera'):      # (the page looks at it through a camera of its own)
+        sc.camera = S.stand_camera(sc)
+        sc.render.resolution_x, sc.render.resolution_y = (round(1.5 * x) for x in S.STAND['size'])
     sc.render.filepath = os.path.join(out, 'draft.png')
     bpy.ops.render.render(write_still=True)
     print('RENDERED draft')

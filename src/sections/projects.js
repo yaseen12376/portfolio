@@ -25,6 +25,7 @@ import { attach3d, sceneFor } from '../three/gate.js';
 import { initShelfJars } from './shelf-jars.js';
 import { initWorkCameo } from './work-cameo.js';
 import { initWorkLayers } from './work-layers.js';
+import { STAND, standOf } from './work-stands.js';
 
 const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen'];
 const word = (n) => WORDS[n] ?? String(n);
@@ -125,7 +126,7 @@ function tourMarkup(p) {
       const i = s.chapters.findIndex((c) => c.id === id);
       return i < 0
         ? ''
-        : `<li class="tour-step" data-chapter="${esc(id)}"><span class="tour-n num">${String(i + 1).padStart(2, '0')}</span><span class="tour-t">${esc(s.chapters[i].title)}</span><i class="tour-fill" aria-hidden="true"></i></li>`;
+        : `<li class="tour-step" data-chapter="${esc(id)}"><span class="tour-n num">${String(i + 1).padStart(2, '0')}</span><span class="tour-t" data-brief="${esc(s.chapters[i].brief ?? s.chapters[i].title)}">${esc(s.chapters[i].title)}</span><i class="tour-fill" aria-hidden="true"></i></li>`;
     })
     .join('');
   if (!steps) return '';
@@ -140,14 +141,20 @@ function tourMarkup(p) {
     </div>`;
 }
 
+// On a stand the name is as large as the room allows, and what follows its colon stands under it.
+const titleMarkup = (p) => {
+  const [head, ...rest] = p.title.split(':');
+  return rest.length && standOf(p.id) ? `${esc(head)}<span class="stage-rest"><span class="sr-only">:</span>${esc(rest.join(':'))}</span>` : esc(p.title);
+};
+
 function stageMarkup(p, i) {
   return `
     <article class="stage${i === 0 ? ' flagship' : ''}${i % 2 ? ' is-flipped' : ''}" data-id="${esc(p.id)}" aria-labelledby="stage-${esc(p.id)}">
-      ${i ? `<div class="stage-hall" aria-hidden="true"><img src="${esc(asset('/him/about/room/back.webp'))}" alt="" loading="lazy" decoding="async" /></div>` : ''}
+      ${i && !standOf(p.id) ? `<div class="stage-hall" aria-hidden="true"><img src="${esc(asset('/him/about/room/back.webp'))}" alt="" loading="lazy" decoding="async" /></div>` : ''}
       <div class="stage-inner">
         <div class="stage-text">
           ${metaMarkup(p, { role: true })}
-          <h3 class="proj-title stage-title" id="stage-${esc(p.id)}">${esc(p.title)}</h3>
+          <h3 class="proj-title stage-title" id="stage-${esc(p.id)}">${titleMarkup(p)}</h3>
           <p class="proj-blurb">${esc(p.short)}</p>
           <div class="metrics">${liveMetrics(p).slice(0, 3).map(metricMarkup).join('')}</div>
           ${tourMarkup(p)}
@@ -398,14 +405,15 @@ export function initProjects({ reduced, tier }) {
     const p = projects.find((x) => x.id === stage.dataset.id);
     if (!media || !p) return;
     // He stands over this one (desktop), once it is live; and it stands in a room.
-    const layered = p.id === 'retail-analytics';
-    const cameo = layered ? initWorkCameo(stage, media) : null;
+    const on = standOf(p.id);
+    const cameo = on ? initWorkCameo(stage, media, on) : null;
     if (cameo) signal.addEventListener('abort', () => cameo.destroy(), { once: true });
-    const room = layered ? initWorkLayers(stage, media, { signal }) : null;
+    const room = on ? initWorkLayers(stage, media, on, { signal }) : null;
     const h = attach3d(media, p, {
       context: 'stage',
       clear: true,
-      whole: !layered,
+      whole: !on,
+      stand: on ? () => (STAND.matches ? on.stand : null) : undefined,
       tier,
       onOpen: openCase(p.id),
       onLive: (slot) => {

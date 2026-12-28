@@ -51,7 +51,7 @@ def settle(rig, R, p, s, at, H, pose, tip, pole, keep=FIRM, elbow=0.55, steps=30
         Rq, q = R.copy(), p.copy(); rig.limb(Rq, q, s, 'arm', t, pl, Hn); return Rq, q, t
 
     def cost(x):
-        Rq, q, t = pose_of(x); g = angles(rig, Rq, q, s); o = [x[:, :3] @ keep if keep.ndim == 2 else x[:, :3] * keep, elbow * x[:, 3:]]; mid_, lo_ = zip(*easy.values()); o += [0.30 * (g[:, :3] - mid_) / lo_, over(g) / 4.0]; el = q[:, L]
+        Rq, q, t = pose_of(x); g = angles(rig, Rq, q, s); o = [x[:, :3] @ keep if keep.shape == (3, 3) else x[:, :3] * keep, elbow * x[:, 3:]]; mid_, lo_ = zip(*easy.values()); o += [0.30 * (g[:, :3] - mid_) / lo_, over(g) / 4.0]; el = q[:, L]
         o += [np.maximum(((el - a0) * up).sum(-1, keepdims=True) + 0.02, 0) * 12, np.maximum(0.085 - ((el - mid) * side).sum(-1, keepdims=True), 0) * 14, np.linalg.norm(q[:, W] - t, axis=-1, keepdims=True) * 25]      # the elbow below the shoulder, and outside his ribs; the hand arrives
         return np.concatenate(o, 1)
 
@@ -66,6 +66,7 @@ def settle(rig, R, p, s, at, H, pose, tip, pole, keep=FIRM, elbow=0.55, steps=30
 
 def relax(rig, R, root, s, touch=None, held=None, turnin=None, lag=0.07, fps=30, keep=(0.8, 0.8, 0.8), smooth=2.0, elbow=0.55):
     """A whole act's arm, eased. touch (F, 3): what of the hand must stay where it is (from the wrist, as the hand is at rest), held (F,) 0..1: how much it must;
+    keep: how firmly it holds the turn asked for, once or per frame (F, 3);
     where nothing holds it the hand trails the forearm by `lag` seconds and turns in by `turnin` degrees, as a loose hand does."""
     F = len(R); W, L = IX['hand.' + s], IX['loarm.' + s]; p = rig.fk(R, root); held = np.zeros(F) if held is None else np.asarray(held, float); H = R[:, W].copy(); at = p[:, W].copy(); f = np.arange(F, dtype=float)
     if touch is not None:

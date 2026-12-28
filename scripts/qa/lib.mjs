@@ -116,11 +116,12 @@ export async function framePNG(page) {
 /**
  * Whether an address is part of what a diorama or a live jar costs: its scene
  * files and the three.js code. Not the gate and its clock (plain code, part of
- * the entry by design) and not the posters, the stills everyone gets.
+ * the entry by design), not where each model stands (a few numbers the page's
+ * layout needs, part of the entry too) and not the posters, the stills everyone gets.
  */
 export function is3d(url) {
   const path = new URL(url).pathname;
-  if (/\/src\/three\/(gate|pace)\.js$|\/(poster[^/]*|stage)\.webp$/.test(path)) return false;
+  if (/\/src\/three\/((gate|pace)\.js|scenes\/[a-z]+-stand\.json)$|\/(poster[^/]*|stage)\.webp$/.test(path)) return false;
   // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
   return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
 }

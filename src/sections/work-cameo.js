@@ -1,15 +1,16 @@
 /**
- * Work: he stands over the Retail store like an architect over his model, a
- * hand on its roof, and watches it run.
+ * Work: he stands over a model like the architect over his, a hand on its roof,
+ * and watches it run. Three models have him (work-stands.js), each in a pose and
+ * with an act of its own; what follows is told of the first, the Retail store.
  *
  * ── How he is drawn ─────────────────────────────────────────────────────
- * Pre-rendered on a transparent film from the diorama's own home view
+ * Pre-rendered on a transparent film from the diorama's own view
  * (scripts/blender/character/anim/acts/work.py), the store standing in the render
  * as a shadow catcher: what the building hides of him is already cut away,
- * and his shadow on its roof is in the picture. So he only lines up while the
- * diorama stays on that view: while he is here its camera is held
- * (camera-rig.js setHeld). The chapters still play their overlays; the close-ups and
- * turning it by hand are in the case study.
+ * and his shadow on its roof is in the picture. He, the store and the hall
+ * have one camera (scenes/retail-stand.json), and it stays where it is. The
+ * chapters still play their overlays; the close-ups and turning it by hand are
+ * in the case study.
  *
  * ── What he does ────────────────────────────────────────────────────────
  * Three moves that all start and end on one frame, chained by the shared
@@ -42,24 +43,23 @@ import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { brain } from '../character/brain.js';
 import { addSpot } from '../character/spots.js';
 import { ClipPlayer } from '../character/clip-player.js';
-
-const BASE = '/him/work/';
-const WIDE = '(min-width: 900px)';
-
-// What he does when the store turns to a chapter.
-const FOR_CHAPTER = { line: 'door' };
+import { STAND } from './work-stands.js';
 
 // Seconds before a move may come again by itself.
 const REST = { you: 20, door: 16 };
 const GREET = 5; // the first glance up: not before he has been here this long
 const SPILL = 1.1; // a move may run this far into the next chapter
 const CROSS = 6; // the act waits this long for a shopper to cross the line, then starts anyway
+const ASKED = 2; // (and this long when the visitor pressed the plate: something has to come of it)
 const STILL = 1500; // ms each still of the act is held (reduced motion)
 
-/** @returns {{ live(slot), pause(on), destroy() } | null} */
-export function initWorkCameo(stage, media) {
+/**
+ * @param on  its stand (work-stands.js)
+ * @returns {{ live(slot), pause(on), destroy() } | null}
+ */
+export function initWorkCameo(stage, media, on) {
   if (isCoarsePointer() || motionLevel() === 'off') return null;
-  const cameo = new WorkCameo(stage, media);
+  const cameo = new WorkCameo(stage, media, on);
   cameo.ready = cameo.load().catch((err) => {
     console.warn('[work-cameo]', err);
     cameo.destroy();
@@ -68,16 +68,18 @@ export function initWorkCameo(stage, media) {
 }
 
 class WorkCameo {
-  constructor(stage, media) {
+  constructor(stage, media, on) {
     this.stage = stage;
     this.media = media;
+    this.on = on;
+    this.delight = `${on.name}-act`;
     this.abort = new AbortController();
-    this.mq = matchMedia(WIDE);
+    this.mq = STAND;
     this.did = {}; // when each move was last done (s)
   }
 
   async load() {
-    const M = await fetch(asset(`${BASE}manifest.json`), { signal: this.abort.signal }).then((r) => {
+    const M = await fetch(asset(`${this.on.him}manifest.json`), { signal: this.abort.signal }).then((r) => {
       if (!r.ok) throw new Error(`manifest: ${r.status}`);
       return r.json();
     });
@@ -85,17 +87,17 @@ class WorkCameo {
     this.fig = document.createElement('div');
     this.fig.className = 'wk-fig';
     this.fig.setAttribute('aria-hidden', 'true');
-    // His box on the diorama's square, in fractions of it: it scales with it.
+    // His box on the diorama's own, in fractions of it: it scales with it.
     // The act's is bigger (he reaches over the store): the canvas holds both.
     const parts = [M, M.act].filter(Boolean);
-    const side = M.size[0] / M.box[2]; // the square, in the frames' pixels
+    const side = [M.size[0] / M.box[2], M.size[1] / M.box[3]]; // the diorama's box, in the frames' pixels
     const low = (i) => Math.min(...parts.map((p) => p.box[i]));
     const high = (i) => Math.max(...parts.map((p) => p.box[i] + p.box[i + 2]));
     const box = [low(0), low(1), high(0) - low(0), high(1) - low(1)];
-    const at = (p) => [Math.round((p.box[0] - box[0]) * side), Math.round((p.box[1] - box[1]) * side)];
+    const at = (p) => [Math.round((p.box[0] - box[0]) * side[0]), Math.round((p.box[1] - box[1]) * side[1])];
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(box[2] * side);
-    canvas.height = Math.round(box[3] * side);
+    canvas.width = Math.round(box[2] * side[0]);
+    canvas.height = Math.round(box[3] * side[1]);
     this.fig.append(canvas);
     place(this.fig, box);
     // Inside the diorama's box, between its picture and its labels (a label
@@ -107,7 +109,7 @@ class WorkCameo {
     if (M.act) clips.act = { n: M.act.n, at: at(M.act), events: M.act.events };
     this.him = M.act ? this.button(M.box) : null;
     this.player = new ClipPlayer({
-      base: BASE,
+      base: this.on.him,
       canvas,
       fps: M.fps,
       clips,
@@ -120,7 +122,7 @@ class WorkCameo {
         else this.store?.cue(name === 'cut' ? 'start' : name);
       },
     });
-    if (import.meta.env.DEV) (window.__cameos ||= {}).work = this.player;
+    if (import.meta.env.DEV) (window.__cameos ||= {})[this.on.name] = this.player;
     this.player.bouts('floor', {
       pick: (b) => this.pick(b),
       entry: Object.fromEntries(Object.entries(M.bouts).map(([b, { entry }]) => [b, entry])),
@@ -129,7 +131,7 @@ class WorkCameo {
     this.media.parentElement.addEventListener('pointermove', (e) => this.near(e), sig);
     this.mq.addEventListener('change', () => this.apply(), sig);
     this.offMotion = onMotionChange(() => this.apply());
-    this.offSpot = addSpot('work', { frame: 'fourteen seconds', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
+    this.offSpot = addSpot(this.on.name, { frame: 'fourteen seconds', spot: () => this.spot(), hit: (x, y) => this.hit(x, y) });
   }
 
   /** The store is live (again, after a lost context): he takes his place on it. */
@@ -141,7 +143,10 @@ class WorkCameo {
     this.offChapters = slot.chapters?.on((type, data) => {
       if (type === 'chapter') this.chapter(data.id, data.picked);
     });
-    if (this.store) this.store.keepsDoor = true;
+    if (this.store) {
+      this.store.attended = true;
+      this.store.learn?.(this.M);
+    }
     this.offCross = this.store?.onCross(() => this.waiting && this.begin());
     // Nothing is fetched for a visitor who never gets this far: his first
     // frame comes now, the rest behind it.
@@ -214,10 +219,10 @@ class WorkCameo {
 
   // The store turned to a chapter: its move, from the next frame that allows it.
   chapter(id, picked) {
-    this.due = FOR_CHAPTER[id];
+    this.due = this.on.moves[id];
     if (this.acting) return;
     this.awaitCross(false);
-    if (id === 'line' && this.mayAct && this.inSight && brain.mayDelight('work-act', { asked: picked })) {
+    if (id === this.on.act && this.mayAct && this.inSight && brain.mayDelight(this.delight, { asked: picked })) {
       this.picked = picked;
       this.awaitCross(true);
       return;
@@ -226,13 +231,14 @@ class WorkCameo {
   }
 
   // --------------------------------------------------- for what he says
-  /** The air to the left of his head, while he only leans. */
+  /** The air beside his head, while he only leans. */
   spot() {
     if (!this.him || this.him.hidden || this.acting || !this.stage.classList.contains('has-cameo')) return null;
     const b = this.him.getBoundingClientRect();
     const m = this.media.getBoundingClientRect();
     if (b.bottom < 0 || b.top > innerHeight) return null;
-    return { host: this.media, x: b.left - m.left + 0.18 * b.width, y: b.top - m.top + 0.34 * b.height, side: 'left' };
+    const side = this.on.flipped ? 'right' : 'left'; // (the free one)
+    return { host: this.media, x: b.left - m.left + (this.on.flipped ? 0.82 : 0.18) * b.width, y: b.top - m.top + 0.34 * b.height, side };
   }
 
   hit(x, y) {
@@ -261,12 +267,12 @@ class WorkCameo {
     b.type = 'button';
     b.className = 'wk-him';
     b.hidden = true;
-    b.setAttribute('aria-label', 'Watch him test the counter');
+    b.setAttribute('aria-label', this.on.ask);
     place(b, [x + w * 0.1, y + h * 0.08, w * 0.82, h * 0.52]);
     b.addEventListener('click', (e) => {
       e.stopPropagation(); // the diorama around him opens the case study
       if (this.acting || !this.store || this.paused || !this.stage.classList.contains('has-cameo')) return;
-      brain.delight('work-act', { asked: true, repeat: true });
+      brain.delight(this.delight, { asked: true, repeat: true });
       this.act();
     });
     this.media.append(b);
@@ -276,7 +282,7 @@ class WorkCameo {
   // "Line counting" opened: he starts when someone crosses, or soon.
   awaitCross(on) {
     clearTimeout(this.waiting);
-    this.waiting = on ? setTimeout(() => this.begin(), CROSS * 1000) : 0;
+    this.waiting = on ? setTimeout(() => this.begin(), (this.picked ? ASKED : CROSS) * 1000) : 0;
     if (on) {
       this.slot.chapters?.holdTour(true);
       this.store.expect();
@@ -284,7 +290,7 @@ class WorkCameo {
   }
 
   begin() {
-    if (this.mayAct && this.inSight && brain.delight('work-act', { asked: this.picked })) this.act();
+    if (this.mayAct && this.inSight && brain.delight(this.delight, { asked: this.picked })) this.act();
     else this.awaitCross(false);
   }
 
@@ -294,7 +300,7 @@ class WorkCameo {
     this.awaitCross(false);
     const ch = this.slot.chapters;
     ch?.holdTour(true);
-    if (ch?.current?.id !== 'line') ch?.go('line');
+    if (ch?.current?.id !== this.on.act) ch?.go(this.on.act);
     this.him.setAttribute('aria-disabled', 'true');
     if (this.player.hold) this.stills();
     else this.player.swap('act', { then: { clip: 'floor', k: 0 } });

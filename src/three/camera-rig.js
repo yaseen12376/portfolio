@@ -16,7 +16,11 @@
  *  - Whole: a shot turns the diorama and comes no closer, so none of it leaves
  *    the picture (on a stage, where there is no box round it to cut it off).
  *  - Held: the home view and nothing else, while something drawn for that one
- *    view stands in the picture (he leans on the Retail store in Work).
+ *    view stands in the picture.
+ *  - Stand: one camera while it is on, given whole: where it is, which way it looks
+ *    (level) and where on the canvas that is. Its lens is shifted, as for a
+ *    picture of a building, so what it looks down on stays upright. (The Retail
+ *    store in Work: he and the hall were drawn through the same one.)
  */
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 
@@ -82,6 +86,8 @@ function spring(state, target, k, dt) {
 
 const sp = (x = 0) => ({ x, v: 0 });
 
+const [NEAR, FAR] = [0.05, 200];
+
 export class CameraRig {
   /**
    * @param {{ bounds, dir, fov, margin? }} view  from scene.json
@@ -90,13 +96,15 @@ export class CameraRig {
    */
   constructor(view, { maxYaw = 0.6, maxPitch = 0.18, parallax = 0.05, insets = NONE, fixed = false, pull = 1, whole = false } = {}) {
     this.view = view;
+    this.stand = null;
+    this.kept = false;
     this.whole = whole;
     // A piece's view is its render camera's, exactly (view.target, distance
     // and frame height): no fitting, so the live jar sits where the poster's
     // does. A box narrower than square keeps the frame's width instead.
     this.fixed = fixed && !!view.frame;
     this.pull = pull;
-    this.camera = new PerspectiveCamera(view.fov, 1, 0.05, 200);
+    this.camera = new PerspectiveCamera(view.fov, 1, NEAR, FAR);
     this.camera.layers.enable(1); // overlays (overlays/lines.js OVERLAY_LAYER)
     this.home = { target: new Vector3(), distance: 1 };
     this.insets = { ...NONE, ...insets };
@@ -122,6 +130,7 @@ export class CameraRig {
     this.home.target.copy(target);
     this.home.distance = distance;
     const c = this.camera;
+    if (this.stand) return this.takeStand(aspect);
     c.aspect = aspect;
     const { t, r, b, l } = this.insets;
     if (t || r || b || l) {
@@ -136,6 +145,27 @@ export class CameraRig {
       });
     }
     this.apply();
+  }
+
+  /** The whole of its picture in a canvas of any shape, on its floor. */
+  takeStand(aspect) {
+    const { eye, ahead, lens, axis, size } = this.stand;
+    const c = this.camera;
+    const w = Math.max(size[0], size[1] * aspect);
+    const h = Math.max(size[1], size[0] / aspect);
+    const x = axis[0] + (w - size[0]) / 2;
+    const y = axis[1] + h - size[1];
+    // A picture with the axis in its middle, of which the canvas is a part.
+    const hw = Math.max(Math.abs(x), Math.abs(w - x));
+    const hh = Math.max(Math.abs(y), Math.abs(h - y));
+    c.near = 6;
+    c.far = 90;
+    c.fov = MathUtils.radToDeg(2 * Math.atan(hh / lens));
+    c.aspect = hw / hh;
+    c.setViewOffset(2 * hw, 2 * hh, hw - x, hh - y, w, h);
+    c.position.set(...eye);
+    c.lookAt(eye[0] + ahead[0], eye[1] + ahead[1], eye[2] + ahead[2]);
+    c.updateMatrixWorld();
   }
 
   /** Look from `pull` times as far, from now on. */
@@ -167,11 +197,29 @@ export class CameraRig {
    * taken up again.
    */
   setHeld(on) {
-    if (!!on === !!this.held) return;
-    this.held = !!on;
+    if (!!on === this.kept) return;
+    this.kept = !!on;
     this.hover.x = this.hover.y = 0;
     this.drag = null;
-    this.takeShot(on ? null : this.asked);
+    this.takeShot(this.held ? null : this.asked);
+  }
+
+  get held() {
+    return this.kept || !!this.stand;
+  }
+
+  /**
+   * Take the stand, or leave it (null).
+   * @param {{ eye, ahead, lens, axis: [number, number], size: [number, number] } | null} stand
+   *   on a canvas of `size` px: how long the lens is, and where the point it looks at lies (scenes/retail-stand.json)
+   */
+  setStand(stand) {
+    if (stand === this.stand) return;
+    this.stand = stand;
+    this.hover.x = this.hover.y = 0;
+    this.takeShot(this.held ? null : this.asked);
+    if (!stand) Object.assign(this.camera, { fov: this.view.fov, near: NEAR, far: FAR });
+    this.frame(this.aspect, true);
   }
 
   takeShot(s) {
@@ -254,6 +302,7 @@ export class CameraRig {
 
   /** On the home view and at rest there, to well under a pixel. */
   get atHome() {
+    if (this.stand) return true;
     const t = this.home.target;
     const off = Math.abs(this.yaw.x) + Math.abs(this.pitch.x) + Math.abs(this.zoom.x - 1) + this.focus.reduce((a, s, i) => a + Math.abs(s.x - t.getComponent(i)), 0);
     return !this.shot.target && off < 1e-3;
@@ -261,11 +310,13 @@ export class CameraRig {
 
   /** True while anything is still moving. */
   get moving() {
+    if (this.stand) return false;
     const v = Math.abs(this.yaw.v) + Math.abs(this.pitch.v) + Math.abs(this.zoom.v) + this.focus.reduce((a, s) => a + Math.abs(s.v), 0);
     return v > 1e-4 || !!this.drag;
   }
 
   update(dt) {
+    if (this.stand) return;
     const p = this.limits.parallax;
     const dragging = !!this.drag;
     const ty = this.want.yaw + (dragging ? 0 : this.hover.x * p);
@@ -279,6 +330,7 @@ export class CameraRig {
   }
 
   apply() {
+    if (this.stand) return;
     const dir = this.dir.clone().applyAxisAngle(UP, this.yaw.x);
     const right = dir.clone().cross(UP).normalize();
     dir.applyAxisAngle(right, this.pitch.x);

@@ -271,7 +271,7 @@ const readStage = (id) =>
       held: !!tour?.classList.contains('is-held'),
       order: [...(stage?.querySelectorAll('.tour-step') ?? [])].map((li) => li.dataset.chapter),
       buttons: stage?.querySelectorAll('.tour-btn').length ?? 0,
-      small: [...(stage?.querySelectorAll('.tour-btn, .tour-hold') ?? [])].filter((b) => !b.hidden && b.offsetHeight < 44).map((b) => b.textContent.trim()),
+      small: [...(stage?.querySelectorAll('.tour-btn, .tour-hold') ?? [])].filter((b) => !b.hidden && Math.max(b.offsetHeight, parseFloat(getComputedStyle(b, '::before').height) || 0) < 43.9).map((b) => b.textContent.trim()), // (a brass plate's reach is its ::before)
       shown: on?.parentElement.dataset.chapter ?? null,
       p: Number(on?.parentElement.style.getPropertyValue('--p') || 0),
       scene: slot?.chapters?.current?.id ?? null,
@@ -281,6 +281,7 @@ const readStage = (id) =>
     };
   }, stageOf(id));
 
+const HIS = ['line', 'ppe', 'safety']; // (src/sections/work-stands.js)
 async function stepper(id) {
   await scrollTo(stageOf(id), 0);
   await page.waitForFunction((s) => document.querySelector(`${s} .tour.is-live`), stageOf(id), { timeout: 5000 }).catch(() => {});
@@ -290,8 +291,10 @@ async function stepper(id) {
   check(`${id}: stepper controls are at least 44 px`, a.small.length === 0, a.small.join(', '));
   if (!a.live || a.order.length < 2) return;
 
-  // A click on another step takes the diorama there, and its bar fills.
-  const next = a.order[(a.order.indexOf(a.shown) + 1) % a.order.length];
+  // A click on another step takes the diorama there, and its bar fills. (Not the step he has an act for:
+  // there the tour waits for him, src/sections/work-cameo.js.)
+  const from = a.order.indexOf(a.shown);
+  const next = [...a.order.slice(from + 1), ...a.order.slice(0, from)].find((c) => !HIS.includes(c));
   const t = await target(`${stageOf(id)} .tour-step[data-chapter="${next}"] .tour-btn`);
   await page.mouse.click(t.x, t.y);
   await page.waitForTimeout(400);
@@ -447,11 +450,13 @@ async function cases() {
     await page.waitForFunction((s) => document.querySelector(s)?.dataset['3d'] === 'live', media, { timeout: 12000 }).catch(() => {});
     const b = await page.$eval(media, (e) => {
       const r = e.getBoundingClientRect();
-      return { x: r.left, y: r.top };
+      // (its corner, or the first place along its top that no words of the page lie over)
+      const clear = [20, 0.25 * r.width, 0.4 * r.width, 0.55 * r.width].find((x) => e.contains(document.elementFromPoint(r.left + x, r.top + 20)));
+      return { x: r.left + (clear ?? 20), y: r.top + 20 };
     });
     const tourAt = await page.evaluate((q) => [...window.__three.slots].find((x) => x.media === document.querySelector(q) && x.opts.context === 'stage')?.chapters?.current?.id, media);
     // The backdrop, clear of the diorama itself.
-    await page.mouse.click(b.x + 20, b.y + 20);
+    await page.mouse.click(b.x, b.y);
     if (!(await caseOpen(page, id))) {
       unopened.push(`${id} #${i + 1}`);
       return;

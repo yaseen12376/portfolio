@@ -494,12 +494,18 @@ export class ClipPlayer {
     const under = this.fade && this.from ? this.bitmaps.get(id(this.from.clip, this.from.k)) : null;
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // the crossfade: the loop's frame whole, the cut's over it fading in
-    // (both partly transparent would thin him out half way)
-    if (under) ctx.drawImage(under, ...(this.clips[this.from.clip].at ?? ORIGIN));
-    ctx.globalAlpha = this.fade ? 1 - this.fade / (this.fadeN + 1) : 1;
+    // the crossfade: the loop's frame goes as the cut's comes, the two added
+    // up (laid over each other they would thin him out half way)
+    const a = under ? 1 - this.fade / (this.fadeN + 1) : 1;
+    if (under) {
+      ctx.globalAlpha = 1 - a;
+      ctx.drawImage(under, ...(this.clips[this.from.clip].at ?? ORIGIN));
+      ctx.globalCompositeOperation = 'lighter';
+    }
+    ctx.globalAlpha = a;
     ctx.drawImage(bm, ...(this.clips[clip].at ?? ORIGIN));
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     if (this.over) {
       const o = this.over.ctx;
       const [x, y, w, h] = this.over.at;

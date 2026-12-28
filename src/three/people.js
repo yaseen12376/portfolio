@@ -175,6 +175,7 @@ const boneName = (n) => n.replace(/[[\].:/]/g, '').replace(/\s/g, '_');
 export function makeFigure(people, entry, paths) {
   const root = cloneSkinned(people.gltf.scene);
   const material = paletteMaterial(entry.outfit ?? {});
+  material.userData.fades = true; // (setFade() below; made ready for by prepare.js)
   const [bodyName, extra] = String(entry.body).split('+');
   const vestName = extra === 'vest' ? `vest_${bodyName.split('_')[1]}` : null;
   const rigid = people.meta.attachments ?? {};

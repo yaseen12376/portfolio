@@ -11,11 +11,11 @@ import sharp from 'sharp';
 import { ROOT } from './lib/blender.mjs';
 import { studio } from './lib/jar-film.mjs';
 
-const [W, H] = [1560, 1200]; // (style.css: 1.3 : 1)
+const [W, H] = [1748, 1088]; // (twice the canvas of a stand: src/three/scenes/*-stand.json)
 const ids = process.argv.slice(2);
 
 await studio(async (_, bench) => {
-  for (const id of ids.length ? ids : ['constructsafe', 'finmind']) {
+  for (const id of ids.length ? ids : ['retail-analytics', 'constructsafe', 'finmind']) {
     const page = await bench(`id=${id}&clear&w=${W}&h=${H}&seed=1`, W, H);
     // (Its people have set off, and nothing is written over them yet.)
     const png = await page.evaluate(() => {

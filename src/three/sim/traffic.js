@@ -105,10 +105,13 @@ export class Traffic {
       if (!yieldable) return this.wait(a, st, now);
       for (const h of blocking) this.drop(h);
     }
-    // Someone who has been waiting a while goes before a newcomer in the other direction.
+    // Someone who has been waiting a while goes before a newcomer in the other direction
+    // (and of two who wait for each other, the one who has waited longer).
     if (!inside) {
+      const mine = this.waits.get(a)?.since ?? Infinity;
       for (const [w, q] of this.waits) {
-        if (w !== a && w.visible && now - q.since > PATIENCE && this.clash({ a: w, st: q.st }, a, st)) return this.wait(a, st, now);
+        const before = q.since < mine || (q.since === mine && w.id < a.id);
+        if (w !== a && w.visible && before && now - q.since > PATIENCE && this.clash({ a: w, st: q.st }, a, st)) return this.wait(a, st, now);
       }
     }
     this.waits.delete(a);

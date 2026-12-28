@@ -117,3 +117,82 @@ export function drawDetections(g, w, h, camera, items, { px = 1 } = {}) {
   }
   g.restore();
 }
+
+/** The corners of a box alone, each `len` long, in one path. */
+function corners(g, x, y, w, h, len) {
+  g.beginPath();
+  for (const [cx, sx] of [[x, 1], [x + w, -1]]) {
+    for (const [cy, sy] of [[y, 1], [y + h, -1]]) {
+      g.moveTo(cx + sx * len, cy);
+      g.lineTo(cx, cy);
+      g.lineTo(cx, cy + sy * len);
+    }
+  }
+}
+
+/**
+ * Draw detections quietly: corner marks round everyone, and one full tag, on
+ * whoever is `lit` (0..1, so it can come and go). In a full room a tag on
+ * everyone hides the room, and half the tags.
+ * @param {(Parameters<typeof drawDetections>[4][number] & { lit?: number })[]} items
+ * @param {{ px?: number, clear?: { x, z, halfW, halfD, height } }} [opts] clear: a block no tag may lie on (something of the page stands before
+ *   it): a tag goes under its shopper there, and fades from one place to the other
+ */
+export function drawMarks(g, w, h, camera, items, { px = 1, clear } = {}) {
+  const seen = [];
+  for (const it of items) {
+    const b = projectBox(camera, it.x, it.z, it.yaw, it.height, it.halfW, it.halfD, it.base ?? 0);
+    if (!b.front || b.x1 < -1 || b.x0 > 1 || b.y1 < -1 || b.y0 > 1) continue;
+    seen.push({ it, x: ((b.x0 + 1) / 2) * w, y: ((1 - b.y1) / 2) * h, bw: ((b.x1 - b.x0) / 2) * w, bh: ((b.y1 - b.y0) / 2) * h, lit: it.lit ?? 0, depth: b.depth });
+  }
+  seen.sort((p, q) => p.lit - q.lit || q.depth - p.depth);
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const { it, x, y, bw, bh, lit } of seen) {
+    const a = it.alpha ?? 1;
+    const out = 2.5 * px * lit;
+    g.strokeStyle = it.color;
+    g.lineWidth = (1.15 + 0.95 * lit) * px;
+    g.globalAlpha = a * ((it.dashed ? 0.26 : 0.55) + 0.45 * lit);
+    // (A box ends where the picture does, as a detector's own.)
+    const top = Math.max(y - out, 3 * px);
+    corners(g, x - out, top, bw + 2 * out, y + bh + out - top, Math.min(bw, bh) * (0.2 + 0.1 * lit));
+    g.stroke();
+  }
+  g.font = `500 ${11.5 * px}px ${MONO}`;
+  g.textBaseline = 'middle';
+  const had = [];
+  const c = clear && projectBox(camera, clear.x, clear.z, 0, clear.height, clear.halfW, clear.halfD, 0);
+  const no = c && [((c.x0 + 1) / 2) * w, ((1 - c.y1) / 2) * h, ((c.x1 + 1) / 2) * w, ((1 - c.y0) / 2) * h];
+  for (const { it, x, y, bw, bh, lit } of seen.reverse()) {
+    if (lit < 0.02 || !it.tag) continue;
+    const tall = 24 * px;
+    const wide = g.measureText(it.tag).width + 31 * px;
+    const edge = 6 * px;
+    // (All of it in the picture: moved in from the sides, and under its box where there is no room over it.)
+    const tx = Math.min(Math.max(x + bw / 2 - wide / 2, edge), w - wide - edge);
+    const over = y - tall - 9 * px;
+    const gap = no ? Math.max(no[0] - tx - wide, tx - no[2], no[1] - over - tall, over - no[3]) : Infinity;
+    let ty = (over >= edge && gap > 0 ? over : Math.min(y + bh + 9 * px, h - tall - edge)) + (1 - lit) * 4 * px;
+    const on = had.find((q) => tx < q.x + q.wide + edge && tx + wide + edge > q.x && ty < q.y + tall && ty + tall > q.y);
+    if (on) ty = on.y - tall - 4 * px;
+    had.push({ x: tx, y: ty, wide });
+    g.globalAlpha = (it.alpha ?? 1) * lit * Math.min(1, Math.abs(gap) / (12 * px));
+    g.beginPath();
+    if (g.roundRect) g.roundRect(tx, ty, wide, tall, tall / 2);
+    else g.rect(tx, ty, wide, tall);
+    g.fillStyle = 'rgb(9 9 14 / 0.86)';
+    g.fill();
+    g.lineWidth = px;
+    g.strokeStyle = it.color;
+    g.stroke();
+    g.beginPath();
+    g.arc(tx + 13 * px, ty + tall / 2, 3 * px, 0, 7);
+    g.fillStyle = it.color;
+    g.fill();
+    g.fillStyle = '#f4f2fa';
+    g.fillText(it.tag, tx + 21 * px, ty + tall / 2 + 0.5 * px);
+  }
+  g.restore();
+}

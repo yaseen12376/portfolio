@@ -80,7 +80,8 @@ export function floorPointOn(b, ray) {
 /**
  * Somewhere to wait a moment out of everyone's way: open floor 1.5 to 2.5 m
  * off, inside `within` (a polygon, if given), not in a walk-through district,
- * clear of every station and of other people. Null if there's nowhere.
+ * clear of every station and of other people, and a few steps away on foot (not
+ * behind a wall). Null if there's nowhere.
  */
 export function asideFrom(a, { rand, grid, districts, people, within = null }) {
   const all = [...districts.keyOf.values()].map(({ s: q }) => q);
@@ -92,6 +93,10 @@ export function asideFrom(a, { rand, grid, districts, people, within = null }) {
     if (!grid.free(x, z) || districts.of(x, z)?.walkThrough || (within && !inPoly(x, z, within))) continue;
     if (all.some((q) => Math.hypot(q.x - x, q.z - z) < 1.1)) continue;
     if (people.some((p) => p !== a && p.visible && Math.hypot(p.pos.x - x, p.pos.y - z) < 1)) continue;
+    if (!grid.los(a.pos.x, a.pos.y, x, z)) {
+      const way = grid.path([a.pos.x, a.pos.y], [x, z]);
+      if (!way || way.reduce((d, p, i) => (i ? d + Math.hypot(p[0] - way[i - 1][0], p[1] - way[i - 1][1]) : 0), 0) > 4) continue;
+    }
     return { x, z };
   }
   return null;

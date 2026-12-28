@@ -21,6 +21,13 @@ const drawn = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 /** Closed meanwhile (slot.js): nobody will see it. */
 const closed = (scene) => !scene.children.length || !!scene.userData.closing;
 const materials = (o) => [o.material].flat().filter(Boolean);
+/** Solid now, but it will fade (a person who leaves: people.js): see-through it takes another shader, first needed in mid-scene. */
+const fades = (o) => !!o.material?.userData?.fades && !o.material.transparent;
+function seeThrough({ material }, f) {
+  Object.assign(material, { transparent: true, needsUpdate: true });
+  f();
+  Object.assign(material, { transparent: false, needsUpdate: true });
+}
 
 /**
  * Ask for the shaders of what `camera` sees of `things`, to be drawn into
@@ -50,11 +57,19 @@ function drawingInto(renderer, target, f) {
 async function orderScene(renderer, into, scene, camera) {
   const things = [];
   scene.traverse((o) => drawn(o) && things.push(o));
+  // (To three it is a scene of its own: just this, not what hangs on it.)
+  const ask = (o) => order(renderer, into(), { traverse: (f) => f(o), traverseVisible() {} }, camera, scene);
+  const faded = new Set();
   for (const o of things) {
     await breathe();
     if (closed(scene)) return;
-    // (To three it is a scene of its own: just this, not what hangs on it.)
-    order(renderer, into(), { traverse: (f) => f(o), traverseVisible() {} }, camera, scene);
+    ask(o);
+    if (!fades(o)) continue;
+    const { id } = renderer.properties.get(o.material).currentProgram;
+    if (faded.has(id)) continue;
+    faded.add(id);
+    seeThrough(o, () => ask(o));
+    ask(o);
   }
   await breathe();
   drawingInto(renderer, into(), () => orderShadows(renderer, scene, camera));
@@ -203,6 +218,7 @@ async function rehearse(renderer, into, scene, camera) {
     await breathe();
     if (closed(scene)) return;
     draw([o]);
+    if (fades(o)) seeThrough(o, () => draw([o]));
   }
   // Then the others, whose shapes go to the card.
   const others = things.filter((o) => !first.has(o));

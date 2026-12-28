@@ -12,6 +12,7 @@
 import { Vector3 } from 'three';
 
 import { projects } from '../data/projects.js';
+import { standOf } from '../sections/work-stands.js';
 import { getEngine } from './engine.js';
 import { OVERLAY_LAYER } from './overlays/lines.js';
 import { Slot } from './slot.js';
@@ -33,7 +34,8 @@ const meta = projects.find((p) => p.scene3d?.id === id)?.scene3d;
 // safe area) and graded with the scene's base look (no case-study override).
 const still = p.has('still') ? { insets: { t: 0, r: 0, b: 0, l: 0 } } : {};
 const jar = p.get('piece');
-const slot = jar ? new Slot(media, { id: 'piece', base: `/pieces/${jar}/live/`, version: p.get('v') || '', context: 'shelf', tier: 'high', clear: true, piece: { id: jar }, meta: { chapters: [] } }) : new Slot(media, { id, base: `/3d/${id}/`, context: p.get('context') || 'case', tier: 'high', meta, seed: p.has('seed') ? Number(p.get('seed')) : undefined, ...(p.has('clear') ? { context: 'stage', clear: true, whole: true } : {}), ...still });
+const on = standOf(id); // (on a stage it is seen from its stand)
+const slot = jar ? new Slot(media, { id: 'piece', base: `/pieces/${jar}/live/`, version: p.get('v') || '', context: 'shelf', tier: 'high', clear: true, piece: { id: jar }, meta: { chapters: [] } }) : new Slot(media, { id, base: `/3d/${id}/`, context: p.get('context') || 'case', tier: 'high', meta, seed: p.has('seed') ? Number(p.get('seed')) : undefined, ...(p.has('clear') ? { context: 'stage', clear: true, whole: !on, stand: on ? () => on.stand : undefined } : {}), ...still });
 slot.setActive(!p.has('still'));
 
 const ready = slot.load().then(() => {
