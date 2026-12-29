@@ -32,6 +32,7 @@ import { NEAR, ahead } from '../core/line.js';
 import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { addSpot } from '../character/spots.js';
 import { gsap } from '../core/motion.js';
+import { dawn } from './hall-dawn.js';
 import { Sheet } from './contact-sheet.js';
 import { HimClips, askAll, clamp, kitOf, smooth } from './him-clips.js';
 import { StageLight } from './stage-light.js';
@@ -112,7 +113,7 @@ class Room {
     const change = () => this.near && this.mode !== this.is && this.set();
     this.mq.addEventListener('change', change);
     onMotionChange(change);
-    const io = new IntersectionObserver(([e]) => {
+    const io = new IntersectionObserver((es, _, e = es.at(-1)) => {
       if (!e.isIntersecting) return;
       io.disconnect();
       this.near = true;
@@ -120,7 +121,7 @@ class Room {
     }, { rootMargin: NEAR });
     ahead(() => this.first());
     io.observe(this.stage);
-    new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
+    new IntersectionObserver((es, _, e = es.at(-1)) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
     addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'touch') this.want = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 };
     }, { passive: true });
@@ -146,6 +147,7 @@ class Room {
     const img = (k) => `<img class="ct-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async" fetchpriority="high">`;
     this.stage.innerHTML = `<div class="ct-hall" aria-hidden="true">${img('back')}${img('mid')}</div><div class="ct-shade" aria-hidden="true"></div>`;
     this.rooms = [...this.stage.querySelectorAll('.ct-room')];
+    dawn(this.stage.firstChild);
     this.light = new StageLight('contact');
     this.title = q('.contact-title');
     this.copy = el('div', 'ct-copy');
@@ -208,6 +210,9 @@ class Room {
       const { parts } = await this.whole();
       if (this.is !== mode) return;
       this.lay();
+      this.sizes ??= new ResizeObserver(() => this.clear());
+      this.sizes.observe(this.stage);
+      this.sizes.observe(this.copy);
       if (mode === 'still') return this.poster();
       const him = (this.him = Object.assign(new AtTheGlass(this.kit, this), { sure: false }));
       this.put(him.all.root);
@@ -232,6 +237,11 @@ class Room {
     Object.assign(img.style, { left: `${-l}em`, top: `${-t}em`, width: `${w}em`, height: `${h}em` });
     this.tag.style.left = `${x + (l + r) / 2}em`;
     this.stage.classList.add('has-paper');
+  }
+
+  /** Before the lens, but not before what can be pressed. */
+  clear() {
+    if (this.mq.matches) this.light.keepOff([...this.copy.querySelectorAll('a, button')]);
   }
 
   put(root) {

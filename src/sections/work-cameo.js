@@ -146,7 +146,7 @@ class WorkCameo {
     if (this.watching || !this.player || !(this.slot || this.soon) || !this.mq.matches) return;
     this.watching = true;
     this.player.watch(this.stage);
-    const io = new IntersectionObserver(([e]) => {
+    const io = new IntersectionObserver((es, _, e = es.at(-1)) => {
       if (!e.isIntersecting) return;
       io.disconnect();
       this.come();

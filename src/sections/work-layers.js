@@ -55,13 +55,13 @@ export function initWorkLayers(stage, media, on, { signal }) {
     frame = requestAnimationFrame(look);
     if (store && !document.hidden) digits.show(store.number);
   };
-  const io = new IntersectionObserver(([e]) => {
+  const io = new IntersectionObserver((es, _, e = es.at(-1)) => {
     cancelAnimationFrame(frame);
     if (e.isIntersecting) look();
   });
   io.observe(stage);
   // Its words come in once there is enough of the room to see them in.
-  const seen = new IntersectionObserver(([e]) => {
+  const seen = new IntersectionObserver((es, _, e = es.at(-1)) => {
     if (!e.isIntersecting) return;
     stage.classList.add('is-seen');
     seen.disconnect();

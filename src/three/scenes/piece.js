@@ -853,7 +853,7 @@ export async function create({ stage, rig, slot, emit }) {
       shadowQuality(slot.engine.quality);
       shelfTurn(dt);
       if (tt) tt.rotation.y = turn.a;
-      glass?.update(turn.a);
+      glass?.update(turn.a, dt);
       follow(dt);
       return;
     }
@@ -925,7 +925,7 @@ export async function create({ stage, rig, slot, emit }) {
     // (Lifted clear, no glass passes the lights on.)
     glow?.set(1 - MathUtils.smoothstep(L.x, 0, GLASS_CLEAR));
     for (const t of threads) t.visible = L.x === 0;
-    glass?.update(T.a);
+    glass?.update(T.a, dt);
     // The dust where the clip has its brushes now; the glows, the receipt,
     // the rings where the clip is.
     follow(held ? 0 : dt);
@@ -1012,6 +1012,7 @@ export async function create({ stage, rig, slot, emit }) {
     onDrag,
     /** On the shelf: turn, or run down (then() once it stands). */
     spin(on, then = null) {
+      if (on && !turn.target) glass?.gleam();
       turn.target = on ? 1 : 0;
       spun = on ? null : then;
     },

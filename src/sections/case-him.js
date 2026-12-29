@@ -150,7 +150,7 @@ class ByTheJar extends HimClips {
     figure.append(this.near.root);
     this.lift = this.M.sets.lift;
     this.kit.here.add(this);
-    this.io = new IntersectionObserver(([e]) => (this.inView = e.isIntersecting));
+    this.io = new IntersectionObserver((es, _, e = es.at(-1)) => (this.inView = e.isIntersecting));
     this.io.observe(figure);
     this.load();
     let last = performance.now();
@@ -371,14 +371,14 @@ class ByTheArrow extends HimClips {
     card.append(root);
     this.place();
     this.kit.here.add(this);
-    this.io = new IntersectionObserver(([e]) => {
+    this.io = new IntersectionObserver((es, _, e = es.at(-1)) => {
       this.full = e.isIntersecting ? e.intersectionRatio : 0;
       if (this.full) this.come();
       if (this.full && this.fits) this.play();
       else this.stop();
     }, { threshold: [0, 0.2, 0.6, 0.95, 1], rootMargin: '0px' });
     this.io.observe(card);
-    this.nearby = new IntersectionObserver(([e]) => {
+    this.nearby = new IntersectionObserver((es, _, e = es.at(-1)) => {
       if (!e.isIntersecting) return;
       this.nearby.disconnect();
       this.come();

@@ -73,7 +73,7 @@ for (const [n, ids] of rows.entries()) {
   at = await glide(at, [W / 2, 60], 0.3);
 }
 for (const q of others) {
-  await page.evaluate((q) => { const y = document.querySelector(q).getBoundingClientRect().top + scrollY; window.__portfolio.lenis.scrollTo(y, { duration: 1.2, force: true }); }, q);
+  await page.evaluate((q) => { const y = document.querySelector(q).getBoundingClientRect().top + scrollY; const l = window.__portfolio?.lenis; if (l) l.scrollTo(y, { duration: 1.2, force: true }); else document.querySelector(`nav a[href$="${q}"]`).click(); }, q); // (a build has no handle: by its menu, then)
   await watch(q);
   await page.waitForTimeout(6000);
   await tell(`${q}: he comes`);

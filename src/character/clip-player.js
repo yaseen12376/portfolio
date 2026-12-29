@@ -330,8 +330,8 @@ export class ClipPlayer {
   /** Fetch on the way there, decode near the screen, play on it, let go far from it. */
   watch(el, { near = '150% 0px', margin = '120px' } = {}) {
     this.io = [
-      new IntersectionObserver(([e]) => e.isIntersecting && this.bring(), { rootMargin: NEAR }),
-      new IntersectionObserver(([e]) => (e.isIntersecting ? this.activate() : this.release()), { rootMargin: near }),
+      new IntersectionObserver((es, _, e = es.at(-1)) => e.isIntersecting && this.bring(), { rootMargin: NEAR }),
+      new IntersectionObserver((es, _, e = es.at(-1)) => (e.isIntersecting ? this.activate() : this.release()), { rootMargin: near }),
       new IntersectionObserver(
         ([e]) => {
           this.visible = e.isIntersecting;

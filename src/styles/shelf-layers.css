@@ -1,6 +1,6 @@
 /* The collection in layers (src/sections/shelf-layers.js). */
 
-@media (min-width: 1100px) and (min-height: 640px) {
+@media (min-width: 1000px) and (min-height: 560px) {
   .shelf.is-layered { position: relative; isolation: isolate; row-gap: calc(1.5 * var(--sl)); padding-top: calc(1.2 * var(--sl)); --sl: clamp(56px, min(6.94vw, 11.1svh), 136px); }
 
   /* ── the hall behind each row: its light fades in above and out below ── */

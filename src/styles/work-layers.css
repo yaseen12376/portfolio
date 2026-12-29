@@ -76,7 +76,7 @@
 
   /* 1 wl is 100 px at 1440 x 900: the store and him, as one group, right of the middle, where the hall was drawn for them. */
   .stage.is-layered .stage-media { position: absolute; width: calc(8.74 * var(--wl)); margin: 0; left: calc(50% - 1.54 * var(--wl)); top: calc(50% - 1.58 * var(--wl)); }
-  .wl-count { display: block; left: calc(50% + 2.32 * var(--wl)); top: max(calc(50% - 3.48 * var(--wl)), 92px); }
+  .wl-count { display: block; left: calc(50% + 2.32 * var(--wl)); top: max(calc(50% - 3.48 * var(--wl)), 110px); }
   .stage.is-layered.is-flipped .stage-media { left: calc(50% - 7.2 * var(--wl)); }
   .is-flipped .wl-count { left: auto; right: calc(50% + 2.32 * var(--wl)); }
 

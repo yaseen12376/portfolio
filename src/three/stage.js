@@ -43,6 +43,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 import { breathe, turn } from './pace.js';
 import { insideSize } from './piece-glass.js';
+import { addWalnut } from './walnut.js';
 import { reflections } from './reflections.js';
 import { loadTexture } from './textures.js';
 
@@ -75,7 +76,11 @@ function addGloss(material, map, scale) {
     shader.uniforms.glossScale = { value: scale };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D glossMap;\nuniform float glossScale;')
-      .replace('#include <opaque_fragment>', 'outgoingLight += texture2D( glossMap, vLightMapUv ).rgb * glossScale;\n#include <opaque_fragment>');
+      .replace(
+        '#include <opaque_fragment>',
+        // (All but white: the lamp behind it is in the project's own colour, which on lacquer looked like a stain.)
+        'vec3 shine = texture2D( glossMap, vLightMapUv ).rgb;\noutgoingLight += mix( shine, dot( shine, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.08, 0.99, 0.88 ), 0.85 ) * glossScale;\n#include <opaque_fragment>'
+      );
   };
   material.customProgramCacheKey = () => 'gloss';
 }
@@ -345,6 +350,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
         if (!bakedMat) {
           bakedMat = new MeshBasicMaterial({ name: 'baked', map: albedo, lightMap: lightmap, lightMapIntensity: lightIntensity });
           if (gloss) addGloss(bakedMat, gloss, data.gloss.scale);
+          if (pc) addWalnut(bakedMat, { r: pc.base?.r, h: pc.jar?.y });
         }
         disposables.add(bakedMat);
         return bakedMat;

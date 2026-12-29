@@ -10,15 +10,16 @@
  *
  * The word is drawn (a canvas for each row, between the jars and him), so what
  * is read out is the document's own: the heading and the labels stay in it.
- * From 1100 px and at full motion, where he is.
+ * From 1000 px and at full motion, where he is.
  */
+import { dawn } from './hall-dawn.js';
 import '../styles/shelf-layers.css';
 import { asset } from '../core/asset.js';
 import { gsap } from '../core/motion.js';
 
 const HALL = '/him/about/room';
 const NEAR = { lit: 5, mid: 12 }; // px each layer goes with the pointer, at most
-const ROOM = '(min-width: 1100px) and (min-height: 640px)';
+const ROOM = '(min-width: 1000px) and (min-height: 560px)';
 const FACE = '"Big Shoulders Display Variable", "Big Shoulders Display", sans-serif';
 const COLLECTION = 'The collection';
 // (a capital in the middle of a word, or a space, is where it parts best)
@@ -130,6 +131,7 @@ export class ShelfLayers {
     c.root.prepend(canvas);
     const to = [...hall.querySelectorAll('img')].map((im) => [gsap.quickTo(im, 'x', { duration: 1.1, ease: 'power3.out' }), im.classList.contains('is-mid') ? NEAR.mid : NEAR.lit]);
     const shade = hall.lastElementChild;
+    dawn(hall);
     return { hall, canvas, shade, ctx: canvas.getContext('2d'), dark: shade.getContext('2d'), to, now: null, old: null };
   }
 

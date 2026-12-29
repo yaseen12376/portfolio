@@ -45,6 +45,20 @@ export class StageLight {
     }
   }
 
+  /** The camera covers nothing that can be pressed: on a small window it stands lower, under those links, or not at all. */
+  keepOff(links) {
+    const cam = this.near.lastElementChild;
+    const b = cam.getBoundingClientRect();
+    if (!b.height) return;
+    const top = b.top - new DOMMatrix(getComputedStyle(this.near).transform).m42 - (this.lower ?? 0);
+    const low = Math.max(...links.map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.left < b.right - 0.1 * b.width && r.right > b.left + 0.12 * b.width).map((r) => r.bottom), -1e4);
+    const by = Math.max(0, Math.round(low + 26 - (top + 0.1 * b.height))); // (its edges are soft; the pointer lifts it by 11 px)
+    if (by === (this.lower ?? 0)) return;
+    this.lower = by;
+    cam.style.marginTop = by ? `${by}px` : '';
+    cam.style.visibility = by > 0.6 * b.height ? 'hidden' : '';
+  }
+
   /** at: the pointer, -1..1; dx, dy: px on top of it. */
   move(at, dx = 0, dy = 0) {
     this.near.style.transform = `translate3d(${(at.x * -26 + dx).toFixed(2)}px, ${(at.y * -11 + dy).toFixed(2)}px, 0)`;

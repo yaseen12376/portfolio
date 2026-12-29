@@ -1,0 +1,12 @@
+/* The hall's lights coming up (src/sections/hall-dawn.js): a shadow as wide as the wall, soft at its left edge, slides off it to the right. */
+.dawn { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+.dawn b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 190%;
+  background: linear-gradient(90deg, transparent 0%, rgb(6 4 16 / 0.17) 12%, rgb(6 4 16 / 0.43) 30%, rgb(6 4 16 / 0.52) 47%);
+  transition: transform 1.6s cubic-bezier(0.35, 0, 0.25, 1);
+}
+.dawn.is-over b { transform: translateX(100%); }

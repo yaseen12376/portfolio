@@ -93,7 +93,7 @@ export class Slot {
     const sig = { signal: this.abort.signal };
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(media);
-    this.io = new IntersectionObserver(([e]) => {
+    this.io = new IntersectionObserver((es, _, e = es.at(-1)) => {
       this.inView = e.isIntersecting;
       this.engine.wake();
     }, { rootMargin: '120px' });

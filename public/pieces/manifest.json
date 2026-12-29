@@ -1,13 +1,13 @@
 {
  "adraf": {
-  "v": "ff7b825d",
+  "v": "fcee1def",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 56,
-   "poster-1080.webp": 117,
-   "loop-720.webm": 701,
-   "loop-720.mp4": 654
+   "poster-720.webp": 52,
+   "poster-1080.webp": 100,
+   "loop-720.webm": 682,
+   "loop-720.mp4": 625
   },
   "live": {
    "v": "98ec2bb4",
@@ -26,14 +26,14 @@
   }
  },
  "airdraw": {
-  "v": "9a331ff3",
+  "v": "86725f6f",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 58,
-   "poster-1080.webp": 123,
-   "loop-720.webm": 559,
-   "loop-720.mp4": 539
+   "poster-720.webp": 53,
+   "poster-1080.webp": 102,
+   "loop-720.webm": 580,
+   "loop-720.mp4": 531
   },
   "live": {
    "v": "12155206",
@@ -52,14 +52,14 @@
   }
  },
  "athletevision": {
-  "v": "d79ab771",
+  "v": "c1da8ecc",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 62,
-   "poster-1080.webp": 130,
-   "loop-720.webm": 943,
-   "loop-720.mp4": 955
+   "poster-720.webp": 56,
+   "poster-1080.webp": 109,
+   "loop-720.webm": 973,
+   "loop-720.mp4": 943
   },
   "live": {
    "v": "e8c692cd",
@@ -79,13 +79,13 @@
   }
  },
  "attendance": {
-  "v": "cbc36d89",
+  "v": "f726e4dd",
   "frames": 720,
   "fps": 60,
   "kb": {
    "poster-720.webp": 53,
-   "poster-1080.webp": 106,
-   "loop-720.webm": 1277,
+   "poster-1080.webp": 102,
+   "loop-720.webm": 1338,
    "loop-720.mp4": 1123
   },
   "live": {
@@ -105,14 +105,14 @@
   }
  },
  "claims-workbench": {
-  "v": "4945182d",
+  "v": "0dedfd0b",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 55,
-   "poster-1080.webp": 111,
-   "loop-720.webm": 882,
-   "loop-720.mp4": 847
+   "poster-720.webp": 52,
+   "poster-1080.webp": 99,
+   "loop-720.webm": 948,
+   "loop-720.mp4": 865
   },
   "live": {
    "v": "acb46930",
@@ -132,14 +132,14 @@
   }
  },
  "courier": {
-  "v": "73479256",
+  "v": "aa476fdd",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 57,
-   "poster-1080.webp": 120,
-   "loop-720.webm": 687,
-   "loop-720.mp4": 698
+   "poster-720.webp": 51,
+   "poster-1080.webp": 97,
+   "loop-720.webm": 725,
+   "loop-720.mp4": 699
   },
   "live": {
    "v": "ba49bfd4",
@@ -159,14 +159,14 @@
   }
  },
  "indoor-tracking": {
-  "v": "15d1089a",
+  "v": "3d097a01",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 58,
-   "poster-1080.webp": 124,
-   "loop-720.webm": 1673,
-   "loop-720.mp4": 1395
+   "poster-720.webp": 53,
+   "poster-1080.webp": 100,
+   "loop-720.webm": 1767,
+   "loop-720.mp4": 1411
   },
   "live": {
    "v": "2e17c9d1",
@@ -186,14 +186,14 @@
   }
  },
  "kps-cleano": {
-  "v": "943e8d09",
+  "v": "2cf7048d",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 63,
-   "poster-1080.webp": 133,
-   "loop-720.webm": 1454,
-   "loop-720.mp4": 1321
+   "poster-720.webp": 56,
+   "poster-1080.webp": 110,
+   "loop-720.webm": 1487,
+   "loop-720.mp4": 1290
   },
   "live": {
    "v": "50e9219d",
@@ -212,14 +212,14 @@
   }
  },
  "mission-builder-3d": {
-  "v": "a05beb00",
+  "v": "fe57b8dc",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 61,
-   "poster-1080.webp": 126,
+   "poster-720.webp": 56,
+   "poster-1080.webp": 107,
    "loop-720.webm": 923,
-   "loop-720.mp4": 899
+   "loop-720.mp4": 871
   },
   "live": {
    "v": "dd9e126b",
@@ -241,14 +241,14 @@
   }
  },
  "neernaadi": {
-  "v": "4d0ea8af",
+  "v": "385f46de",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 60,
-   "poster-1080.webp": 123,
-   "loop-720.webm": 932,
-   "loop-720.mp4": 943
+   "poster-720.webp": 55,
+   "poster-1080.webp": 105,
+   "loop-720.webm": 959,
+   "loop-720.mp4": 929
   },
   "live": {
    "v": "e2d4b3f1",
@@ -267,12 +267,12 @@
   }
  },
  "notfound": {
-  "v": "7377c66f",
+  "v": "ca97cbec",
   "frames": 0,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 51,
-   "poster-1080.webp": 110
+   "poster-720.webp": 43,
+   "poster-1080.webp": 85
   },
   "live": {
    "v": "0e0622a8",
@@ -291,14 +291,14 @@
   }
  },
  "observex": {
-  "v": "c9f4bec2",
+  "v": "4dc905a1",
   "frames": 720,
   "fps": 60,
   "kb": {
-   "poster-720.webp": 54,
-   "poster-1080.webp": 106,
-   "loop-720.webm": 1409,
-   "loop-720.mp4": 1247
+   "poster-720.webp": 52,
+   "poster-1080.webp": 99,
+   "loop-720.webm": 1385,
+   "loop-720.mp4": 1181
   },
   "live": {
    "v": "f101bc40",

@@ -7,9 +7,17 @@
  *    lights()), soft at their edges, and the hall it stands in (hall());
  *    little where one looks straight at it, more and more towards its outline
  *    (the exact Fresnel term);
- *  - its thickness: at the outline one looks along the wall and not through
- *    it, a band as wide as the wall, which shows the room bent;
+ *  - its thickness: each light a second time, fainter and further in, from
+ *    the wall's inner face; and at the outline, where one looks along the
+ *    wall and not through it, a band as wide as the wall, dark, with a fine
+ *    bright line along either side of it;
  *  - the knob, a solid ball on a neck: the hall in it upside down.
+ *  - and as it is pointed at, one light that goes past: a tall streak that runs
+ *    round it once, bent over the dome (gleam()).
+ * It has no colour of its own. As glass is lit on a dark ground, the hall is
+ * lit behind it and beside it, and dark on our side: its edges are drawn in
+ * light and its middle is clear. (It was a violet hall all round, and pink
+ * from a lamp at the back: every jar looked dyed.)
  *
  * It is drawn with the rest of the scene, after everything in the jar, laid
  * over it (premultiplied), so its edges are as smooth as the model's and
@@ -53,8 +61,8 @@ export const GLASS_LAYER = 3;
 /** What the ground map is taken of: the model on the turntable, and the lights. */
 export const GROUND_LAYER = 4;
 
-/** What the glass has of each of the room's lights (pieces/_kit.py): how much, and how soft its edges are across and along it (parts of its half size). */
-const LIGHTS = { edge_l: [0.55, 0.5, 0.55], edge_r: [0.5, 0.5, 0.55], rim: [1, 0.5, 0.5], window: [0.012, 0.95, 0.95] };
+/** What the glass has of each of the room's lights (pieces/_kit.py): how much, how soft its edges are across and along it (parts of its half size), and how much longer it is than in the render, so that it runs out down the glass and does not stop. */
+const LIGHTS = { edge_l: [0.55, 0.42, 0.97, 1.75], edge_r: [0.42, 0.42, 0.97, 1.75], rim: [1, 0.5, 0.5, 1], window: [0.010, 0.95, 0.95, 1] };
 
 // A model's reflections of the ground below it, from the ground map, where
 // the light from round it (a cube taken over the model) has the deck and the
@@ -109,6 +117,7 @@ const FRAG = /* glsl */ `
   uniform float eta;  // the glass's index, for what it mirrors
   uniform float fade; // 1, or less where he who holds it comes and goes
   uniform float off;  // 0 on its base, 1 off it: the cut edge at its foot is seen
+  uniform vec2 gleam; // the light that goes past: where round the jar, and how bright
   // The room's lights: rectangles (centre, unit axes, half sizes), the
   // radiance each sends, and how soft its edges are.
   uniform vec3 lPos[N_LIGHTS];
@@ -163,14 +172,24 @@ const FRAG = /* glsl */ `
     return L;
   }
 
-  // The hall round it, that way: its lit panels, the dark over them, and
-  // under them the warmth of the brass and the walnut it stands on.
-  vec3 hall(vec3 d) {
+  // The hall round it, that way (V: to us): its lit panels, behind the jar and
+  // beside it; the dark over them, and on our side; and under them a little of
+  // the brass it stands on.
+  vec3 hall(vec3 d, vec3 V) {
     float a = atan(d.x, d.z);
     float panel = 0.5 + 0.5 * sin(a * 6.0 + 1.2 * sin(a * 2.0));
-    float lit = smoothstep(-0.35, 0.05, d.y) * (1.0 - smoothstep(0.30, 0.90, d.y));
-    vec3 c = mix(vec3(0.030, 0.020, 0.070), vec3(0.42, 0.30, 0.86), panel * panel * lit);
-    return c + vec3(0.42, 0.22, 0.09) * smoothstep(0.05, -0.7, d.y);
+    float there = smoothstep(0.55, -0.35, dot(d, V));
+    float lit = smoothstep(-0.35, 0.05, d.y) * (1.0 - smoothstep(0.30, 0.90, d.y)) * there;
+    vec3 c = mix(vec3(0.010, 0.011, 0.014), vec3(0.46, 0.48, 0.56), panel * panel * lit);
+    return c + vec3(0.10, 0.078, 0.052) * smoothstep(-0.30, -0.95, d.y) * there;
+  }
+
+  // Straight out from the jar's axis, or from its dome's middle, at p (its
+  // frame); from one to the other over a few centimetres, as blown glass goes:
+  // a highlight had a corner where they met.
+  vec3 outward(vec3 p) {
+    float up = p.y - jar.y;
+    return normalize(vec3(p.x, 0.5 * (up + sqrt(up * up + 0.0036)), p.z));
   }
 
   // How far a ray from p (the jar's frame) goes before the far wall: the
@@ -199,6 +218,17 @@ const FRAG = /* glsl */ `
     return t;
   }
 
+  // The light that goes past, on the wall that faces n: soft, and a fine line
+  // ahead of it. They run together over the dome, and are gone before they meet.
+  float passing(vec3 n, vec3 V, float y) {
+    vec3 to = normalize(vec3(V.x, 0.0, V.z));
+    float a = atan(dot(n, vec3(to.z, 0.0, -to.x)), dot(n, to)) - gleam.x;
+    float soft = exp(-a * a / 0.007);
+    float b = (a - 0.17) / 0.020;
+    float fine = exp(-b * b);
+    return (soft * 0.19 + fine * 0.22) * smoothstep(0.22, 0.75, length(n.xz)) * smoothstep(0.0, 0.22 * jar.y, y);
+  }
+
   /** Its cut edge, off its base, at a height over its foot. */
   float cut(float y) {
     float w = clamp(fwidth(y), 1e-4, 0.008);
@@ -210,6 +240,9 @@ const FRAG = /* glsl */ `
     vec3 N = normalize(vNormal);
     N = dot(N, V) < 0.0 ? -N : N;
     vec3 pj = (toJar * vec4(vPos, 1.0)).xyz;
+    // (As round as it is, where the model has facets: a long highlight wavers on those.)
+    vec3 round = normalize(mat3(fromJar) * outward(pj));
+    N = normalize(mix(N, round, smoothstep(0.94, 0.985, dot(N, round))));
     float c = clamp(dot(N, V), 0.0, 1.0);
     vec3 R = reflect(-V, N);
     vec3 L;
@@ -223,37 +256,53 @@ const FRAG = /* glsl */ `
       // Solid: clear in its middle, and towards its outline more and more of the hall, bent.
       float r = fresnel(max(c, 1e-3), 1.45);
       float bent = smoothstep(0.95, 0.25, c);
-      L = (lightsAlong(vPos, R) + hall(R)) * r + hall(e) * (1.0 - r) * mix(0.16, 0.9, bent);
-      a = mix(0.18, 0.72, bent);
+      L = (lightsAlong(vPos, R) + hall(R, V)) * r + hall(e, V) * (1.0 - r) * mix(0.10, 0.85, bent);
+      a = mix(0.10, 0.66, bent);
     } else {
       float r = wall(c);
-      L = (lightsAlong(vPos, R) + hall(R)) * r;
+      L = (lightsAlong(vPos, R) + hall(R, V)) * r;
       a = r;
-      // Along the wall, not through it: closer to the outline than the inner wall's own.
+      // The lights again, from the wall's inner face: in, across, back and out.
+      vec3 Nj = outward(pj);
+      vec3 di = refract(mat3(toJar) * -V, Nj, 1.0 / 1.45);
+      vec3 pi = pj + di * (jar.z / max(-dot(di, Nj), 0.18));
+      vec3 dr = reflect(di, outward(pi));
+      vec3 po = pi + dr * (jar.z / max(dot(dr, outward(pi)), 0.18));
+      vec3 Ri = refract(dr, -outward(po), 1.45);
+      if (dot(Ri, Ri) > 0.5) L += lightsAlong(vPos, normalize(mat3(fromJar) * Ri)) * r * (1.0 - r) * 0.22;
+      // Along the wall, not through it: closer to the outline than the inner
+      // wall's own (s: how far in from the outline, 1 there).
       float inner = jar.x / (jar.x + jar.z);
-      float along = 1.0 - smoothstep(0.0, sqrt(1.0 - inner * inner) * 1.15 + fwidth(c), c);
-      L += (hall(e) * 0.55 + vec3(0.05, 0.04, 0.09)) * along * (1.0 - r);
-      a = max(a, along * 0.55);
+      float s = (1.0 - sqrt(max(1.0 - c * c, 0.0))) / (1.0 - inner);
+      float w = max(fwidth(s), 1e-3);
+      float along = 1.0 - smoothstep(1.0 - 0.5 * w, 1.0 + 1.2 * w, s);
+      float line = 1.0 - smoothstep(0.10, 0.22 + 1.3 * w, s);
+      float line2 = smoothstep(1.0 - 1.4 * w - 0.12, 1.0, s) * (1.0 - smoothstep(1.0, 1.0 + 1.4 * w + 0.12, s));
+      vec3 seen = hall(e, V);
+      L += (seen * 0.22 + (seen * 0.9 + vec3(0.13, 0.135, 0.15)) * line + (seen * 0.35 + vec3(0.035, 0.036, 0.04)) * line2) * along * (1.0 - r);
+      a = max(a, along * 0.42);
       // The far wall, through the near one.
       vec3 dj = mat3(toJar) * -V;
       float t = exitT(pj, dj);
       if (t < 1e2) {
         vec3 q = pj + dj * t;
-        vec3 nj = q.y > jar.y ? q - vec3(0.0, jar.y, 0.0) : vec3(q.x, 0.0, q.z);
-        vec3 No = normalize(mat3(fromJar) * nj);
+        vec3 No = normalize(mat3(fromJar) * outward(q));
         float rf = wall(abs(dot(V, No)));
         vec3 Rf = reflect(-V, No);
-        L += (lightsAlong(vPos - V * t, Rf) * 0.4 + hall(Rf)) * rf * (1.0 - a) * 0.7;
+        L += (lightsAlong(vPos - V * t, Rf) * 0.24 + hall(Rf, V)) * rf * (1.0 - a) * 0.7;
         a += (1.0 - a) * rf * 0.35;
         L += vec3(0.50, 0.48, 0.62) * cut(q.y) * off * 0.5;
       }
       L += vec3(0.50, 0.48, 0.62) * cut(pj.y) * off;
+      if (gleam.y > 0.0) L += vec3(0.97, 0.98, 1.0) * passing(round, V, pj.y) * gleam.y;
     }
     // (No brighter than the picture can smooth the edges of.)
     gl_FragColor = vec4(min(L, vec3(1.5)), min(a, 1.0)) * fade;
   }`;
 
 const _v = new Vector3();
+/** The light that goes past: how long it takes (s), and from where to where round the jar (radians from the middle of what we see). */
+const GLEAM = { long: 1.1, from: -1.5, to: 1.5 };
 
 export class PieceGlass {
   /**
@@ -284,14 +333,16 @@ export class PieceGlass {
 
     const room = roomLights(piece);
     const soft = room.rad.map((rad, i) => {
-      const [k, x, y] = LIGHTS[lights[i]?.name] ?? [1, 0.5, 0.5];
+      const [k, x, y, long] = LIGHTS[lights[i]?.name] ?? [1, 0.5, 0.5, 1];
       rad.multiplyScalar(k);
+      room.half[i].y *= long;
       return new Vector2(x, y);
     });
     this.uniforms = {
       eta: { value: 1.3 },
       fade: { value: 1 },
       off: { value: 0 },
+      gleam: { value: new Vector2() },
       lPos: { value: room.pos },
       lX: { value: room.x },
       lY: { value: room.y },
@@ -499,9 +550,22 @@ export class PieceGlass {
     material.needsUpdate = true;
   }
 
+  /** A light goes past it, once. */
+  gleam() {
+    this.past ??= 0;
+  }
+
   /** Each frame: where the glass stands, and the turn since the capture. */
-  update(angle) {
+  update(angle, dt = 0) {
     const u = this.uniforms;
+    if (this.past != null) {
+      const k = Math.min(1, (this.past += dt / GLEAM.long));
+      u.gleam.value.set(GLEAM.from + (GLEAM.to - GLEAM.from) * k * k * (3 - 2 * k), Math.sin(Math.PI * k) ** 0.8);
+      if (k >= 1) {
+        this.past = null;
+        u.gleam.value.y = 0;
+      }
+    }
     this.frame.updateWorldMatrix(true, false);
     u.fromJar.value.copy(this.frame.matrixWorld);
     u.toJar.value.copy(this.frame.matrixWorld).invert();

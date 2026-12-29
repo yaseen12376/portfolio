@@ -36,6 +36,7 @@ import { motionLevel, onMotionChange } from '../core/motion-pref.js';
 import { addSpot } from '../character/spots.js';
 import { gsap, ScrollTrigger } from '../core/motion.js';
 import { scrollTo } from '../core/smooth-scroll.js';
+import { dawn } from './hall-dawn.js';
 import { HimClips, askAll, clamp, kitOf, smooth, three } from './him-clips.js';
 import { StageLight } from './stage-light.js';
 
@@ -268,12 +269,12 @@ class Room {
     addEventListener('resize', change);
     onMotionChange(change);
     document.fonts?.ready.then(change); // (the words' size decides everything's)
-    new IntersectionObserver(([e]) => {
+    new IntersectionObserver((es, _, e = es.at(-1)) => {
       this.near = e.isIntersecting;
       if (this.near) this.bring();
     }, { rootMargin: NEAR }).observe(this.stage);
     ahead(() => this.first());
-    new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
+    new IntersectionObserver((es, _, e = es.at(-1)) => this.show(e.isIntersecting), { rootMargin: '-1px 0px' }).observe(this.stage); // (not while it only touches the window's edge, as it does from the next section)
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       this.want = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 };
@@ -295,6 +296,7 @@ class Room {
     const img = (k) => `<img class="xl-room is-${k}" data-src="${HALL}/${k}.webp" alt="" decoding="async" fetchpriority="high">`;
     this.stage = el('div', 'xl-stage', `<div class="xl-hall" aria-hidden="true">${img('back')}${img('mid')}</div><div class="xl-shade" aria-hidden="true"></div>`);
     this.rooms = [...this.stage.querySelectorAll('.xl-room')];
+    dawn(this.stage.firstChild);
     this.light = new StageLight('experience');
     this.words = el('div', 'xl-words');
     this.title = q('.section-title');

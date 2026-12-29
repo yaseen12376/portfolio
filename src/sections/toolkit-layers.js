@@ -21,6 +21,7 @@ import '../styles/toolkit-layers.css';
 import { asset } from '../core/asset.js';
 import { Pics } from '../character/pics.js';
 import { NEAR, ahead } from '../core/line.js';
+import { dawn } from './hall-dawn.js';
 import { ToolkitCameo, clamp } from './toolkit-cameo.js';
 import { Him, readMaps } from './hero-him.js';
 import { picture } from './him-looks.js';
@@ -51,6 +52,7 @@ class Room {
     this.bench = el('div', 'tl-bench');
     for (const e of [this.hall, this.bench]) e.setAttribute('aria-hidden', 'true');
     section.prepend(this.hall, this.bench);
+    dawn(this.hall);
     this.rooms = Object.fromEntries([...this.hall.querySelectorAll('img')].map((i) => [i.classList.contains('is-lit') ? 'lit' : 'mid', i]));
     this.title = section.querySelector('.section-title');
     this.word = el('div', 'tl-word');
@@ -61,13 +63,13 @@ class Room {
     new ResizeObserver(fit).observe(section);
     document.fonts?.ready.then(fit);
     const bring = () => Object.values(this.rooms).forEach((i) => (i.src ||= asset(i.dataset.src)));
-    new IntersectionObserver(([e], io) => {
+    new IntersectionObserver((es, io, e = es.at(-1)) => {
       if (!e.isIntersecting) return;
       io.disconnect();
       bring();
     }, { rootMargin: NEAR }).observe(section);
     ahead(bring);
-    new IntersectionObserver(([e]) => this.show(e.isIntersecting)).observe(section);
+    new IntersectionObserver((es, _, e = es.at(-1)) => this.show(e.isIntersecting)).observe(section);
     fit();
   }
 

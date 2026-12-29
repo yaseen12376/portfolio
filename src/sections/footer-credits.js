@@ -157,7 +157,7 @@ export function initCredits({ take = 1 } = {}) {
     video.play().catch(() => set('paused'));
   });
   for (const e of ['pointerenter', 'focusin']) win.addEventListener(e, () => settle(true));
-  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => !e.isIntersecting && video.pause(), { threshold: 0.2 }).observe(reel);
+  if ('IntersectionObserver' in window) new IntersectionObserver((es, _, e = es.at(-1)) => !e.isIntersecting && video.pause(), { threshold: 0.2 }).observe(reel);
   document.addEventListener('visibilitychange', () => document.hidden && video.pause());
   set('still');
 }

@@ -356,7 +356,7 @@ class About {
     this.mq.addEventListener('change', change);
     onMotionChange(change);
     // Nothing is fetched for a visitor who never gets this far.
-    const io = new IntersectionObserver(([e]) => {
+    const io = new IntersectionObserver((es, _, e = es.at(-1)) => {
       if (!e.isIntersecting) return;
       io.disconnect();
       this.near = true;
@@ -366,7 +366,7 @@ class About {
     io.observe(this.stage);
     this.files = new Pics(DIR, this.stage);
     ahead(() => this.first());
-    new IntersectionObserver(([e]) => this.show(e.isIntersecting), { rootMargin: '10% 0px' }).observe(this.stage);
+    new IntersectionObserver((es, _, e = es.at(-1)) => this.show(e.isIntersecting), { rootMargin: '10% 0px' }).observe(this.stage);
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       this.want = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 };

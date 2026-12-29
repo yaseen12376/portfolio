@@ -33,6 +33,11 @@
  * ── Behind glass ────────────────────────────────────────────────────────
  * The jars are live, and see-through (shelf-jars.js): behind them he lies under
  * them, and is seen through their glass; before them he lies over them.
+ * What lies under them is not bent by their glass, and his shoes, further back
+ * on the floor and so higher on the page than a jar's foot, looked as if they
+ * stood in it. So the part of him within a glass's outline is drawn as glass
+ * shows it (through): pressed together at its edges, and lost in the dark over
+ * its foot.
  *
  * Nothing here takes the pointer: the jars work as they do without him. He is
  * here with a mouse, from 1000 px, at full motion.
@@ -55,6 +60,9 @@ const LOOK = 1.5; // s of one
 const EDGE = 1.3; // units past the screen's edge, where he is out of sight
 const FADE = 22; // frames, behind a jar, in which he's gone, or there
 const BEHIND = 0.35; // units behind the jars' middles: from here on they are before him
+const BEND = 0.13; // how much further out a glass's very edge shows what is behind it (of its radius)
+const DARK = [[0, 0.02], [0.5, 0.05], [0.74, 0.16], [0.9, 0.62], [1, 0.94]]; // how much of him is lost in the dark behind the foot of a jar, from the glass's top to there (the glass itself is clear)
+const FOOT = 0.735; // (where that is on the page: his units under the jar's middle)
 const UNDER = 1; // (z-index: between the names in the hall and the jars...)
 const OVER = 4; // (...and over all of it)
 const DUE = 1e-4; // s: a frame this near its time is due
@@ -701,7 +709,8 @@ class ShelfCameo {
     if (!frame || this.gone) return;
     const twin = this.lids && this.frames.get(`${frame.n}b`) ? `${frame.n}b` : null;
     c.style.zIndex = frame.y > BEHIND ? UNDER : OVER;
-    const key = `${frame.n}|${twin && this.lids}`;
+    const glasses = frame.y > BEHIND ? this.before(frame) : [];
+    const key = `${frame.n}|${twin && this.lids}|${glasses.map((g) => g.x.toFixed(1))}`;
     if (key !== this.drawn && this.frames.ready(frame.n)) {
       this.drawn = key;
       const put = (name) => {
@@ -712,9 +721,59 @@ class ShelfCameo {
       put(frame.n);
       if (twin && this.lids === 1) put(twin);
       else if (twin) closing(ctx, M.frames[twin].eyes, this.lids, () => put(twin));
+      if (glasses.length) this.through(glasses);
     }
     const breath = 1 + 0.0028 * this.calm * Math.sin((this.t * 2 * Math.PI) / 3.9);
     c.style.transform = `translate3d(${(this.left + frame.x + M.box[0] * u).toFixed(2)}px, ${(frame.oy - M.box[1] * u).toFixed(2)}px, 0) scale(1, ${breath.toFixed(5)})`;
+  }
+
+  /** The jars he passes behind: where their middles are in his picture (px), and how large a unit of them is there. */
+  before(frame) {
+    const { M, u } = this;
+    const row = this.rows.find((r) => r.jars.some((j) => Math.abs(j.oy - frame.oy) < 2)) ?? this.rows[this.row];
+    const k = M.px / u;
+    const wide = M.box[2] * M.px;
+    return (row?.jars ?? [])
+      .map((j) => ({ x: (j.cx - frame.x) * k - M.box[0] * M.px, y: (j.cy - frame.oy) * k + M.box[1] * M.px, s: j.v * k }))
+      .filter((g) => g.x > -1.5 * g.s && g.x < wide + 1.5 * g.s);
+  }
+
+  /** What of him is within those glasses, as they show it. */
+  through(glasses) {
+    const { M, ctx, canvas: c } = this;
+    const as = (this.plain ||= document.createElement('canvas'));
+    if (as.width !== c.width || as.height !== c.height) [as.width, as.height] = [c.width, c.height];
+    const a = as.getContext('2d');
+    a.clearRect(0, 0, as.width, as.height);
+    a.drawImage(c, 0, 0);
+    const R = Math.max(...M.dome.map(([x]) => x));
+    const top = Math.min(...M.dome.map(([, y]) => y));
+    for (const g of glasses) {
+      const [x0, y0, r] = [g.x - R * g.s, g.y + top * g.s, R * g.s];
+      const h = (FOOT + 1 - top) * g.s;
+      ctx.save();
+      ctx.beginPath();
+      M.dome.forEach(([x, y], k) => ctx[k ? 'lineTo' : 'moveTo'](g.x + x * g.s, g.y + y * g.s));
+      ctx.closePath();
+      ctx.clip();
+      ctx.clearRect(x0 - 1, y0 - 1, 2 * r + 2, h + 2);
+      // Upright slices, each from where a ray through that part of the glass goes on to: many at its edges, one for its middle.
+      const from = (t) => g.x + r * (t + BEND * t * Math.abs(t) ** 5);
+      const cuts = [-1, -0.985, -0.965, -0.94, -0.91, -0.875, -0.835, -0.79, -0.73, -0.66, -0.56, -0.4, 0.4, 0.56, 0.66, 0.73, 0.79, 0.835, 0.875, 0.91, 0.94, 0.965, 0.985, 1];
+      for (let i = 1; i < cuts.length; i++) {
+        const [t0, t1] = [cuts[i - 1], cuts[i]];
+        const [s0, s1] = [Math.max(0, from(t0)), Math.min(as.width, from(t1))];
+        if (s1 - s0 < 0.5) continue;
+        const at = (s) => g.x + r * (t0 + ((s - from(t0)) / (from(t1) - from(t0))) * (t1 - t0));
+        ctx.drawImage(as, s0, Math.max(0, y0), s1 - s0, h, at(s0), Math.max(0, y0), at(s1) - at(s0) + 0.6, h);
+      }
+      const dark = ctx.createLinearGradient(0, y0, 0, g.y + FOOT * g.s);
+      for (const [at, k] of DARK) dark.addColorStop(at, `rgba(9, 7, 18, ${k})`);
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = dark;
+      ctx.fillRect(x0 - 1, y0 - 1, 2 * r + 2, h + 2);
+      ctx.restore();
+    }
   }
 
   /** The glass's answers: it rings, it mists, it gleams. */

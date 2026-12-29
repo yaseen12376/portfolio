@@ -39,6 +39,12 @@ import { rehearsed } from './prepare.js';
 
 export const ROOM_LIGHTS = 4;
 
+/**
+ * Their colours on the page: white, one cool and one warm. (In the render one
+ * was lilac and the one at the back pink, which on glass and brass looked like a stain.)
+ */
+const WHITES = { edge_l: '#e9f0ff', edge_r: '#fff0dd', rim: '#ffdcb8' };
+
 /** '#rrggbb' as linear light. */
 const linear = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
 
@@ -59,7 +65,7 @@ export function roomLights(piece, on = null) {
     x: pad(lights.map((l) => v3(l.x).normalize()), () => new Vector3(1, 0, 0)),
     y: pad(lights.map((l) => v3(l.y).normalize()), () => new Vector3(0, 0, 1)),
     half: pad(lights.map((l) => new Vector2(l.size[0] / 2, l.size[1] / 2)), () => new Vector2(1e-3, 1e-3)),
-    rad: pad(lights.map((l) => v3(linear(l.color)).multiplyScalar(l.radiance)), () => new Vector3()),
+    rad: pad(lights.map((l) => v3(linear(WHITES[l.name] ?? l.color)).multiplyScalar(l.radiance)), () => new Vector3()),
   };
 }
 

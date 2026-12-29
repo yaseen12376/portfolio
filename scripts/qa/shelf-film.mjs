@@ -1,7 +1,7 @@
 /**
  * Pictures or a film of the jars on the real page (dev server), for review:
  *
- *   node scripts/qa/shelf-film.mjs <out.mp4 | folder> --do <what,...> [--w 1440] [--h 900] [--fps 30] [--dpr 1] [--y 0.5] [--pack <dir>] [--box]
+ *   node scripts/qa/shelf-film.mjs <out.mp4 | folder> --do <what,...> [--w 1440] [--h 900] [--fps 30] [--dpr 1] [--y 0.5] [--pack <dir>] [--box] [--gpu]
  *
  *   row:N         the row N (0...) at the screen's height --y; he comes in when he's due
  *   to:<id>       the pointer on that jar (the real one: it turns), till he has done what he does there
@@ -24,9 +24,9 @@ const [W, H, FPS, DPR, Y] = [+arg('w', 1440), +arg('h', 900), +arg('fps', 30), +
 const out = resolve(process.argv[2]);
 const film = out.endsWith('.mp4');
 if (!film) await mkdir(out, { recursive: true });
-const { browser } = await launch({ gpu: false });
+const { browser } = await launch({ gpu: has('gpu') });
 const c = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
-if (has('pack')) await c.route(/\/assets\/character\/shelf\//, (r) => r.fulfill({ path: join(resolve(ROOT, arg('pack')), new URL(r.request().url()).pathname.split('/assets/character/shelf/')[1]) }));
+if (has('pack')) await c.route(/\/him\/shelf\//, (r) => r.fulfill({ path: join(resolve(ROOT, arg('pack')), new URL(r.request().url()).pathname.split('/him/shelf/')[1]) }));
 const page = await c.newPage();
 page.on('pageerror', (e) => console.log('PAGE', e.message.slice(0, 300)));
 page.on('console', (m) => m.type() === 'warning' && /cameo|layers/.test(m.text()) && console.log('WARN', m.text().slice(0, 300)));

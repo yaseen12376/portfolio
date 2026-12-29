@@ -66,6 +66,8 @@ const SLACK = 0.09; // what a tube may be short of a click, so the glass is exac
 
 const AWAY = 2.2; // units past the screen's edge, where he waits while he isn't here
 const HOME = 92; // px from the lists' right edge to his middle, when nobody needs him
+const ROOM = 1.78; // units he keeps to the window's edge there: his arm, out on the line, is all in it
+const WHOLE = 0.78; // and at least, at a tool: his head is
 const LINGER = 0.9; // s he stays on a tool after the pointer has left it
 const SURE = 0.07; // s the pointer rests on a tool before he goes for it
 const STRIDE = 1.7;
@@ -240,6 +242,7 @@ export class ToolkitCameo {
       clicks: 0, // how far the tubes are out, and as seen now (units)
       ext: 0,
       trim: new Glide(0),
+      aside: new Glide(0), // px from the glass's middle to that of what it shows
       tries: 0, // flicks so far: the first time he finds out, later he knows
       held: 0, // s at his longest stretch
       push: 0,
@@ -348,7 +351,11 @@ export class ToolkitCameo {
     if (this.away()) return;
     const { aim, u, q, M } = this;
     const plan = (this.goal = aim && this.plan(aim.y / u));
-    const want = aim ? clamp(aim.x - plan.x * u, 0.9 * u, this.W + this.right - 0.3 * u) : turn.at === 'toolkit' ? this.W - HOME : this.W + this.right + AWAY * u;
+    const to = aim ? aim.x - plan.x * u : 0;
+    const want = aim ? clamp(to, 0.9 * u, this.W + this.right - WHOLE * u) : turn.at === 'toolkit' ? Math.min(this.W - HOME, this.W + this.right - ROOM * u) : this.W + this.right + AWAY * u;
+    // At a tool too near the edge he stops short of it, and the glass, held off its middle, shows it all the same.
+    this.aside.send(aim ? clamp(to - want, -0.9 * u, 0.9 * u) : 0, 0.3);
+    this.aside.step(dt);
 
     if (this.act) this.flick(dt);
     else if (this.walk) this.stride(dt, want);
@@ -659,7 +666,7 @@ export class ToolkitCameo {
     const t = aim?.tool;
     const z = t ? clamp(Math.min((2 * (LENS[0] - RIM) * u - 16) / (t.r - t.l), 1.45), 1, 1.45) : 1.25;
     this.zoom += (z - this.zoom) * (1 - Math.exp(-9 * dt));
-    this.on = !!goal && goal.c === this.clicks && !this.act && !this.walk && (this.q.still || this.q.x >= this.M.end) && Math.hypot(this.lx - aim.x, this.ly - aim.y) < 3;
+    this.on = !!goal && goal.c === this.clicks && !this.act && !this.walk && (this.q.still || this.q.x >= this.M.end) && Math.hypot(this.lx + this.aside.x - aim.x, this.ly - aim.y) < 3;
   }
 
   // -------------------------------------------------------------- drawing
@@ -702,7 +709,7 @@ export class ToolkitCameo {
     });
     const [w, h] = [LENS[0] * u, LENS[1] * u];
     this.lens.style.transform = `translate3d(${px(this.lx - w)}px, ${px(this.ly - h)}px, 0) ${tilt(this.hold)}`;
-    this.copy.style.transform = `translate3d(${px(w - RIM * u)}px, ${px(h - RIM * u)}px, 0) rotate(${a.toFixed(4)}rad) scale(${this.zoom.toFixed(4)}) translate(${px(-this.lx)}px, ${px(-this.ly)}px)`;
+    this.copy.style.transform = `translate3d(${px(w - RIM * u)}px, ${px(h - RIM * u)}px, 0) rotate(${a.toFixed(4)}rad) scale(${this.zoom.toFixed(4)}) translate(${px(-this.lx - this.aside.x)}px, ${px(-this.ly)}px)`;
   }
 
   play() {

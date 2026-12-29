@@ -727,10 +727,10 @@ export function initHeroLayers({ tier, reduced }) {
   };
   wake(true);
   const came = () => !covered && !awake && drift(0, 16); // (out of sight the first picture is put up all the same: he is there when they come back)
-  const sight = new IntersectionObserver(([e]) => wake(e.isIntersecting), { rootMargin: '10% 0px' });
+  const sight = new IntersectionObserver((es, _, e = es.at(-1)) => wake(e.isIntersecting), { rootMargin: '10% 0px' });
   sight.observe(stage);
   let far = false;
-  const nearby = new IntersectionObserver(([e]) => ((far = !e.isIntersecting), layers?.rest(far)), { rootMargin: '100% 0px' });
+  const nearby = new IntersectionObserver((es, _, e = es.at(-1)) => ((far = !e.isIntersecting), layers?.rest(far)), { rootMargin: '100% 0px' });
   nearby.observe(stage);
 
   // For whatever puts a bubble by his head, or asks whether a click was on him (src/character/spots.js).
