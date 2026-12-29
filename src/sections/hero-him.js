@@ -13,6 +13,7 @@
  *
  * Without WebGL 2 the nearest cell has to do.
  */
+import { looks } from '../character/cut.js';
 import { Sheet } from '../character/sheet.js';
 
 const QUAD = `#version 300 es
@@ -350,25 +351,8 @@ export class Him {
   }
 }
 
-/** The maps as they are packed (anim/pack_hero.py): right in the left half, down in the right half, a layer under the other. */
+/** The maps of a look, `count` of them, one layer after the other; most: how far they go. */
 export async function readMaps(url, count, most) {
-  const pic = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  const c = Object.assign(document.createElement('canvas'), { width: pic.width, height: pic.height });
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(pic, 0, 0);
-  const all = g.getImageData(0, 0, pic.width, pic.height).data;
-  const w = pic.width / 2;
-  const data = new Uint8Array(w * pic.height * 4);
-  for (let y = 0, o = 0; y < pic.height; y++)
-    for (let x = 0; x < w; x++, o += 4) {
-      const a = (y * pic.width + x) * 4;
-      const b = a + w * 4;
-      data[o] = all[a];
-      data[o + 1] = all[a + 1];
-      data[o + 2] = all[b];
-      data[o + 3] = all[b + 1];
-    }
-  const height = pic.height / count;
-  pic.close(); // (a closed picture has no size any more)
-  return { width: w, height, count, data, most };
+  const { width, height, data } = await looks(await (await fetch(url)).blob());
+  return { width, height: height / count, count, data, most };
 }

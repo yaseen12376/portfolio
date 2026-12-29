@@ -37,6 +37,7 @@ const NAMES = {
 };
 const FRONT = 0.868; // of a jar's picture, from its top: its base's front edge
 const MIRRORED = 0.2; // ...and how far down the floor it is mirrored
+const SOFT = 0.75; // the floor's pixels to one of the page's: it needn't be sharp
 const TALL = 2.75; // units its capitals are high, at most
 const FOOT = 3.15; // units (the jar's) above his floor it stands: behind his head and the empty tops of the glass, over what is in it
 const PART = 0.3; // units it keeps from him, where he reaches farthest (manifest: clear)
@@ -46,6 +47,11 @@ const UP = 0.62; // s a letter takes to come up
 const EACH = 0.022; // s one comes after the other, from where it parts
 const OUT = 0.3; // s the word before it takes to go
 
+/** A jar's picture, once it is here. */
+const shown = (j) => {
+  const im = j.m.querySelector('img');
+  return im?.complete && im.naturalWidth ? im : null;
+};
 const out5 = (u) => 1 - (1 - u) ** 5;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -58,6 +64,7 @@ export class ShelfLayers {
   }
 
   constructor(cameo) {
+    this.mirrors = new Map(); // a jar -> how the floor mirrors it
     this.c = cameo;
     this.mq = matchMedia(ROOM);
     this.rows = [];
@@ -200,7 +207,7 @@ export class ShelfLayers {
     const { c } = this;
     const { dark: g, shade } = r;
     const [w, h] = [c.W, r.hall.offsetHeight];
-    const px = 0.75; // (soft: it needn't be sharp)
+    const px = SOFT;
     [shade.width, shade.height] = [Math.round(w * px), Math.round(h * px)];
     g.setTransform(px, 0, 0, px, 0, 0);
     for (const j of row.jars) {
@@ -215,25 +222,34 @@ export class ShelfLayers {
       g.fillStyle = s;
       g.fillRect(-0.45 * j.w, -0.45 * j.w, 0.9 * j.w, 0.9 * j.w);
       g.restore();
-      const im = j.m.querySelector('img');
-      if (!im?.complete || !im.naturalWidth) continue;
-      const deep = MIRRORED * j.w;
-      const m = document.createElement('canvas');
-      [m.width, m.height] = [Math.round(j.w * px), Math.round(deep * px)];
-      const q = m.getContext('2d');
-      q.filter = 'blur(1.2px)';
-      q.setTransform(px, 0, 0, -px, 0, FRONT * j.w * px);
-      q.drawImage(im, 0, 0, j.w, j.w);
-      q.filter = 'none';
-      q.setTransform(1, 0, 0, 1, 0, 0);
-      q.globalCompositeOperation = 'destination-in';
-      const f = q.createLinearGradient(0, 0, 0, m.height);
-      f.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
-      f.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      q.fillStyle = f;
-      q.fillRect(0, 0, m.width, m.height);
-      g.drawImage(m, x - j.w / 2, y, j.w, deep);
+      const m = this.mirrored(j);
+      if (m) g.drawImage(m, x - j.w / 2, y, j.w, MIRRORED * j.w);
     }
+  }
+
+  /** A jar as the floor mirrors it. It is kept: its picture is big, and unpacked on the spot. null: that isn't here yet. */
+  mirrored(j) {
+    const im = shown(j);
+    if (!im) return null;
+    const of = `${im.currentSrc} ${j.w}`;
+    if (this.mirrors.get(j.m)?.of === of) return this.mirrors.get(j.m).m;
+    const px = SOFT;
+    const m = document.createElement('canvas');
+    [m.width, m.height] = [Math.round(j.w * px), Math.round(MIRRORED * j.w * px)];
+    const q = m.getContext('2d');
+    q.filter = 'blur(1.2px)';
+    q.setTransform(px, 0, 0, -px, 0, FRONT * j.w * px);
+    q.drawImage(im, 0, 0, j.w, j.w);
+    q.filter = 'none';
+    q.setTransform(1, 0, 0, 1, 0, 0);
+    q.globalCompositeOperation = 'destination-in';
+    const f = q.createLinearGradient(0, 0, 0, m.height);
+    f.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+    f.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    q.fillStyle = f;
+    q.fillRect(0, 0, m.width, m.height);
+    this.mirrors.set(j.m, { of, m });
+    return m;
   }
 
   draw() {
@@ -242,8 +258,13 @@ export class ShelfLayers {
     this.rows.forEach((r, k) => {
       const row = c.rows[k];
       if (!row || !r.on) return;
-      const seen = row.jars.map((j) => +!!j.m.querySelector('img')?.naturalWidth).join();
-      if (seen !== r.shaded) (r.shaded = seen), this.ground(r, row);
+      const seen = row.jars.map((j) => +!!shown(j)).join();
+      if (seen !== r.shaded) {
+        // One jar to a picture of the page, and the floor when they are all done: it is still below the window then.
+        const next = c.raf && row.jars.find((j) => shown(j) && !this.mirrors.has(j.m));
+        if (next) this.mirrored(next);
+        else (r.shaded = seen), this.ground(r, row);
+      }
       const moving = r.old || (r.now && r.now.t < UP + 16 * EACH + 0.1);
       const key = `${r.now?.key}`;
       if (!moving && key === r.laid) return;

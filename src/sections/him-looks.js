@@ -21,6 +21,7 @@ const HURRY = 2; // the quicker for every step the scroll is ahead of him by the
 export const WAIT = 240; // ms the scroll waits for that at most
 export const GHOST = 130; // ms to dissolve out of a clip that was cut short
 const NEAR = 40; // steps from a place where his looks are kept decoded
+const TURNS = 4; // how many of them are unpacked at once
 
 /**
  * His head and eyes, in the places where he rests (info.look). dir: where the section's files are; pics: its pictures
@@ -109,14 +110,30 @@ export class Looker {
   near(i) {
     for (const [k, blobs] of Object.entries(this.blobs)) {
       const on = Math.abs(i - this.info.look.places[k].step) < NEAR;
-      if (on && !this.crops[k]) {
-        const list = (this.crops[k] = Array(blobs.length).fill(null));
-        blobs.forEach((b, n) => b && picture(b).then((p) => (this.crops[k] === list ? (list[n] = p) : p.close())));
-      } else if (!on && this.crops[k]) {
+      if (on && !this.crops[k]) this.unpack(k, blobs);
+      else if (!on && this.crops[k]) {
         this.crops[k].forEach((p) => p?.close());
         delete this.crops[k];
       }
     }
+  }
+
+  /** From straight ahead, where he begins, outwards, and his lids last. (All 180 at once took the processor from the page as it scrolled.) */
+  unpack(k, blobs) {
+    const { gx, gy } = this.info.look;
+    const list = (this.crops[k] = Array(blobs.length).fill(null));
+    const all = gx * gy;
+    const off = (n) => Math.hypot((n % gx) - (gx >> 1), Math.floor((n % all) / gx) - (gy >> 1)) + 100 * Math.floor(n / all);
+    const queue = [...blobs.keys()].filter((n) => blobs[n]).sort((a, b) => off(a) - off(b));
+    const next = async () => {
+      while (queue.length && this.crops[k] === list) {
+        const n = queue.shift();
+        const p = await picture(blobs[n]).catch(() => null);
+        if (this.crops[k] === list) list[n] = p;
+        else p?.close();
+      }
+    };
+    for (let n = 0; n < TURNS; n++) next();
   }
 
   /** The place he is in at step i, if he can look about there. */

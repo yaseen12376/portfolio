@@ -66,7 +66,7 @@ const FILES = 4; // files of pictures on their way at a time (and up to three mo
 const FOLLOW = 95; // ms he comes after the scroll by
 const FAST = 0.7; // steps a picture: from here on only the nearer of the two is moved, not both mixed (one goes to the graphics card, not two)
 const SHARPEN = 260; // ms the real picture takes to come in over the small one
-const AT_ONCE = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) >> 1));
+const AT_ONCE = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)); // steps, three pictures each. (More of them at a time came out more slowly, all in all.)
 const isPhone = () => matchMedia('(max-width: 599.98px)').matches;
 
 // His opening waits for the preloader's curtain (src/main.js tells when it is up).
@@ -101,6 +101,7 @@ class Layers {
     this.sets = new Map(); // step -> {set, him, front}, decoded: of each its parts, { x, y, w, h, pic }
     this.minis = new Map(); // the same from the small set, where the real one isn't here yet
     this.busy = new Set();
+    this.wrong = new Set(); // steps that can't be unpacked
     this.index = 0;
     this.dir = 1;
     this.shown = null; // the step on show, or the nearer of the two he is between
@@ -108,11 +109,16 @@ class Layers {
     this.on = null; // the pictures it is made of (pick)
     this.gone = false;
     this.reach = RADIUS;
+    this.speed = 0; // of the scroll, in steps a picture of the page
+    this.took = 40; // ms a step takes to be unpacked, as of late
+    this.every = 1; // so many steps from one that is unpacked to the next
+    this.raw = false; // pictures as bytes (cut.js): only WebGL can do with them
   }
 
   /** Far from the window only the step on show is kept decoded (each is some 13 MB, and there are up to 21); the rest comes back as it nears. */
   rest(away) {
     this.reach = away ? 0 : RADIUS;
+    [this.speed, this.every] = [0, 1];
     this.pump();
   }
 
@@ -230,13 +236,27 @@ class Layers {
   async open(k, i, blob, mini = false) {
     const { width: W, opening, filled } = this.info;
     const at = filled?.[k]?.[k === 'him' ? i : Math.max(i - opening, 0)];
-    if (!at || mini) return (await cut(blob)).map((pic) => ({ x: 0, y: 0, w: W, h: (W * 9) / 16, pic }));
+    if (!at || mini) return (await cut(blob, null, this.raw)).map((pic) => ({ x: 0, y: 0, w: W, h: (W * 9) / 16, pic }));
     const s = this.small ? SMALL / W : 1;
     const parts = Array.from({ length: at.length / 4 }, (_, n) => at.slice(4 * n, 4 * n + 4));
-    return (await cut(blob, parts.map((p) => p.map((v) => v * s)))).map((pic, n) => {
+    return (await cut(blob, parts.map((p) => p.map((v) => v * s)), this.raw)).map((pic, n) => {
       const [x, y, w, h] = parts[n];
       return { x, y, w, h, pic };
     });
+  }
+
+  /**
+   * How quickly the scroll goes. Is it more than this computer unpacks in that time, only every second step is, or every fourth, and those
+   * between are drawn from it (pick): all of them would come too late, and he would stand still and jump.
+   */
+  pace(speed) {
+    this.speed += (speed - this.speed) * 0.25;
+    if (this.half) return; // (there it is every second one anyway)
+    const need = (this.speed * this.took) / (AT_ONCE * 16.7);
+    const every = need > 1.6 ? 4 : need > 0.8 ? Math.max(this.every, 2) : need > 0.4 ? Math.min(this.every, 2) : 1;
+    if (every === this.every) return;
+    this.every = every;
+    this.pump();
   }
 
   pump() {
@@ -253,17 +273,25 @@ class Layers {
     }
     for (let s = 0; s <= this.reach && this.busy.size < AT_ONCE; s++) {
       for (const i of s ? [this.index + s * this.dir, this.index - s * this.dir] : [this.index]) {
-        if (i < 0 || i >= this.info.count || this.sets.has(i) || this.busy.has(i)) continue;
+        if (i < 0 || i >= this.info.count || i % this.every || this.sets.has(i) || this.busy.has(i) || this.wrong.has(i)) continue;
         let p = Object.entries(this.parts(i));
         const mini = !p.every(([, u]) => this.blobs.has(u));
         if (mini) p = Object.entries(this.mini(i) ?? {});
         if (mini && (!p.length || this.minis.has(i) || !p.every(([, u]) => this.blobs.has(u)))) continue;
         this.busy.add(i);
+        const asked = performance.now();
         Promise.all(p.map(([k, u]) => this.open(k, i, this.blobs.get(u), mini))).then((b) => {
           this.busy.delete(i);
+          if (!mini) this.took += (performance.now() - asked - this.took) * 0.1;
           if (this.gone || Math.abs(i - this.index) > this.reach) drop(b);
           else (mini ? this.minis : this.sets).set(i, { mini, ...Object.fromEntries(p.map(([k], j) => [k, b[j]])) });
           this.came?.();
+          this.pump();
+        }).catch((e) => {
+          // One that can't be unpacked is left out, and its neighbours stand in for it.
+          this.busy.delete(i);
+          this.wrong.add(i);
+          console.warn('[hero-layers]', i, e);
           this.pump();
         });
         if (this.busy.size >= AT_ONCE) break;
@@ -293,12 +321,18 @@ class Layers {
     const best = (n) => this.sets.get(n) ?? this.minis.get(n);
     if (along > 0) {
       const [a, b] = [best(i), best(j)];
-      if ((a || b) && this.ways.pics.set && this.ways.pics.him && this.ways.pics.front) {
+      if ((a || b) && this.ways.maps.set && this.ways.maps.him && this.ways.maps.front) {
         let share = soft((along - 0.2) / 0.6);
         if (!a || !b) share = a ? 0 : 1;
         else if (a.mini !== b.mini) share = a.mini ? 1 : 0; // (the sharp one)
         else if (fast) share = along < 0.5 ? 0 : 1;
         return { i, j, a: a ?? {}, b: b ?? {}, along, share };
+      }
+      // Neither (pace): from the one before or after them.
+      if (this.every > 2 && i > this.info.opening && j < this.info.count - 1 && this.ways.maps.set && this.ways.maps.him && this.ways.maps.front) {
+        const [c, d] = [this.sets.get(i - 1), this.sets.get(j + 1)];
+        if (c && (!d || along < 0.5)) return { i: i - 1, j, a: c, b: {}, along: (1 + along) / 2, share: 0 };
+        if (d) return { i, j: j + 1, a: {}, b: d, along: along / 2, share: 1 };
       }
     }
     const near = along < 0.5 ? i : j;
@@ -335,7 +369,8 @@ class Layers {
     const key = `${on.i} ${on.j} ${on.along.toFixed(4)} ${on.share.toFixed(3)} ${on.a.mini} ${on.b?.mini}`;
     const fresh = key !== this.key || !!this.wide || !this.said.set;
     if (!fresh) return false;
-    if (this.wide) for (const c of [this.c.set, this.c.him, this.c.front]) if (c.width !== this.wide) [c.width, c.height] = [this.wide, Math.round((this.wide * 9) / 16)];
+    let sized = false;
+    if (this.wide) for (const c of [this.c.set, this.c.him, this.c.front]) if (c.width !== this.wide) [c.width, c.height, sized] = [this.wide, Math.round((this.wide * 9) / 16), true];
     if (this.wide) this.said = {};
     this.wide = 0;
     [this.key, this.on] = [key, on];
@@ -349,6 +384,7 @@ class Layers {
     }
     this.at = on.i + on.along * (on.j - on.i);
     this.shown = on.along < 0.5 ? on.i : on.j;
+    if (sized) this.said = {}; // (all of it once more with the page's next picture: WebKit, at least as it runs on Windows, loses what is drawn in the same moment as a canvas gets its size, and what stands still is drawn only once)
     return true;
   }
 
@@ -593,6 +629,7 @@ export function initHeroLayers({ tier, reduced }) {
       }
     } else left = 0;
     const speed = aim === null || hold || !away ? 0 : follow(aim, ms);
+    layers.pace(speed);
     const fresh = layers.draw(pos ?? layers.index, speed > FAST);
     const there = layers.at;
     if (there === null) return;
@@ -720,6 +757,7 @@ export function initHeroLayers({ tier, reduced }) {
       const p = him_.find((p) => u >= p.x && u < p.x + p.w && v >= p.y && v < p.y + p.h);
       if (!p) return false;
       const q = p.pic.width / p.w;
+      if (p.pic.data) return p.pic.data[4 * (Math.floor((v - p.y) * q) * p.pic.width + Math.floor((u - p.x) * q)) + 3] > 200;
       one.clearRect(0, 0, 1, 1);
       one.drawImage(p.pic, (u - p.x) * q, (v - p.y) * q, 1, 1, 0, 0, 1, 1);
       return one.getImageData(0, 0, 1, 1).data[3] > 200;
@@ -792,6 +830,7 @@ export function initHeroLayers({ tier, reduced }) {
       layers.rest(far);
       him = new Him(canvases.him, info);
       him.onback = () => (drawn = 'again');
+      layers.raw = !!(him.gl && layers.room.gl && layers.near.gl);
       onResize();
       if (!reduced) for (const k of ['him', 'set', 'front']) layers.ways.load(k, k === 'him' ? 'high' : 'low').catch(() => {}); // (without them he goes a picture at a time)
       document.fonts?.ready.then(fit);

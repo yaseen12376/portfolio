@@ -22,6 +22,8 @@
  *   resume    the résumé PDF as a parser reads it: two A4 pages printed from
  *             the current data, in order, with working links, and the phone
  *             number on the PDF alone, nowhere else in the build (Node)
+ *   resume-preview  the résumé as Contact opens it: both pages, whole, the site
+ *             behind it left where it was, on a computer and a phone
  *
  * Exits non-zero if any suite fails; prints one line per suite at the end.
  */
@@ -32,7 +34,7 @@ import { args } from './lib.mjs';
 
 const opts = args();
 const skip = new Set(String(opts.skip ?? '').split(',').filter(Boolean));
-const SUITES = ['crowd', 'features', 'sim', 'parity', 'framing', 'site', 'gate', 'perf', 'pieces', 'claims', 'closest', 'not-found', 'resume'];
+const SUITES = ['crowd', 'features', 'sim', 'parity', 'framing', 'site', 'gate', 'perf', 'pieces', 'claims', 'closest', 'not-found', 'resume', 'resume-preview'];
 const summary = [];
 
 for (const name of SUITES) {

@@ -308,10 +308,11 @@ class Room {
   ask(e) {
     if (!this.is) return; // (without him the button is a download)
     e.preventDefault();
-    if (this.him?.busy || this.box?.open) return;
+    const busy = !!this.him?.busy;
+    if (this.box?.open || (busy && !this.gone)) return; // (he is on his way with it)
     this.from = e.currentTarget;
     this.ensure();
-    if (this.is !== 'live' || !this.him) return this.open();
+    if (this.is !== 'live' || !this.him || busy) return this.open(); // (busy: shut again before he is back up)
     this.him.want = true;
     clearTimeout(this.late);
     this.late = setTimeout(() => {

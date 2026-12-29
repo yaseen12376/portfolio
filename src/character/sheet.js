@@ -17,7 +17,7 @@
  * not a picture at a time.
  *
  * A part is { x, y, w, h, pic }: where it lies in the picture, and its pixels
- * (an ImageBitmap; it may have fewer pixels than its place is wide).
+ * (an ImageBitmap, or a Raw of cut.js; it may have fewer pixels than its place is wide).
  */
 
 const QUAD = `#version 300 es
@@ -28,13 +28,19 @@ void main() {
   gl_Position = vec4(v.x * 2.0 - 1.0, 1.0 - v.y * 2.0, 0.0, 1.0);
 }`;
 
+/** What a dot is, by the order its bytes came in (Raw, cut.js): [red and blue change places, there are no holes]. */
+const RIGHT = `vec4 right(vec4 c, bvec2 how) { if (how.x) c = c.bgra; if (how.y) c.a = 1.0; return c; }`;
+const how = (order = '') => [+order.startsWith('B'), +order.endsWith('X')];
+
 const SHOW = `#version 300 es
 precision highp float;
+uniform bvec2 how;
 uniform sampler2D pic;
 uniform vec4 within; // the middle of the part's outermost pixels: beyond it lies what an earlier picture left
 in vec2 v;
 out vec4 o;
-void main() { o = texture(pic, clamp(v, within.xy, within.zw)); }`;
+${RIGHT}
+void main() { o = right(texture(pic, clamp(v, within.xy, within.zw)), how); }`;
 
 const MOST = 4; // parts a picture may have, to be moved (scripts/lib/filled.mjs makes three at most)
 const BETWEEN = `#version 300 es
@@ -47,11 +53,14 @@ uniform float along; // how much of the way
 uniform float share; // how much of \`to\` is seen
 uniform vec4 inFrom[${MOST}]; // the parts' outermost pixels
 uniform vec4 inTo[${MOST}];
+uniform bvec2 howFrom;
+uniform bvec2 howTo;
 in vec2 v;
 out vec4 o;
+${RIGHT}
 vec2 goes(vec2 p) { return (texture(map, p).rg * 255.0 - 128.0) / 127.0 * most; }
-vec4 seen(sampler2D s, vec4 parts[${MOST}], vec2 p) {
-  for (int i = 0; i < ${MOST}; i++) if (all(greaterThanEqual(p, parts[i].xy)) && all(lessThanEqual(p, parts[i].zw))) return texture(s, p);
+vec4 seen(sampler2D s, vec4 parts[${MOST}], vec2 p, bvec2 how) {
+  for (int i = 0; i < ${MOST}; i++) if (all(greaterThanEqual(p, parts[i].xy)) && all(lessThanEqual(p, parts[i].zw))) return right(texture(s, p), how);
   return vec4(0.0);
 }
 void main() {
@@ -60,8 +69,8 @@ void main() {
   vec2 way = goes(a);
   a = v - along * way;
   o = vec4(0.0);
-  if (share < 1.0) o += (1.0 - share) * seen(from, inFrom, a);
-  if (share > 0.0) o += share * seen(to, inTo, a + way);
+  if (share < 1.0) o += (1.0 - share) * seen(from, inFrom, a, howFrom);
+  if (share > 0.0) o += share * seen(to, inTo, a + way, howTo);
 }`;
 
 /** The picture on the graphics card, in someone's WebGL 2. */
@@ -70,6 +79,8 @@ export class Sheet {
   constructor(gl, w, h) {
     Object.assign(this, { gl, w, h, slots: [], map: null });
     this.whole = this.program(SHOW);
+    this.warp = this.program(BETWEEN); // (made while the first picture is up: whoever asks for its uniforms waits till it is)
+    this.whole.sure();
   }
 
   program(text) {
@@ -82,8 +93,12 @@ export class Sheet {
       gl.attachShader(p, s);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || 'sheet: no program');
-    return new Proxy({ p }, { get: (o, k) => (k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k))) });
+    let made = false;
+    const sure = () => {
+      if (!made && !gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || 'sheet: no program');
+      made = true;
+    };
+    return new Proxy({ p, sure }, { get: (o, k) => (k in o ? o[k] : (sure(), (o[k] = gl.getUniformLocation(p, k)))) });
   }
 
   texture(w, h, kind) {
@@ -107,11 +122,16 @@ export class Sheet {
     gl.activeTexture(gl.TEXTURE0);
     const fine = Math.round((parts[0].pic.width / parts[0].w) * 12) / 12; // (a small first picture has fewer pixels than the real one)
     slot.fine = fine;
+    slot.how = how(parts[0].pic.order);
     slot.sizes ??= {};
     if (!slot.sizes[fine]) slot.sizes[fine] = this.texture(Math.round(this.w * fine), Math.round(this.h * fine), gl.RGBA8);
     else gl.bindTexture(gl.TEXTURE_2D, slot.sizes[fine]);
     slot.texture = slot.sizes[fine];
-    for (const { x, y, pic } of parts) gl.texSubImage2D(gl.TEXTURE_2D, 0, Math.round(x * fine), Math.round(y * fine), gl.RGBA, gl.UNSIGNED_BYTE, pic);
+    for (const { x, y, pic } of parts) {
+      const at = [gl.TEXTURE_2D, 0, Math.round(x * fine), Math.round(y * fine)];
+      if (pic.data) gl.texSubImage2D(...at, pic.width, pic.height, gl.RGBA, gl.UNSIGNED_BYTE, pic.data);
+      else if (pic.data === undefined) gl.texSubImage2D(...at, gl.RGBA, gl.UNSIGNED_BYTE, pic); // (null: a Raw let go of)
+    }
     return slot;
   }
 
@@ -139,7 +159,6 @@ export class Sheet {
     this.last = by.share < 0.5 ? one || two : two || one;
     const parts = [...(one ? a : []), ...(two ? b : [])];
     if (!parts.length) return;
-    this.warp ??= this.program(BETWEEN);
     const u = this.warp;
     gl.useProgram(u.p);
     gl.activeTexture(gl.TEXTURE2);
@@ -160,6 +179,8 @@ export class Sheet {
     gl.uniform2f(u.most, by.most / W, by.most / H);
     gl.uniform1f(u.along, by.along);
     gl.uniform1f(u.share, by.share);
+    gl.uniform2i(u.howFrom, ...from.how);
+    gl.uniform2i(u.howTo, ...to.how);
     const all = (list, slot) => new Float32Array(Array.from({ length: MOST }, (_, i) => (slot && list[i] ? this.within(list[i], slot, true) : [9, 9, -9, -9])).flat());
     gl.uniform4fv(u.inFrom, all(a, one));
     gl.uniform4fv(u.inTo, all(b, two));
@@ -182,6 +203,7 @@ export class Sheet {
     gl.useProgram(u.p);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+    gl.uniform2i(u.how, ...slot.how);
     for (const q of parts) {
       gl.uniform4f(u.box, q.x / W, q.y / H, (q.x + q.w) / W, (q.y + q.h) / H);
       gl.uniform4f(u.within, ...this.within(q, slot));
