@@ -198,7 +198,7 @@ def build(col):
     C.apply_transform(bol, loc=True)
     C.move_to(bol, col)
     geo.retire(bol)
-    for i, y in enumerate((-3.2, -2.4, 1.9)):
+    for i, y in enumerate((-2.76, -2.4, 1.9)):
         geo.instance(bol, f'bollard_{i}', (4.85, y, 0.035), col=col)
     bn = R.bench('street_bench', w=1.2)
     geo.place(bn, (4.72, -1.75, 0.035), (0, 0, 90))  # faces the road
@@ -356,8 +356,8 @@ def build(col):
         rails[name] = (x, y, rot)
     pl = props.plant('plant_proto', h=1.1, leaves=18, seed=3)
     C.move_to(pl, col)
-    geo.instance(pl, 'plant_0', (LEFT_X + 0.35, -3.2, 0), (0, 0, 20), col=col)
-    geo.instance(pl, 'plant_1', (-5.05, 0.05, 0), (0, 0, -40), (0.9, 0.9, 0.9), col=col)
+    geo.instance(pl, 'plant_0', (LEFT_X + 0.52, -3.2, 0), (0, 0, 20), col=col)
+    geo.instance(pl, 'plant_1', (-4.97, 0.08, 0), (0, 0, -40), (0.9, 0.9, 0.9), col=col)
     geo.retire(pl)
 
     # ------------------------------------------------------------ back of house
@@ -402,8 +402,8 @@ def build(col):
     br = R.badge_reader('badge_reader')
     geo.place(br, (sd0 - 0.14, PART_Y - 0.055, 1.05))  # beside the door, away from the shop's own doorway
     C.move_to(br, col)
-    lk = R.lockers('lockers', n=3, w=0.36, d=0.45, h=1.5)
-    geo.place(lk, (ox1 + 0.25, 2.2, 0), (0, 0, -90))  # doors face +X, into the room
+    lk = R.lockers('lockers', n=3, w=0.36, d=0.34, h=1.5)
+    geo.place(lk, (ox1 + 0.225, 2.2, 0), (0, 0, -90))  # doors face +X, into the room
     C.move_to(lk, col)
     shelf = R.shelving('shelving', w=1.3, d=0.36, h=1.9)
     geo.place(shelf, (FRONT_X - 0.25, 2.05, 0), (0, 0, 90))

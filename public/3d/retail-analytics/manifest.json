@@ -1,7 +1,7 @@
 {
  "id": "retail-analytics",
- "hash": "9cc2c53e2327fef3",
- "triangles": 105961,
+ "hash": "6cb1ca5a5fb1f658",
+ "triangles": 105937,
  "drawCalls": 111,
  "nodes": 59,
  "animations": 0,
@@ -10,15 +10,15 @@
   "warnings": 0
  },
  "sizes": {
-  "env.webp": 20088,
-  "lightmap-small.webp": 383688,
-  "lightmap.webp": 780382,
+  "env.webp": 20210,
+  "lightmap-small.webp": 385624,
+  "lightmap.webp": 794286,
   "manifest.json": 581,
-  "poster-960.webp": 54780,
-  "poster-sq.webp": 108244,
-  "poster-wide.webp": 148892,
-  "poster.webp": 147394,
-  "scene.glb": 1443516,
+  "poster-960.webp": 54940,
+  "poster-sq.webp": 108416,
+  "poster-wide.webp": 148798,
+  "poster.webp": 147542,
+  "scene.glb": 1481120,
   "scene.json": 19549,
   "stage.webp": 175718
  },

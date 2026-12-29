@@ -43,7 +43,7 @@ LIFTS = (1.6, 3.2)           # the scaffold's
 DECK_Y = 2.55                # the deck is cast from here back (the front half is open)
 WELD = (-0.9, 2.3, 2.3, 4.15)    # the welding bay
 OFFICE = (4.7, 3.2)          # the portakabin's centre
-HUT = (5.7, -0.3)            # the gate hut's centre
+HUT = (5.66, -0.3)            # the gate hut's centre
 HATS = [(-3.92 + (0, 0.012, 0)[i], 2.98, 0.075 * i) for i in range(3)]    # the spare hard hats, a stack on the deck: he gives the top one away
 BAY = (-3.15, -1.5, 1.05, 2.46)  # the next bay of the floor, boarded over and not cast yet, a step lower than the deck: x0, x1, y0, y1
 BARE = (-2.25, 1.55)         # whoever stands on those boards without a hat
@@ -81,8 +81,8 @@ def lights(sc):
     lamp, over = stand.lamps(STAND)
     warm = '#ffe2bc'
     # The two lighting towers, the building's floor and its deck, the bay, the office, the hut.
-    lamp('tower_a', (5.9, 1.3, 3.35), (3.2, -0.4, 0.0), 270, 0.9, warm)
-    lamp('tower_b', (-0.75, 0.35, 3.35), (-3.6, -2.4, 0.0), 320, 0.9, warm)
+    lamp('tower_a', (5.69, 1.3, 3.35), (3.2, -0.4, 0.0), 270, 0.9, warm)
+    lamp('tower_b', (-0.76, 0.42, 3.35), (-3.6, -2.4, 0.0), 320, 0.9, warm)
     for i, x in enumerate((-5.0, -3.4, -2.2)):
         lamp(f'floor_{i}', (x, 2.9, 2.75), (x, 2.0, 0), 42, 0.7, warm)
     lamp('scaffold', (-3.9, -1.2, 5.2), (-3.9, 0.9, 2.6), 120, 1.0, warm)
@@ -134,8 +134,8 @@ def build(col):
     arm = S.barrier_arm('barrier_arm', length=GATE[1] - GATE[0] + 0.25)
     geo.place(arm, (HW - 0.45, GATE[0] - 0.2, 0.9), (0, 0, 90))  # along +Y across the lane; the page lifts it
     C.move_to(arm, col)
-    ppe = S.sign_board('ppe_sign', ['HARD HATS', 'REQUIRED'], w=1.1, h=0.52, paper='#1f5fb4', size=0.16)
-    geo.place(ppe, (HW - 1.75, GATE[0] - 0.75, 0), (0, 0, -30))
+    ppe = S.sign_board('ppe_sign', ['HARD HATS', 'REQUIRED'], w=0.86, h=0.42, paper='#1f5fb4', size=0.125)
+    geo.place(ppe, (5.43, -3.88, 0), (0, 0, -30))
     C.move_to(ppe, col)
     tablet = R.plate('enrol_tablet', ['ENROL', 'photo + ID'], w=0.2, h=0.14, ink='#e4e4e7', paper='#1f2024', size=0.018)
     geo.place(tablet, (HUT[0] - 0.05, HUT[1] - 0.72, 1.12), (70, 0, 0))
@@ -175,16 +175,19 @@ def build(col):
     # Props (shores) under where the next bay of deck will be cast.
     for i, x in enumerate(cols_x[:-1]):
         for j, y in enumerate((y0 + 0.75, y0 + 1.15)):
-            geo.tube(f'shore_{i}_{j}', [(x + 0.75, y, 0.02), (x + 0.75, y, DECK_Z if i == 2 else DECK_Z - 0.4)], 0.03, col=col, material=S.galv('shore_galv'))
+            if (i, j) == (0, 0):
+                continue  # the blocks are stacked there
+            sx = x + (0.83 if i == 1 else 0.75)      # (room to walk in past the blocks)
+            geo.tube(f'shore_{i}_{j}', [(sx, y, 0.02), (sx, y, DECK_Z if i == 2 else DECK_Z - 0.4)], 0.03, col=col, material=S.galv('shore_galv'))
     # Block walls going up inside, a trestle, a stack of blocks and a mortar tub.
     blk = geo.pbr('blockwork', '#a8a39a', rough=0.9)
     geo.box('blockwall_left', (0.2, y1 - y0 - 0.9, 1.1), (x0 + 0.45, (y0 + y1) / 2 + 0.3, 0.02), col=col, material=blk, bev=0.004)
     geo.box('blockwall_back', (2.6, 0.2, 0.7), (x0 + 1.9, y1 - 0.5, 0.02), col=col, material=blk, bev=0.004)
     tr = S.trestle('trestle')
-    geo.place(tr, (-2.55, 3.35, 0.02), (0, 0, 90))
+    geo.place(tr, (-2.42, 3.35, 0.02), (0, 0, 90))
     C.move_to(tr, col)
     bs = S.blocks_stack('blocks_indoor', n=3)
-    geo.place(bs, (-4.9, 1.75, 0.02))
+    geo.place(bs, (-4.84, 1.75, 0.02))
     C.move_to(bs, col)
     mt = S.mortar_tub('mortar_tub')
     geo.place(mt, (-3.9, 2.95, 0.02))
@@ -195,7 +198,7 @@ def build(col):
     C.move_to(sc, col)
 
     # ------------------------------------------------------------ groundworks
-    # (Kept a body's width and more apart, so every part of it can be walked to.)
+    # (Kept a body's width and more apart, so every part of it can be walked to; check_overlap.py: nothing stands in anything else.)
     rb = S.rebar_mat('rebar_mat', w=2.3, d=1.5)
     geo.place(rb, (-4.55, -3.0, 0))
     C.move_to(rb, col)
@@ -216,7 +219,7 @@ def build(col):
     geo.place(drum, (-0.95 + 0.1, -1.55 + 0.04, 0.9), (0, 55, 20))
     C.move_to(drum, col)
     wb = S.wheelbarrow('wheelbarrow')
-    geo.place(wb, (-1.23, -3.85, 0), (0, 0, 170))
+    geo.place(wb, (-2.70, -0.62, 0), (0, 0, 176))
     C.move_to(wb, col)
     cone = S.cone('cone_proto')
     C.move_to(cone, col)
@@ -226,7 +229,7 @@ def build(col):
 
     # ------------------------------------------------------------ plant
     ex = S.excavator('excavator')
-    geo.place(ex, (1.55, -3.25, 0), (0, 0, 14))
+    geo.place(ex, (1.30, -3.25, 0), (0, 0, 14))
     C.move_to(ex, col)
     vn = S.van('site_van')
     geo.place(vn, (3.1, -0.88, 0), (0, 0, 88))
@@ -238,15 +241,15 @@ def build(col):
         geo.place(pl, (x, y, 0.012), (0, 0, rot))
         C.move_to(pl, col)
     tm = S.timber_stack('timber', l=1.8)
-    geo.place(tm, (0.15, -0.6, 0.012), (0, 0, 2))
+    geo.place(tm, (0.15, -0.67, 0.012), (0, 0, 2))
     C.move_to(tm, col)
     sk = S.skip('skip')
-    geo.place(sk, (3.55, -3.7, 0), (0, 0, 4))
+    geo.place(sk, (3.90, -3.72, 0), (0, 0, 4))
     C.move_to(sk, col)
 
     # ------------------------------------------------------------ the welding bay
     wx0, wx1, wy0, wy1 = WELD
-    for i, (x, y, rot, w) in enumerate(((wx0 + 0.95, wy1 - 0.1, 0, 1.6), (wx1, (wy0 + wy1) / 2 + 0.1, 90, 1.6), (wx1 - 0.85, wy1 - 0.1, 0, 1.6))):
+    for i, (x, y, rot, w) in enumerate(((wx0 + 0.97, wy1 - 0.12, 0, 1.4), (wx1 + 0.06, (wy0 + wy1) / 2 + 0.1, 90, 1.6), (wx1 - 0.76, wy1 - 0.12, 0, 1.4))):
         scr = S.welding_screen(f'welding_screen_{i}', w=w, h=1.8, color='#b8321f' if i != 1 else '#2f6b3a')
         geo.place(scr, (x, y, 0), (0, 0, rot))
         C.move_to(scr, col)
@@ -257,15 +260,15 @@ def build(col):
     geo.place(gb, (1.98, 3.68, 0), (0, 0, -10))
     C.move_to(gb, col)
     bn = S.bin_('fire_bin')
-    geo.place(bn, (1.95, 2.5, 0))
+    geo.place(bn, (2.0, 2.18, 0))
     C.move_to(bn, col)
     fp = S.extinguisher_point('fire_point')
-    geo.place(fp, (-0.62, 3.85, 0))
+    geo.place(fp, (-0.92, 3.85, 0))
     C.move_to(fp, col)
     beam_tr = S.trestle('beam_trestle', w=1.4, h=0.7)
-    geo.place(beam_tr, (-0.15, 1.95, 0), (0, 0, 0))
+    geo.place(beam_tr, (-0.15, 2.06, 0), (0, 0, 0))
     C.move_to(beam_tr, col)
-    geo.box('steel_beam', (1.8, 0.14, 0.22), (-0.15, 1.95, 0.74), col=col, material=S.rust('steel_beam', tint='#5a3f30'), bev=0.006)
+    geo.box('steel_beam', (1.8, 0.14, 0.22), (-0.15, 2.06, 0.74), col=col, material=S.rust('steel_beam', tint='#5a3f30'), bev=0.006)
 
     # ------------------------------------------------------------ the site office
     ox, oy = OFFICE
@@ -287,7 +290,7 @@ def build(col):
     C.move_to(board, col)
 
     # ------------------------------------------------------------ lighting towers
-    for i, (x, y, rot) in enumerate(((5.98, 1.3, -90), (-0.75, 0.35, -50))):
+    for i, (x, y, rot) in enumerate(((5.77, 1.3, -90), (-0.76, 0.42, -50))):
         for o in S.light_tower(f'light_tower_{i}', h=3.4):
             geo.place(o, (x, y, 0), (0, 0, rot))
             C.move_to(o, col)
@@ -331,7 +334,7 @@ def build(col):
         'form_a': {'at': (-2.65, -2.25), 'face': face_to((0, 0), (0, -1))},
         'form_b': {'at': (-4.3, -1.45), 'face': face_to((0, 0), (-1, 0))},
         'mixer': {'at': (-1.45, -2.25), 'face': face_to((0, 0), (0.6, 1))},
-        'barrow': {'at': (-1.4, -3.2), 'face': face_to((0, 0), (0, -1))},
+        'barrow': {'at': (-2.70, -1.28), 'face': face_to((0, 0), (0, 1))},
         # The scaffold's foot and the posed figures on its lifts.
         'scaffold_foot': {'at': (x0 + 0.55, y0 - 1.25), 'face': face_to((0, 0), (0, 1))},
         'scaffold_1': {'at': (x0 + 1.5, y0 - 0.45), 'face': face_to((0, 0), (0, 1)), 'fixed': True},
@@ -340,17 +343,17 @@ def build(col):
         'blockwork': {'at': (x0 + 0.95, 2.1), 'face': face_to((0, 0), (-1, 0))},
         'blocks': {'at': (-4.9, 1.2), 'face': face_to((0, 0), (0, 1))},
         'mortar': {'at': (-3.9, 2.35), 'face': face_to((0, 0), (0, 1))},
-        'trestle': {'at': (-2.55, 2.55), 'face': face_to((0, 0), (0, 1))},
+        'trestle': {'at': (-2.42, 2.55), 'face': face_to((0, 0), (0, 1))},
         # The yard.
         'yard_blocks': {'at': (1.7, 0.25), 'face': face_to((0, 0), (0, 1))},
         'yard_bags': {'at': (3.65, 0.25), 'face': face_to((0, 0), (0, 1))},
-        'timber': {'at': (0.35, -1.25), 'face': face_to((0, 0), (0, 1))},
-        'skip': {'at': (3.55, -2.72), 'face': face_to((0, 0), (0, -1))},
+        'timber': {'at': (0.35, -1.30), 'face': face_to((0, 0), (0, 1))},
+        'skip': {'at': (3.78, -2.66), 'face': face_to((0, 0), (0, -1))},
         # The welding bay.
         'weld': {'at': (0.75, 2.58), 'face': face_to((0, 0), (0, 1))},
         'beam': {'at': (-0.15, 1.3), 'face': face_to((0, 0), (0, 1))},
         'bottles': {'at': (1.8, 3.12), 'face': face_to((0, 0), (0.3, 1))},
-        'fire_bin': {'at': (1.95, 2.5), 'fixed': True},
+        'fire_bin': {'at': (2.0, 2.18), 'fixed': True},
         'extinguisher': {'at': (-0.5, 3.25), 'face': face_to((0, 0), (0, 1))},
         # The site office.
         'desk': {'at': (ox + 0.55, oy - 0.05), 'face': face_to((0, 0), (0, 1))},

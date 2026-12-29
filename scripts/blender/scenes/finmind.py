@@ -349,7 +349,7 @@ def build(col):
     wc = K.water_cooler('water_cooler')
     geo.place(wc, (-2.95, 0.55, 0))
     C.move_to(wc, col)
-    for i, (x, y) in enumerate(((2.3, 0.55), (-5.4, -3.2))):
+    for i, (x, y) in enumerate(((2.3, 0.55), (-0.60, -3.26))):
         pl = props.plant(f'plant_{i}', h=0.95, leaves=9, seed=11 + i)
         geo.place(pl, (x, y, 0))
         C.move_to(pl, col)

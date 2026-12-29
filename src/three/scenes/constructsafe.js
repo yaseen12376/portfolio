@@ -276,9 +276,9 @@ export async function create(ctx) {
   // ---------------------------------------------------------------- places and districts
   const S = (k, clip, extra = {}) => (spot(k) ? { ...spot(k), key: k, clip, ...extra } : null);
   const districts = new Districts([
-    { name: 'groundworks', stations: () => ['rebar_0', 'rebar_1', 'form_a', 'form_b'].map((k) => S(k, 'hammer')), cap: 2, feature: true, key: true },
-    // The mixer and the barrow stand in a pocket with one way in: one worker at a time.
-    { name: 'mixer', stations: () => [S('mixer', 'point'), S('barrow', 'sweep')], poly: [[-1.45, 1.95], [0.45, 1.95], [0.45, 3.35], [-1.45, 3.35]], cap: 1, feature: true, solo: true },
+    { name: 'groundworks', stations: () => [...['rebar_0', 'rebar_1', 'form_a', 'form_b'].map((k) => S(k, 'hammer')), S('barrow', 'sweep')], cap: 2, feature: true, key: true },
+    // The mixer stands in a pocket with one way in: one worker at a time.
+    { name: 'mixer', stations: () => [S('mixer', 'point')], poly: [[-1.45, 1.95], [0.45, 1.95], [0.45, 3.35], [-1.45, 3.35]], cap: 1, feature: true, solo: true },
     { name: 'scaffold', stations: () => [S('scaffold_foot', 'point')], cap: 1, feature: true },
     // The ground floor is reached single file, between the block stacks: one worker at a time.
     { name: 'ground_floor', stations: () => ['blockwork', 'blocks', 'mortar', 'trestle'].map((k) => S(k, 'fold')), poly: zones.ground_floor, cap: 1, feature: true, key: true, solo: true },

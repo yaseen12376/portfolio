@@ -174,6 +174,50 @@ def smooth_islands(a, scale=LIGHT_SCALE):
     return orig * (1 - w) + b * w
 
 
+def light_the_missed(o, light):
+    """Give light to faces the bake missed. A letter's stroke can be thinner
+    than a texel and lie between the texels' centres: nothing is baked for it
+    and it comes out black. Such a face takes the place on the lightmap of the
+    nearest one beside it that looks the same way and did get light."""
+    from mathutils import kdtree
+    me, size, lum = o.data, light.shape[0], light[::-1].max(-1)      # (row 0 at the bottom, as UVs count)
+    uv = me.uv_layers['bake'].data
+    boxes, got = [], []
+    for p in me.polygons:
+        q = np.array([uv[i].uv[:] for i in p.loop_indices]) * size
+        lo, hi = np.floor(q.min(0) - 1).astype(int).clip(0, size - 1), np.ceil(q.max(0) + 1).astype(int).clip(1, size)
+        most = lum[lo[1]:hi[1], lo[0]:hi[0]].max(initial=0.0)
+        boxes.append((q, lo, hi, most))
+        if most > 0:
+            got.append(p.index)
+    tree = kdtree.KDTree(len(got))
+    for i in got:
+        tree.insert(o.matrix_world @ me.polygons[i].center, i)
+    tree.balance()
+
+    def hit(q, lo, hi):
+        """Is a texel's centre inside this face?"""
+        xs, ys = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+        inside, r = np.zeros(xs.shape, bool), np.roll(q, -1, 0)
+        for (ax, ay), (bx, by) in zip(q, r):
+            if ay != by:
+                inside ^= ((ay > ys) != (by > ys)) & (xs < (bx - ax) * (ys - ay) / (by - ay) + ax)
+        return inside.any()
+
+    n = 0
+    for p, (q, lo, hi, most) in zip(me.polygons, boxes):
+        if most > 0 or np.ptp(q, 0).min() > 3 or hit(q, lo, hi):
+            continue
+        for _, i, _ in tree.find_range(o.matrix_world @ p.center, 0.06):      # (nearest first)
+            if me.polygons[i].normal.dot(p.normal) > 0.9:
+                at = boxes[i][0].mean(0) / size
+                for k in p.loop_indices:
+                    uv[k].uv = at
+                n += 1
+                break
+    print('BAKED light: %d faces thinner than a texel take their neighbour\'s' % n)
+
+
 def save_png(arr, path):
     """Write an HxWx3 array of 0..1 values to an 8-bit PNG, byte for byte."""
     h, w = arr.shape[:2]
@@ -580,6 +624,8 @@ def stage_light(S, out, samples, size):
     bake_into([s], img)
     raw = pixels(img)[..., :3]
     np.save(os.path.join(out, 'light.npy'), raw.astype(np.float16))
+    if not atlas:      # (with the colours on the same places, a neighbour's would come along)
+        light_the_missed(s, raw)
     save_png(smooth_islands(raw), os.path.join(out, 'lightmap.png'))
     print('BAKED light', size, 'faces', len(me.polygons), 'max %.2f mean %.2f' % (raw.max(), raw.mean()))
     if S.META.get('piece'):

@@ -331,7 +331,7 @@ def excavator(name='excavator'):
             parts.append(geo.box(f'{name}_louvre_{side}_{k}', (0.30, 0.014, 0.018), (0.34, side * 0.602, 0.78 + 0.05 * k), material=dark, bev=0))
 
     # ---- the cab
-    y0, y1 = -0.27, 0.63
+    y0, y1 = -0.20, 0.63      # (clear of the boom's ram beside it)
     mid = (y0 + y1) / 2
     plate('cab_foot', [(-0.80, 0.68), (0.08, 0.68), (0.08, 1.12), (-0.80, 1.12)], mid, y1 - y0, yel, 0.03)
     plate('cab_glass', [(-0.775, 1.11), (0.05, 1.11), (0.05, 1.91), (-0.615, 1.91)], mid, y1 - y0 - 0.05, glass)
@@ -352,8 +352,10 @@ def excavator(name='excavator'):
     for s_ in (-1, 1):
         plate(f'foot_{s_}', [(-0.70, 0.66), (-0.32, 0.66), (-0.42, 1.02), (-0.58, 1.02)], y + s_ * 0.10, 0.025, yel)
         ram(f'lift_{s_}', *RAMS[0], y + s_ * 0.118)
-    for what, x, z, r in (('pin_foot', -0.50, 0.92, 0.05), ('pin_elbow', -2.22, 1.92, 0.05), ('pin_bucket', *HINGE, 0.042), ('pin_lift', *RAMS[0][1], 0.036)):
-        wheel(what, x, z, r, y, 0.30 if what != 'pin_elbow' else 0.22, dark)
+        for e in (-1, 1):      # (what the ram stands on: two lugs at the deck's front)
+            plate(f'lug_{s_}_{e}', [(-0.69, 0.56), (-0.69, 0.71), (-0.77, 0.72), (-0.815, 0.67), (-0.79, 0.61)], y + s_ * 0.118 + e * 0.054, 0.02, yel)
+    for what, x, z, r in (('pin_foot', -0.50, 0.92, 0.05), ('pin_ram', *RAMS[0][0], 0.028), ('pin_elbow', -2.22, 1.92, 0.05), ('pin_bucket', *HINGE, 0.042), ('pin_lift', *RAMS[0][1], 0.036)):
+        wheel(what, x, z, r, y, dict(pin_elbow=0.22, pin_ram=0.37).get(what, 0.30), dark)
     plate('crowd_foot', [(-1.34, 1.94), (-1.06, 1.84), (-1.09, 2.12), (-1.18, 2.14)], y, 0.05, yel)
     ram('crowd', *RAMS[1], y)
     ram('curl', *RAMS[2], y)
