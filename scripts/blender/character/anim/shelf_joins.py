@@ -15,9 +15,9 @@ import numpy as np
 from stage import *
 
 FULL = 560      # px he is tall, for the numbers
-SIDE = dict(claims='L', athletevision='L', neernaadi='R', mission='L', courier='L', attendance='R', indoor='L', observex='R', cleano='R', adraf='L', airdraw='R', youR='R', youL='L', tripR='R', tripL='L')
+SIDE = dict(claims='L', athletevision='L', neernaadi='R', mission='L', courier='L', attendance='R', indoor='L', observex='R', cleano='R', adraf='L', airdraw='R', youR='R', youL='L', tripR='R', tripL='L', oddR='R', oddL='L')
 FOLDED = ('athletevision',)      # arms crossed from `cut` on: simulated, one sleeve works its way through the other
-NAMES = ['restR', 'restL', 'turn', 'youR', 'youL', 'claims', 'athletevision', 'neernaadi', 'mission', 'courier', 'attendance', 'indoor', 'observex', 'adraf', 'cleano', 'airdraw', 'tripR', 'tripL']
+NAMES = ['restR', 'restL', 'turn', 'youR', 'youL', 'claims', 'athletevision', 'neernaadi', 'mission', 'courier', 'attendance', 'indoor', 'observex', 'adraf', 'cleano', 'airdraw', 'tripR', 'tripL', 'oddR', 'oddL']
 
 
 def raw(A, n):
@@ -47,7 +47,7 @@ def over(k, y, look, d):
 
 
 def main():
-    A = sys.argv[1]; todo = [x for x in sys.argv[2:] if x[0] != '-'] or [n for n in NAMES if os.path.exists(f'{A}/shelf_{n}_cloth.npz')]; look = Look(Rig()); rest, bare = {}, {}
+    A = sys.argv[1]; todo = [x for x in sys.argv[2:] if x[0] != '-'] or [n for n in NAMES if os.path.exists(f'{A}/shelf_{n}_cloth.npz')]; look = Look(Rig()); rest, bare, half = {}, {}, {}      # (half: his clothes half way round the two steps he repeats, where the way he stops on the other foot begins)
     at = lambda k, r: look.at(k['R'][r], k['root'][r], (k['fingersL'][r], k['fingersR'][r]), gaze=k['gaze'][r])[0]
     smooth = lambda u: (lambda w: w ** 3 * (10 - 15 * w + 6 * w * w))(np.clip(u, 0, 1))
     for s in 'RL':
@@ -74,6 +74,10 @@ def main():
                     u = [int(q) for q in d['cut']]; m = y[u[0]]; keys = [(0, e0), (min(15, u[0] - 1), 0 * e0), (u[0], 0 * e0)] + [(q, m - y[q]) for q in u[1:]] + [(min(u[-1] + 30, T - 16), 0 * e0), (T - 15, 0 * e0), (T, h1 - y[T])]
                 elif n == 'turn' or n[:3] == 'you':
                     keys = [(0, e0), (T, h1 - y[T])]
+                elif n[:3] == 'odd':      # (only its end is used, from the picture its steps are over)
+                    if a not in half:
+                        v = dict(np.load(f'{A}/shelf_trip{a}.npz')); i = (int(v['cut'][1]) + int(v['cut'][2])) // 2; half[a] = {q: x_[i] - [v['cam_at'][i, 0] - v['cam_at'][0, 0], 0, 0] for q, x_ in np.load(f'{A}/shelf_trip{a}_cloth.npz').items() if x_.ndim == 3}
+                    u = int(d['cut'][3]); e = half[a][k] - y[u]; keys = [(0, e), (u, e), (min(u + 30, T - 16), 0 * e0), (T - 15, 0 * e0), (T, h1 - y[T])]
                 else:      # (the piece itself is repeated from `cut` to its end)
                     u = int(d['cut'][0]); g = min(u - 1, 21)
                     if n in FOLDED and k == 'sweater':      # (the bones carry his crossed sleeves as they lie when he has folded them)

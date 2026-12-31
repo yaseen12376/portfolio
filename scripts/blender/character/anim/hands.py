@@ -30,6 +30,7 @@ P = dict(
     pocket=dict(index=(8, 14, 8, 3), middle=(11, 17, 9, 0), ring=(14, 20, 10, -1), little=(16, 22, 10, -3), thumb=(-8, 30, 10, 12)),
     inpocket=dict(index=(20, 44, 24, 0), middle=(22, 46, 26, 0), ring=(24, 48, 26, 0), little=(26, 50, 28, 0), thumb=(14, 18, 6, 8)),      # (loosely curled: the fingers rest on the outside of the thigh, no further)
     slip=dict(index=(6, 10, 5, 0), middle=(8, 12, 6, 0), ring=(9, 13, 6, 0), little=(11, 14, 7, 0), thumb=(-6, 10, 2, 4)),      # (flat, to slide into a pocket)
+    stride=dict(index=(28, 37, 18, 0), middle=(34, 45, 21, 0), ring=(37, 48, 22, 1), little=(38, 48, 22, 3), thumb=(17, 24, 12, 13)),      # (half closed, as a hand is that swings beside a man who walks)
     walk=dict(index=(18, 24, 12, 0), middle=(24, 32, 16, 0), ring=(27, 35, 17, 2), little=(28, 36, 17, 5), thumb=(18, 14, 8, 10)),
 )
 

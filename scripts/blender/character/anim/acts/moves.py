@@ -145,11 +145,11 @@ class Body:
             a = Wr.angles(self.rig, self.R, self.p, s); o = Wr.over(a).max(1); print('  wrist', s, 'bend %+.0f..%+.0f tilt %+.0f..%+.0f twist %+.0f..%+.0f' % tuple(v for k in range(3) for v in (a[:, k].min(), a[:, k].max())), ' past a limit in %d frames%s' % ((o > 0.5).sum(), ', most %.0f deg at %.2f s' % (o.max(), self.u[o.argmax()]) if (o > 0.5).any() else ''))
 
 
-def loose(b, cY, cU, cT, sh=None, hang=(3.5, 12.0), only='LR', most=None):
-    """Arms that hang, and trail the turns of the chest (most: degrees a second they answer to; a quick turn would throw them out)."""
-    spin = follow(np.gradient(cY) * 30, 1 / 30, 1.9, 0.65); spin = spin if most is None else most * np.tanh(spin / most); late = follow(spin, 1 / 30, 2.4, 0.75); lean = turn(cY, 0.25 * cU, 0.35 * cT); t0 = 0 * cY
+def loose(b, cY, cU, cT, sh=None, hang=(3.5, 12.0), only='LR', most=None, back=0.0, even=None):
+    """Arms that hang, and trail the turns of the chest (hang: how far forward, the elbow's bend and, if given, how far out; back: his shoulders drawn back, degrees; most: degrees a second they answer to; a quick turn would throw them out; even: makes what is smoothed over time the same at every step, see gait.evened)."""
+    even = even or (lambda x: x); spin = follow(np.gradient(cY) * 30, 1 / 30, 1.9, 0.65); spin = spin if most is None else most * np.tanh(spin / most); wide = hang[2] if len(hang) > 2 else 0.0; late = even(follow(spin, 1 / 30, 2.4, 0.75)); spin = even(spin); lean = turn(cY, 0.25 * cU, 0.35 * cT); t0 = 0 * cY
     for s in only:
-        g = 1 if s == 'L' else -1; b.R[:, IX['clav.' + s]] = b.R[:, IX['chest']] @ turn(t0, 0, -g * (t0 if sh is None else sh[s])); b.R[:, IX['uparm.' + s]] = lean @ turn(t0, hang[0] - g * 0.085 * spin, -g * (1.5 + 0.030 * np.abs(spin))); b.R[:, IX['loarm.' + s]] = b.R[:, IX['uparm.' + s]] @ turn(t0, hang[1] + 0.07 * np.abs(late), 0); b.R[:, IX['hand.' + s]] = b.R[:, IX['loarm.' + s]] @ turn(t0, 5.0, 0)
+        g = 1 if s == 'L' else -1; b.R[:, IX['clav.' + s]] = b.R[:, IX['chest']] @ turn(t0 + g * back, 0, -g * (t0 if sh is None else sh[s])); b.R[:, IX['uparm.' + s]] = lean @ turn(t0, hang[0] - g * 0.085 * spin, -g * (1.5 + wide + 0.030 * np.abs(spin))); b.R[:, IX['loarm.' + s]] = b.R[:, IX['uparm.' + s]] @ turn(t0, hang[1] + 0.07 * np.abs(late), 0); b.R[:, IX['hand.' + s]] = b.R[:, IX['loarm.' + s]] @ turn(t0, 5.0, 0)
 
 
 def blinks(u, at):

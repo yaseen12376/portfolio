@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from act import *
+from cuffs import tuck
 from stage import D, Look, quads
 import expressions as X
 
@@ -50,6 +51,7 @@ def wear(path):
     put = lambda n, x: (np.save(os.path.join(out, n + '.npy'), np.ascontiguousarray(x, np.float32)), info['mesh'].append(n)); o = np.array([face.shape(c) for c in act['face']]); pts, p = look.at(act['R'], act['root'], (act['fingersL'], act['fingersR']), gaze=act['gaze'], face=o); H = rig.helpers(act['R'], p)
     for n in cl.files:
         pts[n] = cl[n]
+    pts = tuck(look, pts)
     soft = [n for n in look.parts if n.split('.')[0] in ('skin', 'sweater', 'hem', 'cuff0', 'cuff1', 'crew', 'tee', 'nape', 'trousers', 'handL', 'handR') or n[:5] in ('upper', 'soleL', 'soleR', 'laceL', 'laceR')]
     for n in soft:
         put(n, pts[n])

@@ -21,6 +21,8 @@ def used(act):
                 f |= set(range(w[f'to{s}{a}'] + 1, w[f'to{s}{a}'] + T.TO))
     elif name[:4] == 'trip':
         c = [int(x) for x in d['cut']]; f = set(range(1, c[0] + 1)) | set(range(c[1], c[2])) | set(range((c[3] if len(c) > 3 else c[2]) + 1, n - 1))
+    elif name[:3] == 'odd':      # (one step less: only how he stops)
+        f = set(range(int(d['cut'][3]) + 1, n - 1))
     elif name[:4] == 'rest':
         f = set(range(n - 1))
     elif kind == 'shelf':      # (it begins and ends in the picture he rests in)

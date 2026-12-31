@@ -70,11 +70,15 @@ class Room:
     def hall(self):
         fin, pave = self.hazy('fin', (0.060, 0.046, 0.105), 0.62, 3.4, 5.2), self.hazy('pave', (0.034, 0.026, 0.060), 0.30, 3.2, 7.5)
         a = np.linspace(0, 2 * np.pi, 129)[:-1]; ring = lambda r, z: np.stack([r * np.sin(a), -r * np.cos(a), 0 * a + z], 1); k = np.arange(128); rim = lambda i: np.stack([k + 128 * i, (k + 1) % 128 + 128 * i, (k + 1) % 128 + 128 * (i + 1), k + 128 * (i + 1)], 1)
-        o = L.mesh('pave', np.concatenate([ring(0.01, -0.10), ring(8.5, -0.10)]), rim(0)[:, ::-1], pave); self.put(o, self.set)
+        look = os.environ.get('HALL')      # (what columns and floor are made of: hall.py; the scripts that draw a room choose it, those that draw him leave it bare)
+        if look:
+            import hall; hall.build(self, look)
+        else:
+            o = L.mesh('pave', np.concatenate([ring(0.01, -0.10), ring(8.5, -0.10)]), rim(0)[:, ::-1], pave); self.put(o, self.set)
         n = L.Nodes('plinth'); co = n.node('TexCoord').outputs['Object']; top = n.surface(n.node('BsdfPrincipled', {'Base Color': (0.105, 0.072, 0.185), 'Roughness': n.ramp(n.noise(co, 9.0, 6), 0.3, 0.7, 0.24, 0.38), 'Coat Weight': 0.3, 'Coat Roughness': 0.12}).outputs[0]); R = PLINTH
         o = L.mesh('plinth', np.concatenate([ring(0.0001, 0), ring(R - 0.014, 0), ring(R - 0.004, -0.003), ring(R, -0.012), ring(R, -0.050), ring(R - 0.03, -0.056)]), np.concatenate([rim(i) for i in range(5)])[:, ::-1], top); self.put(o, self.set)
         n = L.Nodes('lip'); self.lip = n.node('Emission', {'Color': (0.36, 0.13, 1.0), 'Strength': 1.5}); o = L.mesh('lip', np.concatenate([ring(R - 0.035, -0.057), ring(R - 0.035, -0.099)]), rim(0)[:, ::-1], n.surface(self.lip.outputs[0])); self.put(o, self.set)      # a line of light under its edge: it floats
-        for r, step, w, d, off in ((3.5, 15.0, 0.30, 0.52, 4.0), (5.3, 10.0, 0.30, 0.50, 0.0)):
+        for r, step, w, d, off in () if look else ((3.5, 15.0, 0.30, 0.52, 4.0), (5.3, 10.0, 0.30, 0.50, 0.0)):
             me = box(w, d, 6.0, 0.012); me.materials.append(fin)
             for phi in np.arange(20 + off, 262, step):
                 self.put(bpy.data.objects.new('fin', me), self.set, spot(phi, r) + Vector((0, 0, -0.10)), phi); L.link(self.set[-1])
@@ -137,6 +141,10 @@ class Room:
 
 def main():
     t0 = time.time(); act = RA.Act(os.path.abspath(A[0])); out = os.path.abspath(A[1]); sc = bpy.context.scene; s = act.sc; F = act.info['frames']; bpy.data.objects['sweep'].hide_render = True; passes = arg('--pass', 'set,him,front').split(','); frames = [int(x) for x in arg('--frames', '').split(',') if x] or list(range(*(lambda a, b: (a, b + 1))(*map(int, arg('--range', f'1-{F}').split('-')))))
+    if passes == ['set']:      # the room is walnut, and he is lit by the bare hall, as everywhere (hall.py): so the two are drawn apart
+        os.environ.setdefault('HALL', 'walnut')
+    else:
+        assert not os.environ.get('HALL'), 'the room alone (--pass set), then him (--pass him,front) without HALL'
     his = [o for o in bpy.data.objects if o.type in ('MESH', 'CURVES') and o.name != 'sweep']; room = Room(float(s['floor']), -float(arg('--turn', 0))); many = int(arg('--samples', 64)); L.cycles(dict(samples=many, res=arg('--res', '1600x900'))); r = sc.render; r.use_persistent_data = False; r.image_settings.file_format = 'PNG'
     assert 'lights' in s or '--still' in A, 'the scene has no lights: run scene_extra.py on the act first (or say --still for a test picture)'
     still = [float(x) for x in arg('--still', '0,0,0').split(',')]; film = {o.name: o.data.energy for o, _ in act.lamps if o.type == 'LIGHT'}; cam = act.cam.data; cam.dof.use_dof = True

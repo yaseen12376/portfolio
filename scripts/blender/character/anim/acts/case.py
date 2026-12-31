@@ -10,11 +10,13 @@ import os
 import sys
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial.transform import Rotation as Ro
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from acts import case_set as G
 from acts.moves import *
+from acts import gait
 from acts.poses import POCKET_R, THIGH_L
 
 FPS = 30
@@ -61,13 +63,13 @@ class Act:
 
     def body(self, pel, down, pY, pU, pT, cY, cU, cT, hY, hU, hT, reach=0.9955):
         R, IXc = self.R, IX['chest']; pY, pU, pT = pY + self.own(1, 0.45), pU, pT + self.own(2, 0.25); cU = cU + 1.1 * (self.br - 0.5); cT = cT + self.own(4, 0.3); hY, hU, hT = hY + self.own(7, 0.8), hU + self.own(8, 0.55), hT + self.own(9, 0.45)
-        R[:, 0] = turn(pY, pU, pT); R[:, IXc] = turn(cY, cU, cT); R[:, IX['waist']] = half(R[:, 0], R[:, IXc], 0.5); pel = pel.copy(); pel[:, 2] = tall(self.rig, R, pel, self.feet, self.on, reach, FPS) + down; self.pel = pel; self.c = (cY, cU, cT); self.b = Body(self.rig, self.t, R, pel)
+        R[:, 0] = turn(pY, pU, pT); R[:, IXc] = turn(cY, cU, cT); R[:, IX['waist']] = half(R[:, 0], R[:, IXc], 0.5); pel = pel.copy(); pel[:, 2] = (tall(self.rig, R, pel, self.feet, self.on, reach, FPS) if self.ride is None else self.ride(R, pel)) + down; pel[:, 2] = pel[:, 2] if self.even is None else self.even(pel[:, 2]); self.pel = pel; self.c = (cY, cU, cT); self.b = Body(self.rig, self.t, R, pel)
         R[:, IX['head']] = turn(hY, hU, hT); nk = turn(hY, np.where(hU < cU, cU + 0.15 * (hU - cU), hU), hT); R[:, IX['neck']] = half(R[:, IXc], nk, 0.45); self.pY = pY
 
     def arms(self, sh, swing=None):
-        most = getattr(self, 'most', None); loose(self.b, *self.c, sh, most=most)
-        for s, x in (swing or {}).items():      # (x: how far forward he swings it, degrees)
-            loose(self.b, *self.c, sh, hang=(3.5 + x, 12.0 + 0.55 * np.maximum(x, -4)), only=s, most=most)
+        most, back = getattr(self, 'most', None), getattr(self, 'open', 0.0); loose(self.b, *self.c, sh, most=most, back=back, even=self.even)
+        for s, x in (swing or {}).items():      # (x: how far forward he swings it, degrees; or, as gait.carriage has it, that, the elbow and how far out)
+            loose(self.b, *self.c, sh, hang=(3.5 + x[0], *x[1:]) if isinstance(x, tuple) else (3.5 + x, 12.0 + 0.55 * np.maximum(x, -4)), only=s, most=most, back=back, even=self.even)
         knee = {s: yawof(self.feet[s][1]) * 0.62 + self.pY * 0.38 for s in 'LR'}; legs(self.rig, self.R, self.pel, self.feet, knee); self.b.see(); return {s: (self.b.p[:, IX['hand.' + s]].copy(), self.R[:, IX['hand.' + s]].copy()) for s in 'LR'}
 
     def fing(self, *a):
@@ -86,6 +88,8 @@ class Act:
         return eyes(self.R[:, IX['head']], hd, g, ex), hd
 
     stays = False
+    ride = None      # how high his hips are when he walks (gait.py)
+    even = None      # makes a value the same at every step he repeats (gait.evened)
 
     def away(self, look, fl, fr, *at):
         """at: (side, 'body' or 'jeans', (from, to), room): then his hand stays clear of his clothes; to the end if he ends in what he does (`stays`)."""
@@ -144,7 +148,7 @@ def present(rig, look):
 def lift(rig, look):
     """Off: 0 to SHOWN. He holds it: TAKE. And back."""
     A, F, WF = (-0.360, 0.005), (-0.470, 0.045), 6.0; D = np.array([-0.700, -0.136, 0.0])      # where he lifts from; where he stands with the glass at his side; where it stands
-    L1, R1 = (-0.266, 0.184, 72.0), (-0.322, -0.168, 46.0); L2, R2 = place(F, WF, 0.096, -0.016, 20), place(F, WF, -0.080, 0.066, -26); RM = (-0.574, 0.006, 26.0)
+    L1, R1 = (-0.266, 0.184, 72.0), (-0.322, -0.168, 46.0); L2, R2 = place(F, WF, 0.096, -0.016, 20), place(F, WF, -0.080, 0.066, -26); RM = (-0.612, 0.0, 16.0)
     a = Act(rig, 15.0, dict(L=[(0, 0, *FEET['L']), (0.60, 1.04, *L1, 0.02), (2.98, 3.46, *L2), (10.16, 10.66, *L1, 0.02), (13.24, 13.68, *FEET['L'])], R=[(0, 0, *FEET['R']), (1.06, 1.50, *R1), (2.40, 2.92, *R2), (10.78, 11.30, *R1), (12.76, 13.16, *RM), (13.66, 13.98, *FEET['R'], 0.012)])); t, k, N = a.t, a.k, a.N; s = STAND; z = np.zeros(N)
     up = np.array([0, 0, 1.0])
     # ---- his weight
@@ -223,47 +227,65 @@ def next_(rig, look):
     return a.done(fl, fr, ex, gz, hd, 0 * t, 0 * t + 1, z, marks=np.array([0.08, 0.92, 2.6, 4.3]))
 
 
+ROUND = (12, 0.46, 118), (54, 0.56, 124), (100, 0.40, 76), (146, 0.56, 26)      # his steps behind the empty jar: how far round, how far out, the way that foot points
+
+
 def lost(rig, look):
     """The page that isn't there: an empty jar. He taps on it, and waits; goes round it and looks in from the other side; looks at you: nothing. Back, and his
     hand out to the closest match."""
-    IN = (-0.352, -0.082, 52.0); Q, WQ = (0.470, 0.030), -40.0; LQ, RQ = place(Q, WQ, 0.092, -0.046, 16), place(Q, WQ, -0.084, 0.016, -18); ring = lambda th, r, w: (-r * np.cos(np.radians(th)), r * np.sin(np.radians(th)), w); T0, T1 = 3.00, 9.30; d, e = 0.385, 0.345      # when he sets off, and comes back; a step
-    OUT = -0.075      # (his outer foot follows the bend: straight across it, one trouser leg would go through the other)
-    seq = [('R', (FEET['R'][0] + 0.02, FEET['R'][1] + 0.01, 66)), ('L', ring(25, 0.59, 134)), ('R', (*ring(49, 0.42, 126), 0.035)), ('L', (*ring(79, 0.56, 98), OUT)), ('R', ring(108, 0.42, 70)), ('L', (*ring(137, 0.59, 40), OUT)), ('R', ring(162, 0.44, -4)), ('L', (*LQ, -0.075)), ('R', RQ)]
-    flip = lambda q: (-q[0], q[1], -q[2], *(-x for x in q[3:])); back = [('L', (LQ[0] - 0.02, LQ[1] + 0.03, -72)), ('R', flip(ring(25, 0.59, 134))), ('L', flip((*ring(49, 0.42, 126), 0.035))), ('R', flip((*ring(79, 0.56, 98), OUT))), ('L', flip(ring(108, 0.42, 70))), ('R', flip((*ring(137, 0.59, 40), OUT))), ('L', flip(ring(162, 0.44, -4))), ('R', (*FEET['R'], 0.070)), ('L', FEET['L'])]
-    P = dict(L=[(0, 0, *FEET['L']), (0.92, 1.36, *IN)], R=[(0, 0, *FEET['R'])])
+    IN = (-0.352, -0.082, 52.0); Q, WQ = (0.470, 0.030), -40.0; LQ, RQ = place(Q, WQ, 0.092, -0.046, 16), place(Q, WQ, -0.084, 0.016, -18); ring = lambda th, r, w: (-r * np.cos(np.radians(th)), r * np.sin(np.radians(th)), w); T0, T1 = 3.00, 9.30      # when he goes, and comes back
+    # six steps round it: one to turn, three long ones, two that stop him; when each foot lands, from then on
+    LAND = np.array([0.36, 0.92, 1.46, 2.00, 2.56, 3.145]); n = len(LAND); beat = 0.54; off = [-0.16] + [LAND[i - 1] + 0.12 * (LAND[i] - LAND[i - 1]) for i in range(1, n)]; flip = lambda q: (-q[0], q[1], -q[2], *(-v for v in q[3:]))
+    way = [ring(*q[:3]) + tuple(q[3:]) for q in ROUND]
+    seq = list(zip('RLRL', way)) + [('R', RQ), ('L', LQ)]; back = list(zip('LRLR', map(flip, way))) + [('L', FEET['L']), ('R', FEET['R'])]
+    P = dict(L=[(0, 0, *FEET['L']), (0.92, 1.36, *IN)], R=[(0, 0, *FEET['R'])]); mids = {}
     for t0, S_ in ((T0, seq), (T1, back)):
+        mids[t0] = [(t0 - 0.30, 0.5 * (np.array(P['L'][-1][2:5]) + P['R'][-1][2:5]))]
         for i, (s, q) in enumerate(S_):
-            P[s].append((t0 + i * e, t0 + i * e + d, *q))
-    END1, END2 = T0 + 8 * e + d, T1 + 8 * e + d; a = Act(rig, END2 + 3.75, P); t, k, N = a.t, a.k, a.N; s = STAND; z = np.zeros(N); up = np.array([0, 0, 1.0])
-    # ---- his weight: over his feet all the way; where he stands, as he stands
-    xy, yw = a.stroll(0.12, 0.12); y0, y1 = yw[0], yw[-1]; go = ss(T0 - 0.1, T0 + 0.5, t) * (1 - ss(END1 - 0.5, END1, t)) + ss(T1 - 0.1, T1 + 0.5, t) * (1 - ss(END2 - 0.5, END2, t))      # (walking)
+            P[s].append((t0 + off[i], t0 + LAND[i], *q)); mids[t0].append((t0 + LAND[i], 0.5 * (np.array(P['L'][-1][2:5]) + P['R'][-1][2:5])))
+    END1, END2 = T0 + LAND[-1], T1 + LAND[-1]; a = Act(rig, END2 + 3.75, P); a.most = 22.0; t, k, N = a.t, a.k, a.N; s = STAND; z = np.zeros(N); up = np.array([0, 0, 1.0]); a.feet = gait.strides(rig, P, t, beat); a.on = {x: a.feet[x][3] for x in 'LR'}
+    # ---- his weight: between his feet at every landing, and a little over the one he stands on in between; where he stands, as he stands
+    xy, yw = np.zeros((N, 3)), np.zeros(N)
+    for t0, m in mids.items():
+        c = PchipInterpolator([x for x, _ in m], np.array([v for _, v in m])); j = t >= t0 - 0.6 if t0 > T0 else t < T1 - 0.6; v = c(np.clip(t[j], m[0][0], m[-1][0])); xy[j, :2] = v[:, :2]; yw[j] = v[:, 2]
+    yw[t < T0 - 0.30] = 0.5 * (FEET['L'][2] + FEET['R'][2]) + (yw[t < T0 - 0.30] - 0.5 * (FEET['L'][2] + FEET['R'][2])) * ss(0.92, 1.36, t[t < T0 - 0.30]); xy, yw = gaussian_filter1d(xy, 2.6, axis=0, mode='nearest'), gaussian_filter1d(yw, 4.0, mode='nearest'); y0, y1 = yw[0], yw[-1]
+    go = ss(T0 - 0.25, T0 + 0.45, t) * (1 - ss(END1 - 0.55, END1 + 0.05, t)) + ss(T1 - 0.25, T1 + 0.45, t) * (1 - ss(END2 - 0.55, END2 + 0.05, t))      # (walking)
+    phase = np.pi * np.interp(t, np.r_[T0 - 0.26, T0 + LAND, T1 - 0.26, T1 + LAND], np.r_[-0.5, np.arange(n) + 0.5, 0.5, np.arange(n) + 1.5]); st = np.cos(phase) * go; c = gait.carriage(phase + 0.5 * np.pi, 0.9 * go)      # (st +1: his right foot is on its way)
+    c_, s_ = np.cos(np.radians(yw)), np.sin(np.radians(yw)); xy += np.stack([-c_, -s_, z], 1) * (-0.016 * st)[:, None] - np.stack([s_, -c_, z], 1) * (0.046 * go)[:, None]
+    xy[:, :2] += xy[:, :2] / np.linalg.norm(xy[:, :2], axis=1)[:, None] * (0.030 * np.exp(-((t - 11.12) / 0.24) ** 2) + 0.012 * np.exp(-((t - 4.82) / 0.24) ** 2))[:, None]      # (his swinging hand clear of the glass, behind it)
+    a.ride = lambda R, p_: tall(rig, R, p_, a.feet, a.on, 0.9955, FPS) * (1 - go) + gait.ride(rig, R, p_, a.feet, P, t, beat) * go
     P0 = a.over(FEET['R'], 'R', WS, 0.026, 0.004); PM = 0.40 * ankle(rig, FEET['R'], 'R') + 0.60 * ankle(rig, IN, 'L') + [0.0, 0.028, 0]; PQ = a.over(LQ, 'L', WQ, -0.026, 0.002); w = lambda *v: k(*v)[:, None]; A, M_, Z_ = w((0, 1.0), (0.74, 1.0), (1.50, 0.0), (END2 - 0.30, 0.0), (END2 + 0.25, 1.0)), w((0, 0.0), (0.92, 0.0), (1.56, 1.0), (2.72, 1.0), (T0 + 0.22, 0.0)), w((0, 0.0), (END1 - 0.25, 0.0), (END1 + 0.30, 1.0), (T1 - 0.34, 1.0), (T1 + 0.10, 0.0))
     pel = P0 * A + (1 - A) * (PM * M_ + (1 - M_) * (PQ * Z_ + (1 - Z_) * xy)); pel = gaussian_filter1d(pel, 2.0, axis=0, mode='nearest'); pel[0], pel[-1] = P0, P0
     down = k((0, 0.0), (0.86, 0.0), (1.10, -0.004), (1.62, -0.026), (2.70, -0.027), (T0 + 0.1, -0.006), (T0 + 0.5, 0.0), (END1 - 0.2, 0.0), (END1 + 0.45, -0.020), (7.05, -0.020), (7.60, 0.0), (T1, 0.0), (a.T, 0.0))
-    phase = np.pi * (t - T0 - 0.5 * d) / e; ph2 = np.pi * (t - T1 - 0.5 * d) / e; st = np.where(t < 8.5, np.cos(phase), -np.cos(ph2)) * go      # (+1: his right foot is on its way)
-    pY = yw + k((0, s['pel'][0] - y0), (0.9, s['pel'][0] - y0), (1.6, 18), (2.7, 18), (T0 + 0.3, 0.0), (END1 - 0.2, 0.0), (END1 + 0.3, 2.0), (T1 - 0.2, 2.0), (T1 + 0.2, 0.0), (END2 - 0.2, 0.0), (END2 + 0.5, s['pel'][0] - y1), (a.T, s['pel'][0] - y1))
-    pU = k((0, 0.8), (0.9, 0.0), (1.64, -12), (2.68, -12.5), (T0 + 0.25, -2.0), (END1 - 0.2, -2.0), (END1 + 0.45, -10), (7.05, -10), (7.62, 0.6), (T1, 0.0), (T1 + 0.4, -2.0), (END2 - 0.3, -2.0), (END2 + 0.4, 0.8), (a.T, 0.8)); pT = k((0, 5.0), (0.86, 5.0), (1.06, 5.6), (1.5, -1.0), (2.7, -2.0), (T0 + 0.2, 0.0), (END1 - 0.1, 0.0), (END1 + 0.45, -4.4), (T1 - 0.3, -4.6), (T1 + 0.1, 0.0), (END2 - 0.2, 0.0), (END2 + 0.35, 5.0), (a.T, 5.0)) - 2.4 * st
-    lead = np.interp(t + 0.13, t, yw); cY = lead + k((0, s['chest'][0] - lead[0]), (0.6, s['chest'][0] - lead[0]), (1.6, 32), (2.7, 32), (T0 + 0.35, 0.0), (END1 - 0.2, 0.0), (END1 + 0.3, -3), (7.05, -3), (7.70, 12), (8.9, 12), (T1 + 0.2, 0.0), (END2 - 0.2, 0.0), (END2 + 0.45, -4.0), (END2 + 0.95, s['chest'][0] - y1 - 9), (END2 + 2.35, s['chest'][0] - y1 - 8), (END2 + 3.15, s['chest'][0] - y1), (a.T, s['chest'][0] - y1))
-    cU = k((0, 1.6), (0.7, 1.4), (1.70, -24), (2.05, -25), (2.70, -24), (T0 + 0.32, -3.0), (END1 - 0.3, -3.0), (END1 + 0.5, -25), (7.00, -26), (7.62, 3.0), (8.8, 2.4), (T1 + 0.3, -2.4), (END2 - 0.2, -1.6), (END2 + 0.5, 2.4), (END2 + 1.1, 1.0), (END2 + 3.0, 1.6), (a.T, 1.6)); cT = k((0, -4.6), (0.9, -3.0), (1.7, 2.0), (2.3, -1.6), (2.7, -1.6), (T0 + 0.3, 0.0), (END1 - 0.1, 0.0), (END1 + 0.5, 4.0), (7.0, 4.0), (7.7, 5.4), (8.9, 5.0), (T1 + 0.2, 0.0), (END2 - 0.1, 0.0), (END2 + 0.4, -4.6), (END2 + 0.95, -2.0), (END2 + 2.4, -2.4), (END2 + 3.1, -4.6), (a.T, -4.6)) + 1.6 * st
+    pY = yw + k((0, s['pel'][0] - y0), (0.9, s['pel'][0] - y0), (1.6, 18), (2.7, 18), (T0 + 0.3, 0.0), (END1 - 0.2, 0.0), (END1 + 0.3, 2.0), (T1 - 0.2, 2.0), (T1 + 0.2, 0.0), (END2 - 0.2, 0.0), (END2 + 0.5, s['pel'][0] - y1), (a.T, s['pel'][0] - y1)) + c['pY']
+    pU = k((0, 0.8), (0.9, 0.0), (1.64, -12), (2.68, -12.5), (T0 + 0.25, 0.0), (END1 - 0.2, 0.0), (END1 + 0.45, -10), (7.05, -10), (7.62, 0.6), (T1, 0.0), (T1 + 0.4, 0.2), (END2 - 0.3, 0.2), (END2 + 0.4, 0.8), (a.T, 0.8)); pT = k((0, 5.0), (0.86, 5.0), (1.06, 5.6), (1.5, -1.0), (2.7, -2.0), (T0 + 0.2, 0.0), (END1 - 0.1, 0.0), (END1 + 0.45, -4.4), (T1 - 0.3, -4.6), (T1 + 0.1, 0.0), (END2 - 0.2, 0.0), (END2 + 0.35, 5.0), (a.T, 5.0)) + c['pT']
+    lead = np.interp(t + 0.13, t, yw); cY = lead + k((0, s['chest'][0] - lead[0]), (0.6, s['chest'][0] - lead[0]), (1.6, 32), (2.7, 32), (T0 + 0.35, 0.0), (END1 - 0.2, 0.0), (END1 + 0.3, -3), (7.05, -3), (7.70, 12), (8.9, 12), (T1 + 0.2, 0.0), (END2 - 0.2, 0.0), (END2 + 0.45, -4.0), (END2 + 0.95, s['chest'][0] - y1 - 9), (END2 + 2.35, s['chest'][0] - y1 - 8), (END2 + 3.15, s['chest'][0] - y1), (a.T, s['chest'][0] - y1)) + c['cY']
+    cU = k((0, 1.6), (0.7, 1.4), (1.70, -24), (2.05, -25), (2.70, -24), (T0 + 0.32, 0.6), (END1 - 0.3, 0.6), (END1 + 0.5, -25), (7.00, -26), (7.62, 3.0), (8.8, 2.4), (T1 + 0.3, 1.4), (END2 - 0.2, 1.4), (END2 + 0.5, 2.4), (END2 + 1.1, 1.0), (END2 + 3.0, 1.6), (a.T, 1.6)); cT = k((0, -4.6), (0.9, -3.0), (1.7, 2.0), (2.3, -1.6), (2.7, -1.6), (T0 + 0.3, 0.0), (END1 - 0.1, 0.0), (END1 + 0.5, 4.0), (7.0, 4.0), (7.7, 5.4), (8.9, 5.0), (T1 + 0.2, 0.0), (END2 - 0.1, 0.0), (END2 + 0.4, -4.6), (END2 + 0.95, -2.0), (END2 + 2.4, -2.4), (END2 + 3.1, -4.6), (a.T, -4.6)) + c['cT']
     # his head: on the jar all the way round, as far as a neck goes; on you; on the closest match
     b0 = gaussian_filter1d(cY, 3); jar = np.degrees(np.unwrap(np.arctan2(-pel[:, 0], pel[:, 1]))); jar = b0 + 62 * np.tanh(((jar - b0 + 180) % 360 - 180) / 62)
     J = k((0, 0.0), (0.30, 0.0), (0.92, 1.0), (7.16, 1.0), (7.58, 0.0), (8.70, 0.0), (9.10, 1.0), (T1 + 1.5, 1.0), (END2 - 0.6, 0.0), (a.T, 0.0)); H0 = k((0, US - 3), (7.0, -10), (T1 + 1.0, -6), (END2 - 0.5, US - 2), (END2 + 0.16, US - 2), (END2 + 0.62, -36), (END2 + 1.16, -38), (END2 + 1.60, US - 6), (END2 + 2.7, US - 5), (END2 + 3.3, US - 3), (a.T, US - 3)); hY = J * jar + (1 - J) * H0
     hU = k((0, -1.0), (0.32, -1.8), (0.94, -13), (1.70, -25), (2.12, -25), (2.44, -21), (2.76, -22), (T0 + 0.35, -13), (END1 - 0.4, -13), (END1 + 0.5, -26), (6.45, -29), (7.12, -27), (7.60, 1.0), (7.86, -2.6), (8.12, 0.6), (8.72, 0.0), (9.10, -9), (T1 + 1.4, -9), (END2 - 0.6, -2.0), (END2 + 0.6, -3.0), (END2 + 1.6, 1.4), (END2 + 1.86, -3.0), (END2 + 2.12, 0.4), (END2 + 3.3, -1.0), (a.T, -1.0)); hT = k((0, 4.2), (0.94, 0.0), (1.7, 4.0), (2.16, 4.0), (2.52, -7.0), (2.80, -7.0), (T0 + 0.3, 0.0), (END1, 0.0), (END1 + 0.5, -4.0), (6.10, -4.0), (6.50, 6.0), (7.1, 6.0), (7.62, 7.4), (8.7, 7.0), (T1 + 0.2, 0.0), (END2, 1.0), (END2 + 0.6, 4.0), (END2 + 1.6, 6.0), (END2 + 3.2, 4.2), (a.T, 4.2))
-    a.body(pel, down, pY, pU, pT, cY, cU, cT, hY, hU, hT); b = a.b; hv, cv = (lambda d_, w_=w_: b.way(w_, d_) for w_ in ('head', 'chest')); shr = k((0, 0.0), (7.42, 0.0), (7.74, 9.0), (8.30, 8.0), (8.80, 0.0), (a.T, 0.0))      # (a small shrug)
-    hang = a.arms(dict(L=1.6 * (a.br - 0.5) + 0.8 * shr + k((0, 0.0), (1.0, 2.0), (1.7, 5.0), (2.7, 4.0), (T0 + 0.3, 0.0), (a.T, 0.0)), R=1.6 * (a.br - 0.5) + shr + k((0, 1.0), (END2 + 0.4, 1.0), (END2 + 1.0, 3.0), (END2 + 2.4, 2.6), (END2 + 3.1, 1.0), (a.T, 1.0))), dict(L=15.0 * gaussian_filter1d(st, 2.5)))
+    shr = k((0, 0.0), (7.42, 0.0), (7.74, 9.0), (8.30, 8.0), (8.80, 0.0), (a.T, 0.0))      # (a small shrug)
+    swing = {x: gait.carriage(phase + 0.5 * np.pi, go * (1 - ss(END1 - 0.75, END1 - 0.30, t) * (1 - ss(T1 + b_, T1 + b_ + 0.5, t))))['arms'][x] for x, b_ in (('L', 0.6), ('R', 0.1))}; a.open = 5.0 * go
+    walked = lambda: (a.body(pel, down, pY, pU, pT, cY, cU, cT, hY, hU, hT), a.arms(dict(L=1.6 * (a.br - 0.5) + 0.8 * shr + k((0, 0.0), (1.0, 2.0), (1.7, 5.0), (2.7, 4.0), (T0 + 0.3, 0.0), (a.T, 0.0)), R=1.6 * (a.br - 0.5) + shr + k((0, 1.0), (END2 + 0.4, 1.0), (END2 + 1.0, 3.0), (END2 + 2.4, 2.6), (END2 + 3.1, 1.0), (a.T, 1.0))), swing))[1]; hang = walked(); gone = {}
+    for _ in range(12):      # his legs pass each other with room between them
+        if round_(a.b.p, a.feet, gone) < 0.002:
+            break
+        hang = walked()
+    print('  round the leg he stands on, mm:', {'%s %d' % k_: round(1000 * v) for k_, v in gone.items() if v > 0.001}); b = a.b; hv, cv = (lambda d_, w_=w_: b.way(w_, d_) for w_ in ('head', 'chest'))
     # ---- his left: a fingertip taps on the glass, twice; into its pocket on the other side
-    g = G.Glass(np.repeat([G.ON], N, 0), np.zeros((N, 2)), z, a.fl); tap = lambda at: np.exp(-((t - at) / 0.055) ** 2); far = 0.026 * (1 - np.minimum(1, tap(1.86) + tap(2.10))); at, out = g.side(k((0, 24.0), (1, 24.0)), k((0, 0.350), (1, 0.350)), 0.0); fl = a.fing((0, 'rest'), (0.95, 'rest'), (1.55, 'touch'), (2.66, 'touch'), (3.10, 'rest'), (END1 - 0.55, 'rest'), (END1 - 0.10, 'slip'), (END1 + 0.12, 'slip'), (END1 + 0.40, 'inpocket'), (T1 + 0.1, 'inpocket'), (T1 + 0.36, 'slip'), (T1 + 0.66, 'rest'), (a.T, 'rest'))
+    g = G.Glass(np.repeat([G.ON], N, 0), np.zeros((N, 2)), z, a.fl); tap = lambda at: np.exp(-((t - at) / 0.055) ** 2); far = 0.026 * (1 - np.minimum(1, tap(1.86) + tap(2.10))); at, out = g.side(k((0, 24.0), (1, 24.0)), k((0, 0.350), (1, 0.350)), 0.0); fl = a.fing((0, 'rest'), (0.95, 'rest'), (1.55, 'touch'), (2.66, 'touch'), (3.10, 'rest'), (T0 + 0.55, 'stride'), (END1 - 0.60, 'stride'), (END1 - 0.10, 'slip'), (END1 + 0.12, 'slip'), (END1 + 0.40, 'inpocket'), (T1 + 0.1, 'inpocket'), (T1 + 0.36, 'slip'), (T1 + 0.80, 'stride'), (END2 - 0.30, 'stride'), (END2 + 0.30, 'rest'), (a.T, 'rest'))
     Ht = b.hand('L', unit(np.array([0.80, -0.10, -0.42]) + 0 * out), unit(-out + [0.1, 0, -0.55])); wt = b.wrist('L', at + out * far[:, None], Ht, 'touch'); hL, HL = hang['L']; (wp, HP), (wq, HQ) = b.pocket('L', CLEAR)
     q, h = b.path([(0, hL, HL, b.zero), ((0.92, 1.68), wt, Ht, cv([0.030, -0.050, 0.010])), (2.60, wt, Ht, b.zero), ((2.62, 3.30), hL, HL, cv([0.020, -0.035, 0.0])), ((END1 - 0.60, END1 - 0.02), wq, HQ, cv([0.045, -0.030, 0.0])), ((END1 - 0.02, END1 + 0.40), wp, HP, b.zero), ((T1 + 0.04, T1 + 0.36), wq, HQ, b.zero), ((T1 + 0.32, T1 + 0.95), hL, HL, cv([0.045, -0.020, 0.0]))]); tp = ss(1.40, 1.66, t) * (1 - ss(2.58, 2.80, t)); pkL = ss(END1 + 0.02, END1 + 0.32, t) * (1 - ss(T1 + 0.10, T1 + 0.34, t))
     use = ss(0.90, 1.10, t) * (1 - ss(3.14, 3.34, t)) + ss(END1 - 0.60, END1 - 0.40, t) * (1 - ss(T1 + 0.78, T1 + 0.98, t)); f1 = gaussian_filter1d(tp, 5)[:, None]; b.arm('L', q, h, use, unit(cv([0.62, 0.36, -0.68])) * f1 + unit(cv([0.72, 0.25, -0.55])) * (1 - f1))
-    # ---- his right: in its pocket; on his beard on the other side, then open: nothing; in its pocket; out to the closest match
-    fr = a.fing((0, 'inpocket'), (END1 - 0.92, 'inpocket'), (END1 - 0.64, 'slip'), (END1 - 0.36, 'rest'), (END1 + 0.10, 'chin'), (7.24, 'chin'), (7.72, 'open'), (8.62, 'open'), (9.06, 'rest'), (T1 + 0.36, 'slip'), (T1 + 0.72, 'inpocket'), (END2 + 0.20, 'inpocket'), (END2 + 0.44, 'slip'), (END2 + 0.98, 'open'), (END2 + 2.30, 'open'), (END2 + 2.72, 'slip'), (END2 + 3.0, 'slip'), (END2 + 3.26, 'inpocket'), (a.T, 'inpocket'))
+    # ---- his right: out of its pocket as he goes, and free; on his beard on the other side, then open: nothing; free on the way back; out to the closest match; in its pocket
+    fr = a.fing((0, 'inpocket'), (T0 - 0.14, 'inpocket'), (T0 + 0.12, 'slip'), (T0 + 0.56, 'stride'), (END1 - 0.62, 'stride'), (END1 + 0.10, 'chin'), (7.24, 'chin'), (7.72, 'open'), (8.62, 'open'), (9.06, 'rest'), (T1 + 0.40, 'stride'), (END2 - 0.10, 'stride'), (END2 + 0.98, 'open'), (END2 + 2.30, 'open'), (END2 + 2.72, 'slip'), (END2 + 3.0, 'slip'), (END2 + 3.26, 'inpocket'), (a.T, 'inpocket'))
     H1 = b.hand('R', hv(CHIN_R['fingers']), hv(CHIN_R['palm'])); w1 = b.wrist('R', b.on('head', CHIN_R['at']), H1, 'chin'); H2 = b.hand('R', cv([-0.62, -0.74, 0.08]), cv([0.10, -0.30, 0.94])); w2 = b.p[:, IX['uparm.R']] + cv([-0.120, -0.180, -0.150]); H3 = b.hand('R', np.array([-0.86, -0.48, 0.12]), np.array([0.16, -0.34, 0.92])); w3 = b.p[:, IX['uparm.R']] + np.array([-0.172, -0.126, -0.128]) + up * k((0, 0.0), (END2 + 1.10, 0.0), (END2 + 1.34, 0.010), (END2 + 1.66, -0.004), (END2 + 2.0, 0.0), (a.T, 0.0))[:, None]; (wp, HP), (wq, HQ) = b.pocket('R', CLEAR)
-    q, h = b.path([(0, wp, HP, b.zero), ((END1 - 0.96, END1 - 0.62), wq, HQ, b.zero), ((END1 - 0.62, END1 + 0.22), w1, H1, cv([-0.050, -0.060, 0.0])), (7.16, w1, H1, b.zero), ((7.18, 7.86), w2, H2, cv([-0.010, -0.050, -0.010])), (8.56, w2, H2, b.zero), ((8.58, T1 + 0.36), wq, HQ, cv([-0.050, -0.040, 0.0])), ((T1 + 0.34, T1 + 0.76), wp, HP, b.zero), ((END2 + 0.14, END2 + 0.44), wq, HQ, b.zero), ((END2 + 0.40, END2 + 1.12), w3, H3, cv([-0.030, -0.055, 0.0])), (END2 + 2.24, w3, H3, b.zero), ((END2 + 2.26, END2 + 2.98), wq, HQ, cv([-0.045, -0.040, 0.0])), ((END2 + 2.96, END2 + 3.32), wp, HP, b.zero)])
-    pr = 1 - ss(END1 - 0.96, END1 - 0.70, t) + ss(T1 + 0.40, T1 + 0.68, t) * (1 - ss(END2 + 0.16, END2 + 0.40, t)) + ss(END2 + 3.02, END2 + 3.26, t); chin = ss(END1 - 0.04, END1 + 0.20, t) * (1 - ss(7.16, 7.40, t)); opn = ss(7.5, 7.84, t) * (1 - ss(8.56, 8.84, t)) + ss(END2 + 0.74, END2 + 1.08, t) * (1 - ss(END2 + 2.24, END2 + 2.50, t)); c1, c2 = (gaussian_filter1d(np.clip(x, 0, 1), 5)[:, None] for x in (chin, opn))
-    b.arm('R', q, h, np.ones(N), unit(cv(CHIN_R['elbow'])) * c1 + unit(cv([-0.52, 0.45, -0.72])) * c2 + unit(cv([-0.72, 0.25, -0.55])) * np.clip(1 - c1 - c2, 0, 1))
-    mid_ = ((t > 1.2) & (t < 2.9))[:, None]; tL = np.where(mid_, b.tips('L', fl, 0), b.tips('L', fl, 'knuckles')); ch = ((t > END1 - 0.3) & (t < 7.5))[:, None]; tR = np.where(ch, b.tips('R', fr, 0), b.tips('R', fr, 'knuckles')); Wr.relax(rig, a.R, a.pel, 'L', tL, np.clip(tp + pkL, 0, 1), HANG * (1 - use), fps=FPS); Wr.relax(rig, a.R, a.pel, 'R', tR, np.clip(pr + chin + 0.6 * opn, 0, 1), z, fps=FPS); b.see()
-    a.away(look, fl, fr, ('L', 'body', (0.8, 1.5), 0.004), ('L', 'body', (2.7, 3.4), 0.004), ('L', 'body', (END1 - 0.7, END1 + 0.06), 0.004), ('R', 'body', (END1 - 0.74, END1), 0.004), ('R', 'body', (8.7, T1 + 0.46), 0.004), ('L', 'body', (T1 + 0.26, T1 + 1.0), 0.004), ('R', 'body', (END2 + 0.42, END2 + 1.1), 0.004), ('R', 'body', (END2 + 2.3, END2 + 3.06), 0.004)); p = b.p
+    hR, HR = hang['R']; q, h = b.path([(0, wp, HP, b.zero), ((T0 - 0.18, T0 + 0.14), wq, HQ, b.zero), ((T0 + 0.10, T0 + 0.74), hR, HR, cv([-0.045, -0.020, 0.0])), ((END1 - 0.62, END1 + 0.22), w1, H1, cv([-0.050, -0.060, 0.0])), (7.16, w1, H1, b.zero), ((7.18, 7.86), w2, H2, cv([-0.010, -0.050, -0.010])), (8.56, w2, H2, b.zero), ((8.58, T1 + 0.30), hR, HR, cv([-0.050, -0.040, 0.0])), ((END2 + 0.30, END2 + 1.12), w3, H3, cv([-0.030, -0.055, 0.0])), (END2 + 2.24, w3, H3, b.zero), ((END2 + 2.26, END2 + 2.98), wq, HQ, cv([-0.045, -0.040, 0.0])), ((END2 + 2.96, END2 + 3.32), wp, HP, b.zero)])
+    pr = 1 - ss(T0 - 0.18, T0 + 0.08, t) + ss(END2 + 3.02, END2 + 3.26, t); chin = ss(END1 - 0.04, END1 + 0.20, t) * (1 - ss(7.16, 7.40, t)); opn = ss(7.5, 7.84, t) * (1 - ss(8.56, 8.84, t)) + ss(END2 + 0.74, END2 + 1.08, t) * (1 - ss(END2 + 2.24, END2 + 2.50, t)); c1, c2 = (gaussian_filter1d(np.clip(x, 0, 1), 5)[:, None] for x in (chin, opn))
+    ur = 1 - ss(T0 + 0.56, T0 + 0.76, t) * (1 - ss(END1 - 0.66, END1 - 0.46, t)) - ss(T1 + 0.12, T1 + 0.32, t) * (1 - ss(END2 + 0.26, END2 + 0.46, t)); b.arm('R', q, h, ur, unit(cv(CHIN_R['elbow'])) * c1 + unit(cv([-0.52, 0.45, -0.72])) * c2 + unit(cv([-0.72, 0.25, -0.55])) * np.clip(1 - c1 - c2, 0, 1))
+    mid_ = ((t > 1.2) & (t < 2.9))[:, None]; tL = np.where(mid_, b.tips('L', fl, 0), b.tips('L', fl, 'knuckles')); ch = ((t > END1 - 0.3) & (t < 7.5))[:, None]; tR = np.where(ch, b.tips('R', fr, 0), b.tips('R', fr, 'knuckles')); Wr.relax(rig, a.R, a.pel, 'L', tL, np.clip(tp + pkL, 0, 1), HANG * (1 - use), fps=FPS); Wr.relax(rig, a.R, a.pel, 'R', tR, np.clip(pr + chin + 0.6 * opn, 0, 1), HANG * (1 - ur), fps=FPS); b.see()
+    a.away(look, fl, fr, ('L', 'body', (0.8, 1.5), 0.004), ('L', 'body', (2.7, 3.4), 0.004), ('L', 'body', (END1 - 0.7, END1 + 0.06), 0.004), ('R', 'body', (T0 - 0.02, T0 + 0.90), 0.004), ('R', 'body', (END1 - 0.74, END1), 0.004), ('R', 'body', (8.7, T1 + 0.46), 0.004), ('L', 'body', (T1 + 0.26, T1 + 1.0), 0.004), ('R', 'body', (END2 + 0.26, END2 + 1.1), 0.004), ('R', 'body', (END2 + 2.3, END2 + 3.06), 0.004)); p = b.p
     dd = np.linalg.norm(p[:, IX['hand.L']] + np.einsum('fij,fj->fi', a.R[:, IX['hand.L']], b.tips('L', fl, 0)) - at - out * far[:, None], axis=1) * G.SIZE; m = (t > 1.74) & (t < 2.56); print('  his fingertip on the glass: off by up to %.2f px' % dd[m].max())
     # ---- face
     ask = dict(E['notice'], browInL=0.5, browInR=0.5, browOutL=0.6, browOutR=0.6, smileL=0.1, smileR=0.1); peer = dict(E['focus'], squintL=0.4, squintR=0.4, knit=0.3, press=0.3, side=0.2, lid=0.0); empty = dict(E['over'], browInL=0.9, browInR=0.95, browOutL=0.5, browOutR=0.6, press=0.55, smileL=0.40, smileR=0.10, side=0.45)

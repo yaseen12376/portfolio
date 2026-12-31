@@ -19,7 +19,7 @@ def same():
     """[(picture, the one it has to be like)]"""
     w = T.WHEN; p0 = w['path']; r = [(0, w['down']), (w['down'], w['down']), (p0, p0), (w['push'], w['push']), (w['open'], w['push']), (w['open'] + T.OPEN[0], p0 + T.REST_AT), (w['shut'], p0), (w['shut'] + T.SHUT[0], p0)]
     for s in 'LR':
-        a = w['walk' + s]; r += [(w['go' + s], p0), (w['go' + s] + T.GO, a), (a, a), (a + T.STEP, a + T.STEP), (w[f'to{s}0'], a), (w[f'to{s}0'] + T.TO, p0), (w['half_' + s], p0), (w['half_' + s] + T.GO, a), (w[f'to{s}12'], a + T.STEP), (w[f'to{s}12'] + T.TO, p0)]
+        a = w['walk' + s]; r += [(w['go' + s], p0), (w['go' + s] + T.GO, a), (a, a), (a + T.STEP, a + T.STEP), (w[f'to{s}0'], a), (w[f'to{s}0'] + T.TO, p0), (w['half_' + s], p0), (w['half_' + s] + T.GO, a), (w[f'to{s}{T.STEP}'], a + T.STEP), (w[f'to{s}{T.STEP}'] + T.TO, p0), (a + 2 * T.STEP, a)]
     return sorted(set(r))
 
 

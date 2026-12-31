@@ -15,7 +15,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from acts import shelf_set as G
-from acts.case import Act, CALM
+from acts.case import CALM, CLEAR, Act
+from acts.gait import carriage, evened, ride, strides
 from acts.moves import *
 from acts.poses import CHIN_R
 from scipy.interpolate import CubicSpline
@@ -172,7 +173,7 @@ def adraf(rig, look):
     b, N = a.b, a.N; cv, hv = (lambda d, w=w: b.way(w, d) for w in ('chest', 'head')); fl = a.fing((0, 'inpocket'), (1, 'inpocket')); fr = a.fing((0, 'rest'), (0.5, 'rest'), (0.98, 'chin')); hR, HR = a.hang['R']; (wp, HP), _ = b.pocket('L'); b.arm('L', wp, HP, np.ones(N), unit(cv([0.72, 0.25, -0.55])))
     H = b.hand('R', hv(CHIN_R['fingers']), hv(CHIN_R['palm'])); w1 = b.wrist('R', b.on('head', CHIN_R['at']), H, 'chin', CHIN_R.get('tip', 0)); q, h = b.path([(0, hR, HR, b.zero), ((0.12, 1.00), w1, H, cv([-0.045, -0.075, 0.0]))]); b.arm('R', q, h, ss(0.10, 0.30, t), unit(cv(CHIN_R['elbow'])))
     Wr.relax(rig, a.R, a.pel, 'R', b.tips('R', fr, CHIN_R.get('tip', 0)), ss(0.76, 0.98, t), 0 * t, fps=FPS); Wr.relax(rig, a.R, a.pel, 'L', b.tips('L', fl, 'knuckles'), np.ones(N), 0 * t, fps=FPS); b.see(); a.away(look, fl, fr, ('R', 'body', (0.2, 1.1), 0.003)) if look is not None else None
-    doubt = dict(E['doubt'], frown=0.20, side=0.35, smileL=0.15); ex = acting(t, (0, MILD), (0.40, dict(E['focus'], squintL=0.30, squintR=0.30, press=0.2)), (c - 0.05, doubt), (c + 1.60, dict(E['focus'], squintL=0.45, squintR=0.35, press=0.35, browOutR=0.45)), (c + 2.75, dict(doubt, side=0.65, browOutL=0.8, smileL=0.35)), (c + 3.70, doubt)); p = np.array([-0.46, -0.20, 0.42]); real, made = p + [-0.035, 0, 0.02], p + [0.040, 0, 0.02]
+    doubt = dict(E['doubt'], frown=0.20, side=0.35, smileL=0.15); ex = acting(t, (0, MILD), (0.40, dict(E['focus'], squintL=0.30, squintR=0.30, press=0.2)), (c - 0.05, doubt), (c + 1.60, dict(E['focus'], squintL=0.45, squintR=0.35, press=0.35, browOutR=0.45)), (c + 2.75, dict(doubt, side=0.65, browOutL=0.8, smileL=0.35)), (c + 3.70, doubt)); p = LOOK['L']; real, made = p + [-0.055, 0, 0.03], p + [0.060, 0, 0.03]
     return a.end(fl, fr, ex, ((0.28, 1.0), (c + 1.62, 1.0), (c + 3.60, 1.0)), LOOK['L'], (0.24, p), (c + 0.28, real), (c + 1.10, real + [0, 0, -0.05]), (c + 1.60, made), (c + 2.30, made + [0, 0, -0.05]), (c + 2.72, real), (c + 3.4, p))
 
 
@@ -236,13 +237,16 @@ def mission(rig, look):
     return a.end(fl, fr, ex, ((0.40, 1.0), (c + 1.62, 1.0), (c + 3.02, 1.0)), LOOK['L'], (0.18, d), (c + 0.40, d + [0.06, 0, 0.05]), (c + 0.95, d + [-0.05, 0, 0.0]), (c + 1.66, mist), (c + 3.04, d), marks=np.round((np.array([1.20]) + c) * FPS), spot=G.spot('mission', a.fl))
 
 
+WIPE = (0.80, -0.50, 0.28), (0.48, 0.39, -0.78), (-0.05, 0.75, -0.66)      # the flat hand on the glass: where its fingers, its palm and the elbow point
+
+
 def cleano(rig, look):
     """The cleaned pitch: a smudge on the glass. He wipes it with a flat hand, twice round, lifts it away and looks along the glass: it gleams."""
-    a = At(rig, 5.6, 1.40, 'R', step=dict(L=[(0.06, 0.54, 0.176, 0.112, 46)], R=[(0.50, 0.92, 0.024, 0.066, 14)])); a.look = look; t, c = a.t, a.cut; j = G.Jar(a.fl, 1, 0.5 * G.SMALL_GAP, G.SMALL); w = 2 * np.pi * np.clip(a.k((0, 0.0), (c + 0.15, 0.0), (c + 0.95, 1.0), (c + 1.75, 2.0), (a.T, 2.0)), 0, 2); amp = ss(c + 0.10, c + 0.40, t) * (1 - ss(c + 1.45, c + 1.75, t)); off = a.k((0, 0.0), (c + 1.75, 0.0), (c + 2.20, 1.0), (c + 3.15, 1.0), (c + 3.85, 0.0), (a.T, 0.0)); see = [(1.75, 0.0), (2.30, 1.0), (3.10, 1.0), (3.75, 0.0)]; v = lambda q: [(x, q * y) for x, y in see]
-    a.pose(pel=[(x, np.array([0.182, 0.110]) * y) for x, y in ((0, 0), (0.10, 0), (1.18, 1), (a.T, 1))], pY=a.go(26.0), pU=a.go(-15.0, *v(1.5)), pT=a.go(-6.0), cY=a.go(26.0), cU=a.go(-27.0, *v(4.0)), cT=a.go(4.0, *v(1.5)), hY=a.go(8.0, *v(-4.0)), hU=a.go(-15.0, *v(4.0)), hT=a.go(1.0, *v(8.0)), down=a.go(-0.026, *v(0.006)), sh=(1.0, 1.0))
-    b = a.b; fr = a.fing((0, 'rest'), (1, 'rest')); fl = a.fing((0, 'inpocket'), (0.24, 'inpocket'), (0.54, 'rest'), (0.80, 'rest'), (1.24, 'on_dome'), (c + 1.75, 'on_dome'), (c + 2.2, 'rest'), (c + 3.1, 'rest'), (c + 3.8, 'on_dome')); az, z = -49 + 12 * np.sin(w) * amp, 0.90 + 0.050 * (np.cos(w) - 1) * amp; at = j.glass(az, z, 0.0) + off[:, None] * np.array([-0.075, -0.045, 0.075]); H = b.hand('L', unit([0.70, 0.42, -0.30]), unit([0.30, 0.20, -0.92])); w1 = b.wrist('L', at, H, 'on_dome', PALM)
-    fl, fr = a.reach('L', look, fl, [((0.34, 1.32), w1, H, np.array([0.040, -0.060, 0.040]))], None, PALM, ss(1.08, 1.30, t) * (1 - off), np.array([-0.25, 0.50, -0.83]), other=fr)
-    rub = dict(E['focus'], press=0.40, squintL=0.15, squintR=0.15); ex = acting(t, (0, MILD), (0.40, rub), (c + 1.80, dict(rub, squintL=0.55, squintR=0.20, press=0.2)), (c + 2.42, dict(E['warm'], smileL=0.72, smileR=0.52, browOutL=0.55, browOutR=0.5)), (c + 3.3, rub)); spot = j.glass(-46, 0.86, 0.0) - [0, 0, a.fl]
+    a = At(rig, 5.6, 1.40, 'R', step=dict(L=[(0.06, 0.54, 0.244, 0.060, 36)], R=[(0.48, 0.92, 0.084, 0.006, -2)])); a.look = look; t, c = a.t, a.cut; j = G.Jar(a.fl, 1); AZ, UP = G.SPOTS['cleano'][1:3]; w = 2 * np.pi * np.clip(a.k((0, 0.0), (c + 0.15, 0.0), (c + 0.95, 1.0), (c + 1.75, 2.0), (a.T, 2.0)), 0, 2); amp = ss(c + 0.10, c + 0.40, t) * (1 - ss(c + 1.45, c + 1.75, t)); off = a.k((0, 0.0), (c + 1.75, 0.0), (c + 2.20, 1.0), (c + 3.15, 1.0), (c + 3.85, 0.0), (a.T, 0.0)); see = [(1.75, 0.0), (2.30, 1.0), (3.10, 1.0), (3.75, 0.0)]; v = lambda q: [(x, q * y) for x, y in see]
+    a.pose(pel=[(x, np.array([0.250, 0.040]) * y) for x, y in ((0, 0), (0.10, 0), (1.18, 1), (a.T, 1))], pY=a.go(16.0), pU=a.go(-2.0, *v(0.5)), pT=a.go(-3.5), cY=a.go(15.0), cU=a.go(-8.0, *v(2.5)), cT=a.go(4.0, *v(1.5)), hY=a.go(8.0, *v(-5.0)), hU=a.go(-3.0, *v(3.0)), hT=a.go(0.0, *v(9.0)), sh=(1.0 + 1.6 * ss(0.5, 1.1, t), 1.0))
+    b = a.b; fr = a.fing((0, 'rest'), (1, 'rest')); fl = a.fing((0, 'inpocket'), (0.24, 'inpocket'), (0.54, 'rest'), (0.80, 'rest'), (1.24, 'on_dome'), (c + 1.75, 'on_dome'), (c + 2.2, 'rest'), (c + 3.1, 'rest'), (c + 3.8, 'on_dome')); az, z = AZ + 13 * np.sin(w) * amp, UP + 0.055 * (np.cos(w) - 1) * amp; at = j.glass(az, z, 0.0) + off[:, None] * np.array([-0.080, -0.050, 0.020]); H = b.hand('L', unit(WIPE[0]), unit(WIPE[1])); w1 = b.wrist('L', at, H, 'on_dome', PALM)
+    fl, fr = a.reach('L', look, fl, [((0.34, 1.32), w1, H, np.array([0.020, -0.060, 0.030]))], None, PALM, ss(1.08, 1.30, t) * (1 - off), np.array(WIPE[2]), other=fr)
+    rub = dict(E['focus'], press=0.40, squintL=0.15, squintR=0.15); ex = acting(t, (0, MILD), (0.40, rub), (c + 1.80, dict(rub, squintL=0.55, squintR=0.20, press=0.2)), (c + 2.42, dict(E['warm'], smileL=0.72, smileR=0.52, browOutL=0.55, browOutR=0.5)), (c + 3.3, rub)); spot = G.spot('cleano', a.fl) - [0, 0, a.fl]
     return a.end(fl, fr, ex, ((0.36, 1.0), (c + 0.62, 0.95), (c + 1.86, 1.0), (c + 3.12, 1.0)), LOOK['R'], (0.18, spot), (c + 1.95, spot + [0.03, 0, -0.03]), (c + 2.36, spot + [-0.02, 0, 0.03]), (c + 3.1, spot), marks=np.round((np.array([2.30]) + c) * FPS), spot=G.spot('cleano', a.fl), pocketL=1 - ss(0.16, 0.36, t))
 
 
@@ -260,84 +264,84 @@ def airdraw(rig, look):
     return a.end(fl, fr, ex, ((0.24, 1.0), (c + 1.70, 1.0), (c + 3.30, 1.0)), LOOK['R'], (0.14, tip(0.0)), *[(c + x, tip(x + 0.08)) for x in (0.45, 0.72, 0.98, 1.24)], (c + 1.62, mid), (c + 2.12, 'us'), (c + 3.25, tip(4.4)), pen=np.round(np.array([0.15, 1.55]) * FPS + c * FPS), line=at[round((c + 0.10) * FPS):round((c + 1.58) * FPS)], pocketL=1 - ss(0.16, 0.36, t))
 
 
-BEAT, S_ = 13, 0.5 * 0.5 * G.GAP      # his walk behind the jars: frames to a step, and px (four of them take him from one gap to the next)
+BEAT, S_ = 16, G.GAP / 3              # his walk behind the jars: frames to a step, and px. Three of them take him from one gap to the next, each 0.9 of a leg, as a man walks who knows where he is going (four short ones, 129 a minute, looked unsure)
 BEHIND = 0.050                        # his hips are over his ankles, not over the balls of his feet
 AIR = 0.80                            # how much of a step a foot is in the air
+FIRST = (0.12, 0.43, 138.0, -0.10)      # his first step, behind him: along (of the way to the lane), back, the way that foot points; and how far the next swing of it bows out
+WIDE = 0.042                          # how far each foot is put down from the line he goes along
 
 
-def trip(rig, look, g=1, cycles=3):
-    """Out of the gap, round behind the jar at that side (g: 1 the page's right), `cycles` times two steps more, and out into a gap, to facing the jar at that side.
+def trip(rig, look, g=1, n=6):
+    """Out of the gap, round behind the jar at that side (g: 1 the page's right), n steps along, and out into a gap, to facing the jar at that side. From one gap to the next it is
+    five steps, and his feet together. After an even number along he stops on the one foot, after an odd one on the other.
 
-    The camera goes along with him; `px` is where on the page each picture's middle goes, from where he set off, so that a foot on the floor stays on its pixel."""
-    N_, F_ = ('L', 'R') if g > 0 else ('R', 'L'); base = 'R' if g > 0 else 'L'; LANE = 0.64; D0 = G.LENS / 24 * G.H / G.SIZE; e = np.radians(G.EL); far = lambda y: D0 / (D0 + y * np.cos(e)); S = S_ / G.SIZE / far(LANE); f3 = 63; b = BEAT; n = 2 * cycles; land = [22, 36, 50, f3] + [f3 + b * (i + 1) for i in range(n)]; f0 = land[-1]; land += [f0 + b, f0 + 2 * b, f0 + 3 * b, f0 + 4 * b + 1, f0 + 5 * b + 1]; long = (f0 + 5 * b + 21) / FPS
+    His hand comes out of the pocket as he turns, both arms swing (gait.carriage), and it goes back in once he stands. The camera goes along with him; `px` is where on the page each
+    picture's middle goes, from where he set off, so that a foot on the floor stays on its pixel."""
+    N_, F_ = ('L', 'R') if g > 0 else ('R', 'L'); base = 'R' if g > 0 else 'L'; Z = W[base]; LANE = 0.64; D0 = G.LENS / 24 * G.H / G.SIZE; e = np.radians(G.EL); far = lambda y: D0 / (D0 + y * np.cos(e)); S = S_ / G.SIZE / far(LANE); b = BEAT; T_ = b / FPS
+    f3 = 27 + 2 * b; land = [27, 27 + b, f3] + [f3 + b * (i + 1) for i in range(n)]; f0 = land[-1]; land += [f0 + b, f0 + 2 * b + 1, f0 + 3 * b + 6]; end = land[-1] + 24; long = end / FPS; L_ = [f / FPS for f in land]; A_, B_ = (N_, F_) if n % 2 == 0 else (F_, N_)
     left = lambda th: np.array([np.cos(np.radians(th)), np.sin(np.radians(th))])      # (his left, when he goes the way th)
+    stood = lambda s, x: (x + g * FEET[s][0], FEET[s][1], g * FEET[s][2])
 
     def made(X3, Xe):
-        """The footprints for a lane reached at X3 and a gap at Xe."""
-        P = {N_: [(0, 0, *[v * (g if i != 1 else 1) for i, v in enumerate(FEET[N_])])], F_: [(0, 0, *[v * (g if i != 1 else 1) for i, v in enumerate(FEET[F_])])]}      # (as if he always went right; turned round at the end)
-        A0 = X3 - S; c = [(np.array([0.17 * A0, 0.205]), 138.0, N_), (np.array([0.50 * A0, 0.450]), 130.0, F_), (np.array([A0, LANE]), 104.0, N_), (np.array([X3, LANE]), 90.0, F_)] + [(np.array([X3 + S * (i + 1), LANE]), 90.0, N_ if i % 2 == 0 else F_) for i in range(n)]      # short steps that grow
-        x = X3 + S * n; L = Xe - x; c += [(np.array([x + S, LANE]), 88.0, N_), (np.array([x + S + 0.52 * (L - S), 0.490]), 60.0, F_), (np.array([x + S + 0.88 * (L - S), 0.255]), 40.0, N_)]; feet = []      # and get shorter again
-        for (q, th, s), f in zip(c, land):
-            q = q + left(th) * (0.042 if s == N_ else -0.042); feet.append((s, f, q[0], q[1], th))
-        fin = lambda s: (Xe + g * FEET[s][0], FEET[s][1], g * FEET[s][2]); feet += [(F_, land[-2], *fin(F_)), (N_, land[-1], *fin(N_))]; last = {N_: 0.34, F_: 0.60}
-        for i, (s, f, x_, y_, th) in enumerate(feet):
-            d = (f - (land[i - 1] if i else 9)) / FPS; P[s].append((f / FPS - d * (AIR if i else 0.92), f / FPS, x_, y_, th))
-        return P, c
-
-    def page(P):
-        """Where the picture's middle must be, px, for the feet that stand to stand; and his middle's own way (world x)."""
-        N = round(long * FPS) + 1; t = np.arange(N) / FPS; ft = {s: [(a, b_, x, y) for a, b_, x, y, *_ in P[s]] for s in P}; mid = [(0.0, 0.0)] + [(f / FPS, m) for f, m in mids(P)] + [(long, P[N_][-1][2] - g * FEET[N_][0])]; C = CubicSpline(*zip(*[mid[0], (0.30, 0.0)] + mid[1:-1] + [(long - 0.30, mid[-1][1]), mid[-1]]), bc_type='clamped')(t); v = np.zeros(N - 1)
-        for i in range(N - 1):      # each picture to the next: by what the standing feet would have moved
-            w = []
-            for s in P:
-                q = [z for z in ft[s] if z[1] <= t[i] + 1e-6][-1]; nx = [z for z in ft[s] if z[0] > t[i] - 1e-6 and z[1] > t[i] + 1e-6]; nx = nx[0] if nx else None
-                if nx is None or nx[0] >= t[i + 1] - 1e-6:
-                    if not any(z[0] < t[i + 1] - 1e-6 and z[1] > t[i] + 1e-6 for z in ft[s][1:]):
-                        w.append(far(q[3]) * G.SIZE)
-            v[i] = (C[i + 1] - C[i]) * (np.mean(w) if w else v[i - 1] / max(C[i] - C[i - 1], 1e-9) if i else 0)
-        return C, np.r_[0, np.cumsum(v)]
+        """The footprints for a lane reached at X3 and a gap at Xe, as if he always went right; and the way he faces at each landing."""
+        P = {s: [(0, 0, *stood(s, 0))] for s in 'LR'}; A = X3 - S; x = X3 + S * n; L = Xe - x
+        # he goes round to his right all the way: that foot keeps to the inside, the other goes round it
+        lane = [(F_ if i % 2 == 0 else N_, X3 + S * (i + 1), LANE + (WIDE if i % 2 else -WIDE), 90.0) for i in range(n)]
+        feet = [(N_, FIRST[0] * A, FIRST[1], FIRST[2]), (F_, A, LANE - WIDE, 90.0), (N_, X3, LANE + WIDE, 90.0, FIRST[3])] + lane + [(B_, x + 0.46 * L, 0.305, 50.0) if B_ == F_ else (B_, x + 0.90 * L, 0.520, 56.0, -0.055)] + [(s, *stood(s, Xe)) for s in (A_, B_)]      # the last but one stops him, the last only closes
+        for i, (s, *q) in enumerate(feet):
+            d = (land[i] - (land[i - 1] if i else 8)) / FPS; P[s].append((L_[i] - d * (0.94 if i == 0 else 0.99 if i == len(feet) - 1 else AIR), L_[i], *q))
+        return P, [z[3] for z in feet[:-2]]
 
     def mids(P):
         """At every landing he is between his feet."""
-        o = []
-        for i, f in enumerate(land):
-            q = [[z for z in P[s] if z[1] <= f / FPS + 1e-6][-1][2] for s in P]; o.append((f, 0.5 * (q[0] + q[1])))
-        return o
+        return [(v, 0.5 * sum([z for z in P[s] if z[1] <= v + 1e-6][-1][2] for s in P)) for v in L_]
 
-    X3, Xe = 0.87, 0.87 + S * n + 0.50
+    def page(P):
+        """Where the picture's middle must be, px, for the feet that stand to stand; and his middle's own way (world x)."""
+        N = end + 1; t = np.arange(N) / FPS; m = mids(P); C = CubicSpline(*zip(*[(0.0, 0.0), (0.30, 0.0)] + m[:-1] + [(L_[-1] + 0.12, m[-1][1]), (long, m[-1][1])]), bc_type='clamped')(t); v = np.zeros(N - 1)
+        for i in range(N - 1):      # each picture to the next: by what the standing feet would have moved
+            w = [far([z for z in P[s] if z[1] <= t[i] + 1e-6][-1][3]) * G.SIZE for s in P if not any(z[0] < t[i + 1] - 1e-6 and z[1] > t[i] + 1e-6 for z in P[s][1:])]; v[i] = (C[i + 1] - C[i]) * (np.mean(w) if w else v[i - 1] / max(C[i] - C[i - 1], 1e-9) if i else 0)
+        return C, np.r_[0, np.cumsum(v)]
+
+    X3, Xe = 0.95, 0.95 + S * n + 0.48
     for _ in range(12):      # the lane's end and the gap where the page has them: half a gap a way, whatever his steps come to
-        P, c = made(X3, Xe); C, px = page(P); X3 += (0.5 * G.GAP - px[f3]) / G.SIZE * 0.9; Xe += (0.5 * G.GAP - px[f3]) / G.SIZE * 0.9 * 0 + ((1 + cycles / 2) * G.GAP - px[-1]) / G.SIZE * 0.9
-    at = lambda v: np.array(v) * [g, 1]
-    PP = {s: [(a, b_, g * x, y, g * w) for a, b_, x, y, w in P[s]] for s in P}; t = np.arange(round(long * FPS) + 1) / FPS; a = Shelf(rig, long, base, PP); a.win = 0 * t; a.most = 28.0; N = a.N; L_ = [f / FPS for f in land]
-    # his stance foot turns under him as he sets off, and the near one as he comes to a stand
-    turnF = 46.0 * g * S5(0.40, L_[0] + 0.02, t) * (t < L_[1]); heel = 16.0 * ss(0.40, 0.70, t) * (1 - ss(L_[1] - 0.36, L_[1] - 0.10, t)); a.feet = steps(rig, PP, t, {F_: (heel, np.where(t < L_[1] - 0.36, turnF, 0) + np.where((t >= L_[1] - 0.36) & (t < L_[1]), turnF * (1 - S5(0, 0.94, (t - L_[1] + 0.35) / 0.35)), 0))}); a.on = {s: a.feet[s][3] for s in 'LR'}
-    fr = np.arange(N); ph = np.pi * (np.interp(fr, land, np.arange(len(land)))); walk = ss(0.36, 0.86, t) * (1 - ss(L_[-2] - 0.10, L_[-1] + 0.22, t)); ph = np.where(fr < land[0], np.pi * (fr - land[0]) / b, ph)
-    # his middle: along between his feet, a little over the one he stands on
-    q0, q1 = np.array(W[base]['pel']) * [1, 1], np.array(W[base]['pel']) + [g * Xe, 0]; ys = []
-    for f in land:
-        ys.append((f / FPS, 0.5 * sum([z for z in P[s] if z[1] <= f / FPS + 1e-6][-1][3] for s in P)))
-    ky = [(0.0, q0[1]), (0.30, q0[1] + 0.004)] + ys[:-1] + [(L_[-1] + 0.10, q1[1] - 0.004), (long - 0.2, q1[1]), (long, q1[1])]; y = CubicSpline(*zip(*ky), bc_type='clamped')(t); x = g * C + q0[0] * (1 - ss(0.20, 0.62, t)) + (q1[0] - g * Xe) * ss(L_[-1] - 0.10, long - 0.12, t)
-    head = [(0.0, abs(W[base]['pY'])), (0.26, abs(W[base]['pY']))] + [(L_[i] - 0.05, th) for i, (_, th, _) in enumerate(c)] + [(L_[-2], 22.0), (L_[-1] + 0.16, abs(W[base]['pY'])), (long, abs(W[base]['pY']))]; head[2] = (L_[0], 96.0); th = gaussian_filter1d(np.interp(t, *zip(*head)), 3.4, mode='nearest'); th += (abs(W[base]['pY']) - th) * (1 - ss(0.10, 0.34, t)) + (abs(W[base]['pY']) - th) * ss(long - 0.34, long - 0.10, t)
-    left_ = np.stack([np.cos(np.radians(th)), np.sin(np.radians(th))], 1) * [g, 1]; swayed = 0.012 * np.sin(ph) * walk; dir_ = np.stack([np.sin(np.radians(th)) * g, -np.cos(np.radians(th))], 1); pel = np.stack([x, y], 1) + left_ * swayed[:, None] - dir_ * (BEHIND * walk)[:, None]
-    wk = lambda v: v * walk; Z = W[base]; mix = lambda n, v, d0=0.0, d1=0.0: Z[n] * (1 - (z := ss(0.16 + d0, 0.62 + d0, t) * (1 - ss(L_[-2] - 0.12 + d1, L_[-1] + 0.26 + d1, t)))) + v * z
-    a.q = dict(pel=pel, pY=g * (th - wk(5.0 * np.cos(ph))), pU=mix('pU', -1.6), pT=mix('pT', -2.4 * g * np.sin(ph), 0.05), cY=g * th + (Z['cY'] - Z['pY']) * (1 - walk) + g * wk(5.0 * np.cos(ph - 0.25)), cU=mix('cU', -2.2 + 0.7 * np.cos(2 * ph + 0.6)), cT=mix('cT', 1.3 * g * np.sin(ph - 0.3)),
-               hY=0 * t, hU=0 * t, hT=mix('hT', 0.8 * g * np.sin(ph - 0.5)))
-    # his head: it knows first where he's going, and keeps a little to us
-    hy = [(0.0, abs(Z['hY'])), (0.06, abs(Z['hY'])), (0.44, 78.0), (L_[1], 92.0), (L_[2], 70.0)] + [(L_[i], 68.0) for i in range(3, 3 + n)] + [(L_[-4], 58.0), (L_[-3], 50.0), (L_[-2], 46.0), (L_[-1], abs(Z['hY'])), (long, abs(Z['hY']))]; a.q['hY'] = g * gaussian_filter1d(a.k(*hy), 2.0, mode='nearest'); a.q['hY'][:3] = Z['hY']; a.q['hY'][-3:] = Z['hY']
-    a.q['hU'] = mix('hU', -4.0 + 0.5 * np.cos(2 * ph)) + 5.0 * ss(0.05, 0.25, t) * (1 - ss(0.3, 0.6, t))
-    lag = np.cos((ph - 0.42) if N_ == 'L' else (ph + np.pi - 0.42)); walked = lambda: a.pose(down=-0.0035 * walk - 0.004 * ss(0.24, 0.42, t) * (1 - ss(0.50, 0.74, t)) - 0.005 * ss(L_[-1] - 0.04, L_[-1] + 0.10, t) * (1 - ss(L_[-1] + 0.12, L_[-1] + 0.42, t)), swing=dict(R=wk(15.0 * lag + 2.0))); walked(); gone = {}
+        P, ths = made(X3, Xe); C, px = page(P); X3 += (0.5 * G.GAP - px[f3]) / G.SIZE * 0.9; Xe += ((1 + n / 3) * G.GAP - px[-1]) / G.SIZE * 0.9
+    PP = {s: [(a, b_, g * x, y, g * w, *(g * v for v in bow)) for a, b_, x, y, w, *bow in P[s]] for s in P}; t = np.arange(end + 1) / FPS; a = Shelf(rig, long, base, PP); a.win = 0 * t; a.br = 0 * t + 0.5; a.most = 28.0; N = a.N; T1, T2, T3 = L_[-3:]      # (T1: the last step's landing, T2: the one that stops him, T3: his feet are together)
+    # the foot he stands on turns under him as he sets off
+    turnF = 58.0 * g * S5(0.34, L_[0] + 0.04, t) * (t < L_[1]); heel = 17.0 * ss(0.34, 0.64, t) * (1 - ss(L_[1] - 0.36, L_[1] - 0.10, t)); turnF = np.where(t < L_[1] - 0.40, turnF, 0) + np.where((t >= L_[1] - 0.40) & (t < L_[1]), turnF * (1 - S5(0, 0.94, (t - L_[1] + 0.40) / 0.40)), 0); push = 24.0 * ss(T2 - 0.24, T2 + 0.03, t) * (1 - ss(T2 + 0.12, T2 + 0.42, t))
+    a.feet = strides(rig, PP, t, T_, {F_: (heel + push * (B_ == F_), turnF), **({N_: (push, 0 * t)} if B_ == N_ else {})})      # (and the last foot to leave the floor goes up on its toes: it is far behind him as he stops)
+    fr = np.arange(N); ph = np.pi * np.interp(fr, land, np.arange(len(land))); ph = np.where(fr < land[0], np.pi * (fr - land[0]) / b, ph); walk = ss(0.30, 0.90, t) * (1 - ss(T1 + 0.12, T3 - 0.02, t)); go = ss(0.14, 0.62, t); come = ss(T1 + 0.10, T3 + 0.36, t)      # (ph: 0 as the near foot lands, pi as the far one does)
+    c = carriage(ph if N_ == 'L' else ph + np.pi, walk)
+    # his middle: along between his feet, a little over the one he stands on; at the end his weight goes over to the far one, and stays
+    q0 = np.array(Z['pel'], float); q1 = q0 + [g * Xe, 0]; ys = [(v, 0.5 * sum([z for z in P[s] if z[1] <= v + 1e-6][-1][3] for s in P)) for v in L_]; ky = [(0.0, q0[1]), (0.30, q0[1] + 0.004)] + ys[:-1] + [(T3 + 0.12, q1[1] - 0.004), (long - 0.1, q1[1]), (long, q1[1])]
+    y = CubicSpline(*zip(*ky), bc_type='clamped')(t); x = g * C + q0[0] * (1 - ss(0.20, 0.62, t)) + (q1[0] - g * Xe) * S5(T2 + 0.16, long - 0.10, t); pY = abs(Z['pY'])
+    head = [(0.0, pY), (0.22, pY), (L_[0], 106.0)] + [(L_[1] - 0.04, 106.0)] + [(L_[i] - 0.05, 90.0) for i in range(2, 3 + n)] + [(T1 - 0.02, 60.0), (T2 + 0.04, 26.0), (T3, pY), (long, pY)]; th = gaussian_filter1d(np.interp(t, *zip(*head)), 3.8, mode='nearest'); th += (pY - th) * (1 - ss(0.08, 0.30, t)) + (pY - th) * ss(long - 0.5, long - 0.2, t)
+    left_ = np.stack([np.cos(np.radians(th)), np.sin(np.radians(th))], 1) * [g, 1]; dir_ = np.stack([np.sin(np.radians(th)) * g, -np.cos(np.radians(th))], 1); pel = np.stack([x, y], 1) + left_ * (walk * 0.014 * np.sin(ph - 0.15))[:, None] - dir_ * (BEHIND * walk)[:, None]
+    mix = lambda n, v, d=0.0: Z[n] * (1 - (z := ss(0.14 + d, 0.58 + d, t) * (1 - ss(T1 + 0.10 + d, T3 + 0.30 + d, t)))) + v * z
+    # upright, his chest open; hips and shoulders against each other, as recorded
+    a.open = 7.0 * walk; a.q = dict(pel=pel, pY=g * th + c['pY'], pU=mix('pU', 0.4 + 0.5 * np.cos(2 * ph - 0.6)), pT=mix('pT', c['pT'], 0.04), cY=g * th + (Z['cY'] - Z['pY']) * (1 - go * (1 - come)) + c['cY'], cU=mix('cU', 1.6 + 0.7 * np.cos(2 * ph + 0.6)), cT=mix('cT', c['cT']), hY=0 * t, hU=0 * t, hT=mix('hT', -0.22 * c['cT']))
+    # his head: it knows first where he's going, keeps level, and a little to us; it is at the next jar before he has stopped
+    hY = abs(Z['hY']); hy = [(0.0, hY), (0.05, hY), (0.40, 88.0), (L_[0] + 0.05, 100.0), (L_[1], 84.0)] + [(L_[i], 74.0) for i in range(2, 3 + n)] + [(T1 - 0.22, 66.0), (T1 + 0.08, 52.0), (T2, hY), (long, hY)]; a.q['hY'] = g * gaussian_filter1d(a.k(*hy), 2.2, mode='nearest'); a.q['hY'][:3] = Z['hY']; a.q['hY'][-3:] = Z['hY']
+    a.q['hU'] = mix('hU', -1.0 + 0.5 * np.cos(2 * ph)) + 4.0 * ss(0.05, 0.25, t) * (1 - ss(0.3, 0.6, t))
+    # along the lane every two steps are the same: the page puts his way out, any number of steps and a stop together
+    a.even = evened(f3, b, f0); on_ = np.stack([g * C, 0 * C], 1); a.q = {n_: a.even(v - on_) + on_ if n_ == 'pel' else a.even(v) for n_, v in a.q.items()}
+    dip = lambda a_, b_, c_, d_, w: w * ss(a_, b_, t) * (1 - ss(c_, d_, t))
+    walked = lambda: a.pose(down=-dip(0.18, 0.38, 0.48, 0.74, 0.007) - dip(T2 + 0.02, T2 + 0.18, T2 + 0.24, T3 + 0.10, 0.007) - dip(T3 + 0.02, T3 + 0.18, T3 + 0.24, long - 0.12, 0.003), swing=c['arms']); walked(); gone = {}
     for _ in range(14):      # his legs pass each other with room between them, on the turns too
         if round_(a.b.p, a.feet, gone) < 0.002:
             break
         walked()
     print('  round the leg he stands on, mm:', {'%s %d' % k: round(1000 * v) for k, v in gone.items() if v > 0.001})
-    fl, fr_ = a.rest_arms(fr=a.fing((0, 'rest'), (0.4, 'rest'), (0.9, 'walk'), (L_[-2], 'walk'), (long - 0.1, 'rest'), (long, 'rest'))); ex = acting(t, (0, MILD), (0.12, dict(MILD, browOutL=0.4, browOutR=0.4)), (0.8, dict(CALM)), (L_[-3], dict(MILD, browOutL=0.35, browOutR=0.35)), (L_[-1], MILD))
-    ex[:, X.CI['blinkL']] = ex[:, X.CI['blinkR']] = blinks(t, ((0.14, 1.0), (L_[-3] + 0.1, 1.0))); fl_ = np.array([0, 0, a.fl]); here = np.stack([g * C, 0 * t, 0 * t], 1); ahead = here + [g * 1.05, -0.30, 0.62] + fl_; k0, k1 = (LOOK[base] + fl_)[None], here + LOOK[base] + fl_; m0, m1 = ss(0.03, 0.10, t)[:, None], ss(L_[-3], L_[-3] + 0.07, t)[:, None]; gz = (k0 * (1 - m0) + ahead * m0) * (1 - m1) + k1 * m1
+    # his left hand comes out of its pocket as he turns, and goes back in when he stands
+    B_1, IN = T2 + 0.02, T3 + 0.10; bd = a.b; (wp, HP), (wq, HQ) = bd.pocket('L', CLEAR); q, h = bd.path([(0, wp, HP, bd.zero), ((0.06, 0.36), wq, HQ, bd.zero), ((IN, long - 0.10), wp, HP, bd.zero)]); w = 1 - ss(0.30, 0.66, t) * (1 - ss(B_1, IN + 0.02, t)); bd.arm('L', q, h, w, unit(bd.way('chest', [0.72, 0.25, -0.55])))
+    fl = a.fing((0, 'inpocket'), (0.20, 'inpocket'), (0.42, 'slip'), (0.74, 'stride'), (T2 + 0.05, 'stride'), (IN, 'slip'), (IN + 0.24, 'slip'), (long - 0.12, 'inpocket'), (long, 'inpocket')); fr_ = a.fing((0, 'rest'), (0.4, 'rest'), (0.9, 'stride'), (T2, 'stride'), (long - 0.1, 'rest'), (long, 'rest')); Wr.relax(rig, a.R, a.pel, 'L', bd.tips('L', fl, 'knuckles'), w, 0 * t, fps=FPS); bd.see()
+    look_ = L_[-3] - 0.16; ex = acting(t, (0, MILD), (0.12, dict(MILD, browOutL=0.4, browOutR=0.4)), (0.8, dict(CALM)), (look_, dict(MILD, browOutL=0.35, browOutR=0.35)), (T3, MILD))
+    ex[:, X.CI['blinkL']] = ex[:, X.CI['blinkR']] = blinks(t, ((0.12, 1.0), (look_ + 0.02, 1.0))); fl_ = np.array([0, 0, a.fl]); here = np.stack([g * C, 0 * t, 0 * t], 1); ahead = here + [g * 1.05, -0.24, 0.80] + fl_; k0, k1 = (LOOK[base] + fl_)[None], here + LOOK[base] + fl_; m0, m1 = ss(0.03, 0.10, t)[:, None], ss(look_, look_ + 0.07, t)[:, None]; gz = (k0 * (1 - m0) + ahead * m0) * (1 - m1) + k1 * m1
     hd = a.b.p[:, IX['head']] + [0, 0, 0.10]; gz = eyes(a.R[:, IX['head']], hd, gz, ex); a.CAM = a.CAM + here; a.AT = a.AT + here
-    return a.done(fl, fr_, ex, gz, hd, 0 * t, 0 * t + 1, 0 * t, px=g * px, land=np.array(land), cut=np.array([f3, f3 + 2 * b, f3 + 4 * b, f0]))
+    return a.done(fl, fr_, ex, gz, hd, 0 * t, 1 - ss(0.16, 0.36, t) + ss(IN + 0.10, long - 0.14, t), 0 * t, px=g * px, land=np.array(land), cut=np.array([f3, f3 + 2 * b, f3 + 4 * b, f0]))
 
 
-CLIPS = dict(athletevision=athletevision, attendance=attendance, observex=observex, adraf=adraf, claims=claims, neernaadi=neernaadi, indoor=indoor, mission=mission, cleano=cleano, airdraw=airdraw, courier=courier, tripR=lambda r, l: trip(r, l, 1), tripL=lambda r, l: trip(r, l, -1), restR=lambda r, l: rest(r, l, 'R'), restL=lambda r, l: rest(r, l, 'L'), turn=turn_, youR=lambda r, l: you(r, l, 'R'), youL=lambda r, l: you(r, l, 'L'))
+CLIPS = dict(athletevision=athletevision, attendance=attendance, observex=observex, adraf=adraf, claims=claims, neernaadi=neernaadi, indoor=indoor, mission=mission, cleano=cleano, airdraw=airdraw, courier=courier, tripR=lambda r, l: trip(r, l, 1), tripL=lambda r, l: trip(r, l, -1), oddR=lambda r, l: trip(r, l, 1, 5), oddL=lambda r, l: trip(r, l, -1, 5), restR=lambda r, l: rest(r, l, 'R'), restL=lambda r, l: rest(r, l, 'L'), turn=turn_, youR=lambda r, l: you(r, l, 'R'), youL=lambda r, l: you(r, l, 'L'))
 
 
 def closed(d, over=18):

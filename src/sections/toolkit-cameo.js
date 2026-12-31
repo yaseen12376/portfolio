@@ -70,7 +70,7 @@ const ROOM = 1.78; // units he keeps to the window's edge there: his arm, out on
 const WHOLE = 0.78; // and at least, at a tool: his head is
 const LINGER = 0.9; // s he stays on a tool after the pointer has left it
 const SURE = 0.07; // s the pointer rests on a tool before he goes for it
-const STRIDE = 1.7;
+const STRIDE = 2.25; // units to a step: nearly his leg's length, as a man walks who knows where he's going
 const FPS = 38; // of the flick, the snap, and the ways into and out of a walk
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -523,15 +523,15 @@ export class ToolkitCameo {
     this.q.set(end);
   }
 
-  // --- walking: in, steps (12 frames a foot), and out
+  // --- walking: in, steps, and out
   setOff(err, v) {
     this.shift = null;
     this.walk = { side: err < 0 ? 'L' : 'R', dir: Math.sign(err), part: 'go', f: 0, s: 0, foot: 0, steps: 1, v, w: v };
   }
 
-  /** Units a second with this far (units) to go: he hurries when it's far. */
+  /** Units a second with this far (units) to go: longer steps when it's far, no hurry (130 a minute at most). */
   pace(far) {
-    return mix(3.4, 6.8, clamp((far - 1) / 5, 0, 1));
+    return mix(3.2, 5.0, clamp((far - 1) / 4, 0, 1));
   }
 
   stride(dt, want) {
@@ -539,8 +539,8 @@ export class ToolkitCameo {
     const w = this.walk;
     const R = ((want - this.x) * w.dir) / u;
     // how fast: up to a pace for how far it is, and no faster than he can stop from
-    const top = Math.min(this.pace(Math.max(R, 0)), Math.sqrt(2 * 13 * Math.max(R - 0.02, 0)));
-    w.v += clamp(top - w.v, -26 * dt, 20 * dt);
+    const top = Math.min(this.pace(Math.max(R, 0)), Math.sqrt(2 * 10 * Math.max(R - 0.02, 0)));
+    w.v += clamp(top - w.v, -22 * dt, 14 * dt);
     w.w += (w.v - w.w) * (1 - Math.exp(-dt / 0.04));
     this.x += w.dir * w.w * u * dt;
     if (w.part === 'go') {
@@ -548,7 +548,7 @@ export class ToolkitCameo {
       if (w.f >= M.go) Object.assign(w, { part: 'walk', s: 0, steps: Math.max(1, Math.round((R - 0.4) / STRIDE)) });
     } else if (w.part === 'walk') {
       const left = Math.max(R - 0.4, 0.05);
-      w.s += dt * clamp((w.w * (w.steps - w.s)) / left, 2.2, 3.4);
+      w.s += dt * clamp((w.w * (w.steps - w.s)) / left, 1.6, 2.3);
       if (w.s >= 1) {
         w.s -= 1;
         w.foot = w.foot ? 0 : 1;

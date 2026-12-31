@@ -72,15 +72,3 @@ export class Pics {
     };
   }
 }
-
-/**
- * The order a scroll's n pictures are packed in for small screens: the first
- * and every other one, then those between. A phone leaves it at the first
- * half (its scroll is short), a tablet goes on. -> [picture, picture, …]
- */
-export function halfFirst(n) {
-  const order = [0];
-  for (let k = 1; k < n; k += 2) order.push(k);
-  for (let k = 2; k < n; k += 2) order.push(k);
-  return order;
-}

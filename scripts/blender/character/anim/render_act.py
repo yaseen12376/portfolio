@@ -45,6 +45,8 @@ class Act:
     def __init__(self, path):
         self.path = path; self.info = i = json.load(open(os.path.join(path, 'wear.json'))); bpy.ops.wm.open_mainfile(filepath=os.path.join(L.D, 'P', 'anim', 'puppet.blend')); ld = lambda n: np.load(os.path.join(path, n + '.npy'), mmap_mode='r'); pin_patterns([n for n in i['mesh'] if n in bpy.data.objects and bpy.data.objects[n].material_slots and bpy.data.objects[n].material_slots[0].material.name in ('knit', 'shoe', 'trousers')])
         jn = os.path.join(L.D, 'P', 'anim', 'jeans.npz'); os.path.exists(jn) and denim.dress(jn)
+        if float(os.environ.get('YARN', 0.0200)):      # (a column of stitches, in his units: yarn.py; 0: the fine knit he had until 2026-12-29)
+            import yarn; yarn.coarse(float(os.environ.get('YARN', 0.0200)))
         teeth, gum, tongue = flat('teeth', (0.86, 0.82, 0.74), 0.22, 0.35, 0.5), flat('gum', (0.42, 0.10, 0.10), 0.35, 0.5, 0.4), flat('tongue', (0.45, 0.13, 0.13), 0.45, 0.5)
         for n in i['new']:
             q = np.load(os.path.join(path, n + '.q.npy')); v = ld(n)[0] if n in i['mesh'] else np.load(os.path.join(path, n + '.v0.npy')); f = [tuple(dict.fromkeys(x)) for x in q.tolist()]; f = [x for x in f if len(x) > 2]; me = bpy.data.meshes.new(n); me.from_pydata([tuple(x) for x in np.array(v, float)], [], f); me.polygons.foreach_set('use_smooth', [True] * len(f)); ob = L.link(bpy.data.objects.new(n, me)); s = ob.modifiers.new('sub', 'SUBSURF'); s.levels = s.render_levels = 2 if n.startswith('pocket') else 1

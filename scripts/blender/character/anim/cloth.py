@@ -17,6 +17,8 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from act import *
 from stage import D, Look, quads
+import band as BAND
+import lap
 import legs_apart as LA
 
 SUB, G0, SETTLE, COME = 16, 6.4, 22, 34
@@ -203,7 +205,7 @@ def dress(act, say=print):
     for s, m in (('L', left), ('R', ~left)):
         g_, _ = gap(v, Bv, Bn, legs[s], 0.007, 0.0015); sets.append((legs[s], np.where(m, g_, np.nan), 0.12, 0.8)); g_, _ = gap(v, Bv, Bn, sh[s], 0.004, 0.0015); sets.append((sh[s], np.where(m & (z < anz + 0.06), g_, np.nan), 0.05, 0))
     A_, U_, ap = LA.planes(p, rig.J, v, left); far = np.where(z < hipz - 0.10, 0.0, 9.0)[None] + ap / 2 - 0.0016; side = (A_, U_, far)      # each trouser leg on its own side of the middle between the legs
-    jb = os.path.join(D, cid, 'anim', 'jeans.npz'); G = Garment(v, q, np.load(jb)['base'].astype(float) if os.path.exists(jb) else tr['rest'].astype(float), pin, 2 * np.pi * f, (0.85, 0.55), (0.25, 0.12), (0.10, 0.10), (0.9, 0.9)); X = G.run(T_, sag(v, O, T_), BB, NN, sets, dt, Bv, side); X = tuck(X, look, R, p, H, rig); X = hems(X, q, z, anz); o_ = np.maximum(((X - A_) * U_).sum(-1) - far, 0); X = (X - o_[..., None] * U_).astype(np.float32); out['trousers'] = X; say('CLOTH jeans %.0fs' % (time.time() - t0)); TN = normals(X, q); tz = np.nonzero(z > hipz - 0.10)[0]
+    jb = os.path.join(D, cid, 'anim', 'jeans.npz'); G = Garment(v, q, np.load(jb)['base'].astype(float) if os.path.exists(jb) else tr['rest'].astype(float), pin, 2 * np.pi * f, (0.85, 0.55), (0.25, 0.12), (0.10, 0.10), (0.9, 0.9)); X = G.run(T_, sag(v, O, T_), BB, NN, sets, dt, Bv, side); X = tuck(X, look, R, p, H, rig); X = hems(X, q, z, anz); o_ = np.maximum(((X - A_) * U_).sum(-1) - far, 0); X = (X - o_[..., None] * U_).astype(np.float32); out['trousers'] = X; say('CLOTH jeans %.0fs' % (time.time() - t0)); TN = normals(X, q); tz = np.nonzero(z > hipz - 0.10)[0]; z_ = z
     # ---- sweater: over the body and the top of the jeans; the sleeves lie against its sides
     d = ls('sweater'); v, q, O = d['v'], d['q'], d['O']; T_ = rig.skin(v, O, H); arm = sw['arm']; sd = np.where(sw['rest'][:, 0] > 0, 0, 1); loops = [sw[f'loop{k}'] for k in range(4)]; pin = np.zeros(len(v), bool); hem = min((l for l in loops if len(l) > 60), key=lambda l: v[l][:, 2].mean())
     for l in loops:
@@ -216,9 +218,19 @@ def dress(act, say=print):
     sets = [(torso, np.where(~a, gap(v, Bv, Bn, torso, 0.010, 0.002)[0], np.nan), 0.15, 0), (jean, np.where(~a & (v[:, 2] < hipz + 0.05), gap(v, Bv, Bn, jean, 0.006, 0.003)[0], np.nan), 0.05, 0)]
     for i, s in enumerate('LR'):
         m = a & (sd == i); sets.append((arms[s], np.where(m, gap(v, Bv, Bn, arms[s], 0.008, 0.002)[0], np.nan), 0.12, 0.8)); far = (v - rig.J[IX['uparm.' + s]]) @ unit(rig.J[IX['loarm.' + s]] - rig.J[IX['uparm.' + s]]) > 0.05; sets.append((torso, np.where(m & far, gap(v, Bv, Bn, torso, 0.016, 0.004)[0], np.nan), 0.04, 0))
-    G = Garment(v, q, sw['rest'].astype(float), pin, 2 * np.pi * f, (0.80, 0.30), (0.22, 0.07), (0.07, 0.07), (0.35, 0.75)); Y = G.run(T_, sag(v, O, T_), BB, NN, sets, dt, Bv); Y = thick(Y, q, pin); out['sweater'] = Y; say('CLOTH sweater %.0fs' % (time.time() - t0))
-    # ---- ribs: with the cloth's edge, and clear of the jeans
-    out['hem'] = rig.skin(ls('hem')['v'], ls('hem')['O'], H).astype(np.float32)
+    if BAND.lifted(p[lead:]).max() > 60 and not os.environ.get('PLAIN'):      # he sits or kneels: the band under it is cloth too, and rests on his lap (lap.py)
+        h = ls('hem'); b = lap.Band(h['v'], v, q, hem); n = len(v); j = cKDTree(h['v']).query(b.v, k=24)[1]; Ob = h['O'][j].mean(1); Tb = rig.skin(b.v, Ob, H); lapz = np.nonzero(z_ > hipz - 0.175)[0]; J_, JN = X[:, lapz], TN[:, lapz]
+        # how deep in his thighs each point of it would be, and so how loosely it is held there; the cloth above it gives with it
+        deep = np.max([[-gap(P[f_], J_[f_], JN[f_], np.arange(len(lapz)), 9.0)[1].clip(-1, 0.06) for P in (Tb,)] for f_ in range(lead, F, max(1, (F - lead) // 12))], (0, 1)).reshape(lap.ROWS, -1).max(0); m = len(deep); loose = gaussian_filter1d(ss(-0.004, 0.010, deep), 3.0, mode='wrap'); c = v[b.loop].mean(0); ang = lambda x: np.arctan2(x[:, 0] - c[0], c[1] - x[:, 1])
+        up = 1 - ss(0.0, 0.085, v[:, 2] - v[b.loop][:, 2].mean()); L_ = np.where(a, 0, np.interp(ang(v), ang(v[b.loop]), loose, period=2 * np.pi) * up); f = f * (1 - L_) + 0.7 * L_; fb = np.repeat((5.0 * (1 - loose) + 0.55 * loose)[None], lap.ROWS, 0).ravel(); still = loose < 0.03; pin[b.loop] = still      # (behind him it goes with his hips, as it does when he stands)
+        BB = np.concatenate([B, J_], 1); NN = np.concatenate([N, JN], 1); Bv = np.concatenate([bv, ls('trousers')['v'][lapz]]); Bn = np.concatenate([bn, normals(ls('trousers')['v'][None], ls('trousers')['q'])[0][lapz]]); jean = np.arange(nB, len(Bv)); old_ = jean[z_[lapz] > hipz - 0.10]; none = np.full(len(b.v), np.nan)
+        sets = [(torso, np.r_[sets[0][1], np.full(len(b.v), 0.003)], 0.15, 0), (jean, np.r_[np.where(~a & (L_ > 0.05) & (v[:, 2] < hipz + 0.09), 0.0055, np.nan), np.where(np.tile(still, lap.ROWS), np.nan, lap.RIB)], 0.10, 0), (old_, np.r_[np.where(L_ > 0.05, np.nan, sets[1][1]), none], 0.05, 0)] + [(i_, np.r_[o_, none], f_, w_) for i_, o_, f_, w_ in sets[2:]]
+        V, Q = np.concatenate([v, b.v]), b.q; pin = np.r_[pin, np.tile(still, lap.ROWS)]; T_ = np.concatenate([T_, Tb], 1); gd = np.concatenate([sag(v, O, T_[:, :n]), sag(b.v, Ob, Tb)], 1); G = Garment(V, Q, np.concatenate([sw['rest'].astype(float), b.v + np.tile(sw['rest'][b.loop].astype(float) - v[b.loop], (lap.ROWS, 1))]), pin, 2 * np.pi * np.r_[f, fb], (0.80, 0.30), (0.22, 0.07), (0.07, 0.07), (0.35, 0.75))
+        Y = G.run(T_, gd, BB, NN, sets, dt, Bv); Y = thick(Y, Q, pin); out['sweater'] = Y[:, :n]; out['hem'] = b.ribs(Y); say('CLOTH sweater, on his lap (%.0f mm of it would be in his thighs) %.0fs' % (1000 * deep.max(), time.time() - t0))
+    else:
+        G = Garment(v, q, sw['rest'].astype(float), pin, 2 * np.pi * f, (0.80, 0.30), (0.22, 0.07), (0.07, 0.07), (0.35, 0.75)); Y = G.run(T_, sag(v, O, T_), BB, NN, sets, dt, Bv); Y = thick(Y, q, pin); out['sweater'] = Y; say('CLOTH sweater %.0fs' % (time.time() - t0))
+        # ---- ribs: with the cloth's edge, and clear of the jeans
+        out['hem'] = rig.skin(ls('hem')['v'], ls('hem')['O'], H).astype(np.float32)
     # the last tremor out, and the lead-in off
     keep = {}
     for n, x in out.items():
@@ -227,8 +239,10 @@ def dress(act, say=print):
         import pocketing as K
         g = (act['fingersL'], act['fingersR']); hd = {s: rig.skin(look.hands(i, g[i]), look.parts['hand' + s]['O'], rig.helpers(act['R'], rig.fk(act['R'], act['root']))) for i, s in enumerate('LR')}; am = {s: act['pocket' + s] for s in 'LR'}; tz_, hz_, pk_ = look.parts['trousers']['v'][:, 2], look.parts['hem']['v'][:, 2], np.load(jb)['pocket']
         keep['trousers'] = K.press(keep['trousers'], look, 'trousers', (pk_ < -0.0052) & (tz_ > 0.150), hd, am, 0.0060); keep['trousers'] = K.cover(keep['trousers'], look, hd, am, **(dict(deep=float(act['pocket_deep']), even=True, high=0.222, rounds=24) if 'pocket_deep' in act else {})); keep['hem'] = K.press(keep['hem'], look, 'hem', hz_ > -9, hd, am, 0.0012); keep['sweater'] = K.press(keep['sweater'], look, 'sweater', ~a & (look.parts['sweater']['v'][:, 2] < hz_.min() + 0.075), hd, am, 0.0020)
+    if BAND.lifted(p[lead:]).max() <= 60:      # a thigh that comes up a little: the band goes over it, not through it (band.py)
+        d_ = dress.band = BAND.clear(act, keep, look, rig); say('CLOTH band out of his thighs by %.0f mm at most' % (1000 * np.linalg.norm(d_, axis=-1).max()))
     say('CLOTH done %.0fs' % (time.time() - t0)); return keep, look, rig
 
 
 if __name__ == '__main__':
-    a = sys.argv[1]; k, _, _ = dress(dict(np.load(a))); np.savez(a[:-4] + '_cloth.npz', **k); print('CLOTH', {n: x.shape for n, x in k.items()})
+    a = sys.argv[1]; dress.band = None; k, _, _ = dress(dict(np.load(a))); np.savez(a[:-4] + ('_plain.npz' if os.environ.get('PLAIN') else '_cloth.npz'), **k); dress.band is None or np.savez_compressed(a[:-4] + '_band.npz', move=dress.band.astype(np.float16)); print('CLOTH', {n: x.shape for n, x in k.items()})

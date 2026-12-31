@@ -120,7 +120,7 @@ def way(job):
 
 if __name__ == '__main__':
     rows = sys.argv[1].split(',') if len(sys.argv) > 1 else ['set', 'him', 'front']; path = f'{D}/between.json'; out = json.load(open(path)) if len(sys.argv) > 1 else {}; out.update(gx=GX, gy=GY)
-    with Pool(6, wake) as pool:
+    with Pool(int(os.environ.get("JOBS", 6)), wake) as pool:      # (JOBS=2 beside a render: each takes some 400 MB)
         for row in rows:
             start = 0 if row == 'him' else first; F = pool.map(way, [(row, k) for k in range(start, count - 1)], chunksize=4); at, most, maps = [], [], []
             for f in F:

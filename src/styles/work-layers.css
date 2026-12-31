@@ -98,6 +98,9 @@
   .stage.is-layered .metric { display: block; padding: calc(0.14 * var(--wl)) 0 0; border: 0; border-top: 1px solid rgb(255 255 255 / 0.2); }
   .stage.is-layered .metric-value { font-size: clamp(1.5rem, calc(0.32 * var(--wl)), 2.6rem); }
   .stage.is-layered .metric-label { margin-top: 8px; }
+  /* (the figure next to the model stands where the floor shines and its brass ring runs: it is read in a shadow of its own, which leaves the base alone) */
+  .stage.is-layered:not(.is-flipped) .metric:last-child, .stage.is-layered.is-flipped .metric:first-child { position: relative; }
+  .stage.is-layered:not(.is-flipped) .metric:last-child::before, .stage.is-layered.is-flipped .metric:first-child::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(-0.6 * var(--wl)) calc(-0.62 * var(--wl)); background: radial-gradient(closest-side, rgb(9 9 11 / 0.93) 0%, rgb(9 9 11 / 0.89) 48%, rgb(9 9 11 / 0.58) 74%, transparent 100%); pointer-events: none; }
   /* (flipped: the words at the right, from where the model ends) */
   .stage.is-layered.is-flipped { --left: calc(50% + 0.96 * var(--wl)); }
   .stage.is-layered.is-flipped .metrics { left: calc(50% - 0.58 * var(--wl)); }
@@ -140,6 +143,9 @@
 .tour.is-plates .tour-label { display: none; }
 .tour.is-plates .tour-head { position: absolute; right: 0; top: calc(100% + 8px); min-height: 0; }
 .tour.is-plates .tour-more { position: absolute; right: 116px; top: calc(100% + 22px); margin: 0; white-space: nowrap; }
+/* (both lie on the lit floor: a shadow under the line, and the button dark in its ring) */
+.tour.is-plates .tour-more::before { content: ''; position: absolute; z-index: -1; inset: 2px 0; border-radius: 99px; background: rgb(9 9 11 / 0.74); box-shadow: 0 0 16px 12px rgb(9 9 11 / 0.74); }
+.tour.is-plates .tour-hold:not(:hover) { background: rgb(9 9 11 / 0.74); }
 @media (min-width: 1100px) and (min-height: 640px) {
   .tour.is-plates .tour-head { right: calc(0.48 * var(--wl)); top: auto; bottom: calc(0.18 * var(--wl)); }
   .tour.is-plates .tour-more { right: calc(0.48 * var(--wl)); top: auto; bottom: calc(-0.34 * var(--wl)); }

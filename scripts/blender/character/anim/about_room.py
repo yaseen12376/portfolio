@@ -54,7 +54,7 @@ def main():
     room = H.Room(0.0); far = lambda o: math.hypot(o.location.x, o.location.y) > 4.4
     cd = bpy.data.cameras.new('eye'); cam = L.link(bpy.data.objects.new('eye', cd)); sc.camera = cam; cam.location = (0, -G.AWAY, G.EYE); cam.rotation_euler = (math.pi / 2, 0, 0); cd.sensor_fit = 'VERTICAL'; cd.sensor_height = 24; cd.lens = 24 / (STAGE * G.EM / G.AWAY)
     cd.shift_y = -(0.5 - (LINE - G.EYE / G.EM) / STAGE)      # the page has the level line above the middle
-    cd.dof.use_dof = True; cd.dof.focus_distance = G.AWAY; cd.dof.aperture_fstop = 0.55
+    cd.dof.use_dof = True; cd.dof.focus_distance = G.AWAY; cd.dof.aperture_fstop = float(arg('--stop', 1.6))
     keep = arrange(room)
     only = arg('--only', 'back,lit,mid').split(',')
     for p in only:
@@ -69,4 +69,5 @@ def main():
 
 
 if __name__ == '__main__':
+    os.environ.setdefault('HALL', 'walnut')      # (hall.py)
     main()

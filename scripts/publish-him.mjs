@@ -13,8 +13,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { filled } from './lib/filled.mjs';
-import { PART, pack, partName } from '../src/character/clip-parts.js';
-import { halfFirst } from '../src/character/pics.js';
+import { PART, halfFirst, pack, partName } from '../src/character/clip-parts.js';
 
 const FROM = resolve('build/assets/character');
 const TO = resolve('public/him');
@@ -104,7 +103,7 @@ const SECTIONS = {
     // (glass/: what the old films of the jars let through of him. They are live now, and see-through.)
     for (const f of readdirSync(join(FROM, 'shelf')).filter((f) => f !== 'glass')) copy(`shelf/${f}`, `shelf/${f}`);
   },
-  ...Object.fromEntries(['case', 'contact', 'experience', 'stage', 'tab', 'work'].map((k) => [k, () => copy(k, k)])),
+  ...Object.fromEntries(['case', 'contact', 'experience', 'stage', 'tab', 'work', 'work-constructsafe', 'work-finmind'].map((k) => [k, () => copy(k, k)])),
 };
 
 const asked = process.argv.slice(2);

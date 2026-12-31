@@ -275,7 +275,7 @@ class ShelfCameo {
         if (!j.a.free || !o || r.jars.some((q) => q !== j && Math.abs(q.x - j.x) < 2)) continue;
         const ends = M.sets.goR.x.at(-1) + M.sets.stopR.x.at(-1);
         const far = Math.abs(j.x - o.x) / this.u;
-        const fit = ends + M.stride * 2 * Math.round((far - ends) / M.stride / 2);
+        const fit = ends + M.stride * Math.max(0, Math.round((far - ends) / M.stride));
         if (Math.abs(fit - far) < 0.45) j.x = o.x + Math.sign(j.x - o.x) * fit * this.u;
       }
     });
@@ -357,12 +357,15 @@ class ShelfCameo {
     const { M, u } = this;
     const d = Math.sign(x1 - x0);
     const s = side(d);
-    const { [`go${s}`]: go, [`walk${s}`]: lane, [`stop${s}`]: stop } = M.sets;
+    const { [`go${s}`]: go, [`walk${s}`]: lane } = M.sets;
     const S = M.stride;
-    const ends = d * ((from ? go.x.at(-1) : 0) + (to ? stop.x.at(-1) : 0));
+    const ends = d * ((from ? go.x.at(-1) : 0) + (to ? M.sets[`stop${s}`].x.at(-1) : 0));
     const far = Math.abs(x1 - x0) / u;
-    // Out of a gap he lands on his left foot, and into the next he comes off the same (to the left: his right): steps by twos.
-    const n = from && to ? Math.max(M.least ?? 2, 2 * Math.round((far - ends) / S / 2)) : clamp(Math.round((far - ends) / S), 1, most);
+    // (three steps to a gap: from one to the next he needs none along the lane between, to the one after that three)
+    const n = from && to ? Math.max(0, Math.round((far - ends) / S)) : clamp(Math.round((far - ends) / S), 1, most);
+    // Out of a gap he comes on the foot nearest to us; after an odd number of steps he stops on the other.
+    const odd = from && to && n % 2 === 1;
+    const [last, stop] = this.stopping(s, odd);
     const k = from && to ? far / (ends + n * S) : 1;
     const start = from ? x0 : x1 - d * (ends + n * S) * u;
     const f = [];
@@ -379,11 +382,17 @@ class ShelfCameo {
     at += n * S;
     const stops = f.length;
     if (to) {
-      for (let i = 1; i < stop.n; i++) put('stop', i, stop.x[i], stop.y[i]);
+      for (let i = 1; i < stop.n; i++) put(last, i, stop.x[i], stop.y[i]);
       f.push({ n: restAt(s), x: x1, y: 0, fps: go.fps });
     }
     this.floors(f, x0, x1, oy0, oy1, row);
-    return { what: to ? 'trip' : 'leave', f, face: s, d, to: x1, stops: to ? stops : 0, lane: from ? go.n : 0 };
+    return { what: to ? 'trip' : 'leave', f, face: s, d, to: x1, stops: to ? stops : 0, lane: from ? go.n : 0, odd };
+  }
+
+  /** The way he stops, going to that side: its name and its set. */
+  stopping(s, odd) {
+    const name = odd ? 'odd' : 'stop';
+    return [name, this.M.sets[`${name}${s}`]];
   }
 
   /** From one floor to another (the small jars stand lower) while his feet are behind the jar between. */
@@ -399,22 +408,26 @@ class ShelfCameo {
     const { script: s, M, u } = this;
     const j = this.want && this.jars.get(this.want);
     if (!s?.stops || this.i > s.stops || !j || j.row !== this.row || s.d * (j.x - s.to) < 2 * u) return;
-    const { [`walk${s.face}`]: lane, [`stop${s.face}`]: stop } = M.sets;
+    const lane = M.sets[`walk${s.face}`];
     const from = s.f[s.stops - 1].x;
-    const till = j.x - stop.x.at(-1) * u;
-    // (an even number of steps: he comes to it on the same foot)
-    const n = 2 * Math.max(1, Math.round(Math.abs(till - from) / u / M.stride / 2));
+    const till = j.x - M.sets[`stop${s.face}`].x.at(-1) * u;
+    const n = Math.max(1, Math.round(Math.abs(till - from) / u / M.stride));
+    // (he goes on with the foot whose turn it is)
+    const p0 = s.odd ? M.step : 0;
+    const odd = s.odd !== (n % 2 === 1);
+    const [last, stop] = this.stopping(s.face, odd);
+    const along = (i) => Math.floor(i / lane.n) * lane.x.at(-1) + lane.x[i % lane.n];
     const f = [];
     for (let i = 1; i <= n * M.step; i++) {
-      const p = i % lane.n;
-      const x = Math.floor(i / lane.n) * lane.x.at(-1) + lane.x[p];
+      const p = (p0 + i) % lane.n;
+      const x = along(p0 + i) - along(p0);
       f.push({ n: `walk${s.face}_${two(p)}`, x: from + ((till - from) * x) / (s.d * n * M.stride), y: lane.y[p], fps: lane.fps });
     }
     const stops = s.stops + f.length;
-    for (let i = 1; i < stop.n; i++) f.push({ n: `stop${s.face}_${two(i)}`, x: till + stop.x[i] * u, y: stop.y[i], fps: lane.fps });
+    for (let i = 1; i < stop.n; i++) f.push({ n: `${last}${s.face}_${two(i)}`, x: till + stop.x[i] * u, y: stop.y[i], fps: lane.fps });
     f.push({ n: restAt(s.face), x: j.x, y: 0, fps: lane.fps });
     this.floors(f, s.to, j.x, s.f.at(-1).oy, j.oy, this.row);
-    Object.assign(s, { f: [...s.f.slice(0, s.stops), ...f], stops, to: j.x, end: () => Object.assign(this, { x: j.x, oy: j.oy, face: s.face }) });
+    Object.assign(s, { f: [...s.f.slice(0, s.stops), ...f], stops, odd, to: j.x, end: () => Object.assign(this, { x: j.x, oy: j.oy, face: s.face }) });
   }
 
   trip(j) {

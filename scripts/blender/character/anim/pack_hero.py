@@ -37,8 +37,9 @@ def lens():
 
 def main():
     src = sys.argv[1]; out = os.path.join(ROOT, 'build', 'assets', 'character', 'hero'); W = int(arg('--width', 1280)); H = W * 9 // 16; q = int(arg('--q', 82)); empty = []; size = {}
+    # (<layer>_was: what pack_hero_small.py kept of the one before; it would put that back over these)
     for k in ('set', 'him', 'front'):
-        d = arg('--him', os.path.join(src, k)) if k == 'him' else os.path.join(src, k); o = os.path.join(out, k); shutil.rmtree(o, ignore_errors=True); os.makedirs(o); fs = sorted(x for x in os.listdir(d) if x.endswith('.png'))
+        d = arg('--him', os.path.join(src, k)) if k == 'him' else os.path.join(src, k); o = os.path.join(out, k); shutil.rmtree(o, ignore_errors=True); shutil.rmtree(o + '_was', ignore_errors=True); os.makedirs(o); fs = sorted(x for x in os.listdir(d) if x.endswith('.png'))
 
         def one(x):
             im = Image.open(os.path.join(d, x)); n = int(x[2:6])

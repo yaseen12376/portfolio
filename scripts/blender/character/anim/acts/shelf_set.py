@@ -11,7 +11,7 @@ SIZE, EL, LENS, W, H = 350.0, 14.0, 85.0, 1440, 900      # px to a unit of him (
 AT = (720.0, 640.0)                                      # where his place on the floor is in the page-sized picture he is worked out in
 MEDIA, FRAME = 425.0, 1.92                               # a jar's box on that page (px), and what of the jar's world it is across (metres)
 PITCH, FOV, MID = 20.0, 21.0, 0.5                        # the jars' camera: down, its opening, and how high over the floor it looks (metres)
-GAP, SMALL, SMALL_GAP = 459.5, 272.0, 307.0              # px from jar to jar; the box of a small one, and theirs from each other
+GAP = 459.5                                              # px from jar to jar
 FRONT = 25.0                                             # px his place is lower on the page than the jars' middles: a little nearer to us
 RIM, WALL, TALL, BALL, BASE, BASE_H = 0.431, 0.600, 1.103, 0.054, 0.570, 0.130      # metres: the glass's radius, its straight part, foot to the ball's middle, the ball; the wooden base
 
@@ -58,9 +58,9 @@ BACK = np.sin(np.radians(PITCH)) / np.sin(np.radians(EL))      # how much furthe
 LANE = FRONT / SIZE / np.sin(np.radians(EL)) + (BASE * MEDIA / FRAME / SIZE + 0.075) * BACK      # how far back he walks, from his place: clear of the wood by his foot
 
 
-# Where he raps, breathes on or wipes the glass: the jar's side, degrees round it, metres up it, and whether it's one of the small ones.
-SPOTS = dict(indoor=(-1, 38, 0.80, False), mission=(-1, 64, 0.86, False), cleano=(1, -49, 0.88, True))
+# Where he raps, breathes on or wipes the glass: the jar's side, degrees round it, metres up it.
+SPOTS = dict(indoor=(-1, 38, 0.80), mission=(-1, 64, 0.86), cleano=(1, -52, 0.95))
 
 
 def spot(name, floor):
-    s, az, z, small = SPOTS[name]; return (Jar(floor, s, 0.5 * SMALL_GAP, SMALL) if small else Jar(floor, s)).glass(az, z, 0.0)
+    s, az, z = SPOTS[name]; return Jar(floor, s).glass(az, z, 0.0)
