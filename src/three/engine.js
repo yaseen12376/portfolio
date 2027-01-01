@@ -134,9 +134,7 @@ class Engine {
     });
     c.addEventListener('webglcontextrestored', () => {
       this.lost = false;
-      this.post.disposeTargets();
-      this.post.size.set(0, 0);
-      this.canvasSize = { w: 0, h: 0 };
+      this.refit();
       for (const s of this.slots) s.onContextRestored();
       this.wake();
     });
@@ -150,6 +148,13 @@ class Engine {
     const H = bucket(Math.max(h, this.canvasSize.h));
     this.renderer.setSize(W, H, false);
     this.canvasSize = { w: W, h: H };
+  }
+
+  /** Forget how big the surfaces are: the next pictures make them as big as they need, and no bigger. */
+  refit() {
+    this.post.disposeTargets();
+    this.post.size.set(0, 0);
+    this.canvasSize = { w: 0, h: 0 };
   }
 
   /** Get a slot ready for its first picture, a little a frame. */
@@ -173,6 +178,9 @@ class Engine {
   remove(slot) {
     this.slots.delete(slot);
     if (!this.slots.size) this.stop();
+    // A case study closed: the stages behind it, hidden until now, are a fraction of its size. (Not at other times: a new size costs a frame.)
+    const most = Math.max(0, ...[...this.slots].map((s) => s.px.w * s.px.h));
+    if (slot.opts.context === 'case' && !this.making.size && most * 1.5 < this.post.size.x * this.post.size.y) this.refit();
   }
 
   /** Start the loop if any slot wants frames. */
@@ -362,11 +370,17 @@ class Engine {
     s.late = 0;
   }
 
-  /** Every slot redrawn at quality q, and the loop's counts started over (the step's first frames re-upload). */
+  /**
+   * Every slot redrawn at quality q, and the loop's counts started over (the
+   * step's first frames re-upload). The surfaces go with it: left as big as
+   * they were, all of them would still be cleared and flattened every frame,
+   * an eighth of it at the last step. (The largest slot first: they are made once.)
+   */
   setQuality(q) {
     const s = this.stats;
     this.quality = q;
-    for (const sl of this.slots) sl.onQuality(q);
+    this.refit();
+    for (const sl of [...this.slots].sort((a, b) => b.px.w * b.px.h - a.px.w * a.px.h)) sl.onQuality(q);
     s.warm = WARMUP / 2;
     s.bad = 0;
     s.clean = 0;

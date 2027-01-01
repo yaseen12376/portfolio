@@ -13,6 +13,11 @@
  * Every target is sized to the LARGEST card seen so far and each card renders
  * into its own sub-region (uvScale), so cards of different sizes never force a
  * reallocation per frame.
+ *
+ * The scene's target is cleared once, and whole: that only marks it empty,
+ * where clearing a part of it writes every sample there, and keeps the rest of
+ * the frame from being stored compressed. (On an integrated card, with three's
+ * own clear before each of the seven draws, that was a quarter of the frame.)
  */
 import {
   BufferAttribute,
@@ -229,18 +234,10 @@ export class Post {
   pass(mat, target, w, h) {
     const r = this.renderer;
     this.quad.material = mat;
-    if (target) {
-      target.viewport.set(0, 0, w, h);
-      target.scissor.set(0, 0, w, h);
-      target.scissorTest = true;
-    }
+    target?.viewport.set(0, 0, w, h);
     r.setRenderTarget(target);
-    if (!target) {
-      r.setViewport(0, 0, w, h);
-      r.setScissor(0, 0, w, h);
-      r.setScissorTest(true);
-    }
-    r.render(this.quadScene, this.cam);
+    if (!target) r.setViewport(0, 0, w, h);
+    r.render(this.quadScene, this.cam); // (over every pixel of it, so nothing is cleared first)
   }
 
   /**
@@ -253,11 +250,11 @@ export class Post {
     const { x: W, y: H } = this.size;
     const hw = Math.ceil(w / 2);
     const hh = Math.ceil(h / 2);
+    const { autoClear } = r;
+    r.autoClear = false;
 
     // 1. The scene, linear HDR, multisampled.
     this.rtScene.viewport.set(0, 0, w, h);
-    this.rtScene.scissor.set(0, 0, w, h);
-    this.rtScene.scissorTest = true;
     r.setRenderTarget(this.rtScene);
     r.setClearColor(0x000000, 0);
     r.clear(true, true, false);
@@ -305,6 +302,7 @@ export class Post {
     c.floorColor.value = params.floor && !params.clear ? hex(params.floor) : [0, 0, 0];
     c.time.value = (performance.now() / 1000) % 100;
     this.pass(this.compMat, null, w, h);
+    r.autoClear = autoClear;
   }
 
   disposeTargets() {
