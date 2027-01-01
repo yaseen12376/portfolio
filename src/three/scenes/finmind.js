@@ -170,6 +170,7 @@ export async function create(ctx) {
   const LLM_STOP = stopIndex('llm');
   const S_LLM = STOPS[LLM_STOP].s;
   const BELT_SPEED = 0.5;
+  const tokRate = () => (works.gpu === 'all' ? TOK_ALL : TOK_SPLIT);
   const GAP = 0.44;
 
   // ---------------------------------------------------------------- trays
@@ -897,8 +898,15 @@ export async function create(ctx) {
     } else if (!a.visible || a.pos.x > 4.4) a.st.phase = 'arrive';
     else {
       a.st.phase = 'waiting';
-      // Their question is at the library by now.
-      submit(toolIndex('couples'), a, { s: STOPS[stopIndex('retrieve')].s - 0.6, opening: true });
+      // The first one's answer is half written by now, and at the checks within
+      // seconds; whoever asked after them has their question at the library.
+      const behind = trays.filter((r) => r.state === 'belt').length;
+      const req = submit(toolIndex('couples'), a, { s: behind ? STOPS[stopIndex('retrieve')].s - 0.6 - (behind - 1) * GAP : S_LLM, opening: true });
+      if (behind) continue;
+      req.next = LLM_STOP + 1;
+      arrive(req, STOPS[LLM_STOP]);
+      req.written = 0.5;
+      req.hold *= 1 - req.written;
     }
   }
   function finishOpening(req) {
@@ -1044,7 +1052,6 @@ export async function create(ctx) {
       tube.mesh.visible = tube.t < 1;
     }
   }
-  const tokRate = () => (works.gpu === 'all' ? TOK_ALL : TOK_SPLIT);
 
   // ---------------------------------------------------------------- the scenes' screens
   function screenOn(name, W, H, { flat = false, lift = 0.004, scale = 1 } = {}) {

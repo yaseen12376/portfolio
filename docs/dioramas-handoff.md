@@ -345,6 +345,8 @@ The inside capture is taken without it (in Cycles only glossy rays find it, and 
 
 **His folded arms** (Contact, and AthleteVision's jar). `tuck.py <act.npz>` puts the lower hand behind the front forearm, `cloth.py` solves the wool again, `give_way.py --calm` keeps it from jumping under the hand, and `tuck_cloth.py` takes the new cloth only where the act changed. `crossing.py` says whether one arm goes through the other.
 
+**The first count.** The big number behind the store and behind FinMind counts from nothing when the model comes into view, and it has to move while the visitor is still looking. So whoever passes nearest the store's door as it opens turns in for a look round (`dropsIn`: counted after about three seconds, one place, out again, a passer-by from then on), and FinMind opens with one answer half written and the next question at the library (checked after about 5.5 and 24 seconds). Nothing is added to either number: what is counted can be seen happening.
+
 ## 4. Last QA results
 
 **r9, 22 to 24 November 2026** (the other nine jars live; the glass's glow; rays the frame cannot follow; see-through parts drawn once; the shadow at the last step; parity at quality 0; each light once on the brass).

@@ -270,9 +270,16 @@ export async function create(ctx) {
   const BEHIND_COUNTER = [[-5.7, 0.2], [-4.9, 0.2], [-4.9, 2.4], [-5.7, 2.4]];
   const INDOORS = [[-5.7, -3.8], [3.25, -3.8], [3.25, 3.8], [-5.7, 3.8]];
   const keepOutFor = (role) => (role === 'passer' ? [INDOORS] : isStaffRole(role) ? null : [BACK_OF_HOUSE, BEHIND_COUNTER]);
+  // The store opens full, and full it lets nobody new in for the better part
+  // of a minute. So whoever is passing nearest the door as it opens turns in
+  // for a look round: the line has someone to count within seconds. (Gone
+  // again, they are a passer-by like before.)
+  const [doorX, doorZ] = data.lines?.entrance ? [0, 2].map((k) => (data.lines.entrance[0][k] + data.lines.entrance[1][k]) / 2) : [0, 0];
+  const fromDoor = (e) => Math.hypot(e.at[0] - doorX, e.at[2] - doorZ);
+  const dropsIn = cast.filter((e) => e.role === 'passer').sort((p, q) => fromDoor(p) - fromDoor(q))[0];
   for (const [i, entry] of cast.entries()) {
     await breathe(); // (a figure is a skeleton of its own: a millisecond or two each)
-    const role = entry.role ?? 'shopper';
+    const role = entry === dropsIn ? 'shopper' : entry.role ?? 'shopper';
     // A shirt on its hanger (to the fitting room, or back to a rail) and, for
     // shoppers, a bag once they have paid: made with the figure, shown when needed.
     const extra = role === 'shopper' ? ['garment', 'bag'] : role === 'staff' ? ['garment', 'phone'] : [];
@@ -293,13 +300,14 @@ export async function create(ctx) {
     a.staffId = isStaffRole(role) ? `S-0${people.filter((p) => isStaffRole(p.role)).length + 1}` : null;
     a.consent = isStaffRole(role);
     a.entered = role === 'shopper' ? 0 : null;
-    a.midVisit = role === 'shopper'; // the page opens part way through their visit
+    a.dropsIn = entry === dropsIn;
+    a.midVisit = role === 'shopper' && !a.dropsIn; // the page opens part way through their visit
     // Those already in the store came in over the last few minutes (store
     // time), not all at once: they leave at their own pace, the longest-in
     // first (the page opens on a busy moment; the store settles to its usual
     // few, one leaving at a time).
     a.visitStart = store.clock - 60 * (1 + rand() * 6);
-    a.st = { tasks: [], phase: initialPhase(entry, role) };
+    a.st = { tasks: [], phase: a.dropsIn ? 'street' : initialPhase(entry, role) };
     if (a.party) {
       if (!partyLeader) partyLeader = a;
       a.leader = partyLeader;
@@ -523,6 +531,8 @@ export async function create(ctx) {
     st.seen = new Set(opening ? [districts.of(a.pos.x, a.pos.y)?.name].filter(Boolean) : []);
     st.fit = !a.party && rand() < 0.45;
     st.buy = rand() < (a.party ? 0.65 : 0.6);
+    // (Only looking: one place, and out again, as the store is full.)
+    if (a.dropsIn) Object.assign(st, { stops: 1, fit: false, buy: false });
   }
 
   function brain(a) {
@@ -2580,6 +2590,11 @@ export async function create(ctx) {
           // Just left: their trail goes with them, and someone new comes by later.
           trails.drop(a.track);
           a.st.back = 6 + rand() * 8;
+          if (a.dropsIn) {
+            a.dropsIn = false;
+            a.role = 'passer';
+            a.keepOut = keepOutFor(a.role);
+          }
         }
         // A party arrives together, by the same way in: the leader first, the
         // rest right behind (they don't wait on timers of their own).
