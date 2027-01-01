@@ -53,6 +53,8 @@ const ready = slot.load().then(() => {
     for (let i = 0; i < 480; i++) slot.rig.update(1 / 60);
   }
   if (p.has('nopost')) Object.assign(slot.postParams, { blur: false, sat: 1, vignette: 0 });
+  // (A raw still has the plates as Blender leaves them, empty: their names are laid over the posters.)
+  if (p.has('nopost') && slot.names) slot.names.visible = false;
   engine.draw(slot);
   return engine.info();
 });

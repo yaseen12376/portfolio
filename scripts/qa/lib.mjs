@@ -121,7 +121,7 @@ export async function framePNG(page) {
  */
 export function is3d(url) {
   const path = new URL(url).pathname;
-  if (/\/src\/three\/((gate|pace)\.js|scenes\/[a-z]+-stand\.json)$|\/(poster[^/]*|stage)\.webp$/.test(path)) return false;
+  if (/\/src\/three\/((gate|pace)\.js|scenes\/[a-z]+-stand\.json)$|\/(poster[^/]*|stage(-sq)?)\.webp$/.test(path)) return false;
   // (Built, each scene's controller is a chunk named after it, with the shared kit's.)
   return /\/3d\/|\/pieces\/[^/]+\/live\/|[/.]three[./@-]|\/src\/three\/|\/assets\/(three|slot|base|floor|kit|util|cctv|staff|spread|director|alerts|living|party|retail|constructsafe|finmind|kps-cleano|courier|attendance|indoor-tracking|observex|adraf|airdraw|piece|room-sheen|_default|_calibration)[-.]/.test(path);
 }

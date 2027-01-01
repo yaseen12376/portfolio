@@ -36,7 +36,13 @@ export async function studio(fn) {
       await page.evaluate(() => window.qa.ready);
       return page;
     };
-    return await fn((id, v, size) => bench(`piece=${id}&v=${v}&w=${size}&h=${size}`, size, size), bench);
+    // An empty page of this checkout's, to import its modules in.
+    const blank = async (size = { deviceScaleFactor: 1 }) => {
+      const page = await (await browser.newContext(size)).newPage();
+      await page.goto(`${url}/robots.txt`);
+      return page;
+    };
+    return await fn((id, v, size) => bench(`piece=${id}&v=${v}&w=${size}&h=${size}`, size, size), bench, blank);
   } finally {
     await browser.close();
     await server.close();

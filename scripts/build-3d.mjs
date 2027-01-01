@@ -14,7 +14,8 @@
  *   3. Optimise the GLB: dedup, GPU instancing for repeated props, meshopt
  *      compression (quantised, so it stays small on the wire and in memory).
  *   4. Encode the lightmap and environment as WebP; composite the Cycles stills
- *      onto the page's backdrop as the posters.
+ *      onto the page's backdrop as the posters, with the names on the plates
+ *      (and the square one on nothing too: how a phone first sees the model).
  *   5. Validate (gltf-validator: zero errors) and check the budgets; write
  *      public/3d/<id>/manifest.json with sizes, counts and a content hash the
  *      page appends to every URL (Vercel caches /3d/ for a week).
@@ -35,6 +36,7 @@ import sharp from 'sharp';
 import { blender, hashFiles } from './lib/blender.mjs';
 import { dropOldPacks, finishPack, reliefPack } from './lib/finish.mjs';
 import { optimise, stats, validate } from './lib/gltf.mjs';
+import { platePictures } from './lib/plate-names.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = join(ROOT, 'build', '3d');
@@ -120,7 +122,10 @@ async function miniature(png, w, h, post) {
     const k = m * m * (3 - 2 * m);
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      for (let c = 0; c < 4; c++) out[i + c] = Math.round(sharpImg[i + c] * (1 - k) + soft[i + c] * k);
+      // (By how much of each there is: round a model on nothing there is no colour to mix in.)
+      const [a, b] = [sharpImg[i + 3] * (1 - k), soft[i + 3] * k];
+      for (let c = 0; c < 3; c++) out[i + c] = a + b ? Math.round((sharpImg[i + c] * a + soft[i + c] * b) / (a + b)) : 0;
+      out[i + 3] = Math.round(a + b);
     }
   }
   return sharp(out, { raw: { width: w, height: h, channels: 4 } })
@@ -129,16 +134,25 @@ async function miniature(png, w, h, post) {
     .toBuffer();
 }
 
-async function posters(id, post) {
+async function posters(id, { view, post = {} }) {
   const src = join(BUILD, id);
   const dst = join(PUBLIC, id);
   const made = [];
+  const all = [];
   for (const [aspect, name] of [['16x9', 'poster'], ['sq', 'poster-sq'], ['wide', 'poster-wide']]) {
     const f = join(src, `still-${aspect}.png`);
     if (!existsSync(f)) continue;
-    const meta = await sharp(f).metadata();
-    const { width: w, height: h } = meta;
-    const comp = await sharp(await backdrop(w, h)).composite([{ input: f }]).png().toBuffer();
+    const { width: w, height: h } = await sharp(f).metadata();
+    all.push({ f, aspect, name, w, h, brief: aspect === 'sq' }); // (a phone's: a plate is a thumbnail wide there)
+  }
+  const names = await platePictures(id, view, all.map(({ w, h, brief }) => ({ w, h, brief })));
+  for (const [k, { f, aspect, name, w, h }] of all.entries()) {
+    const still = names[k] ? await sharp(f).composite([{ input: names[k] }]).png().toBuffer() : f;
+    if (aspect === 'sq') {
+      await sharp(await miniature(still, w, h, post)).webp({ quality: 84, alphaQuality: 100, effort: 6 }).toFile(join(dst, 'stage-sq.webp'));
+      made.push('stage-sq.webp');
+    }
+    const comp = await sharp(await backdrop(w, h)).composite([{ input: still }]).png().toBuffer();
     const mini = await miniature(comp, w, h, post);
     // Vignette last, over the backdrop and the scene alike.
     const vig = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
@@ -219,7 +233,7 @@ async function buildScene(id) {
   if (existsSync(join(src, 'env.png'))) {
     await sharp(join(src, 'env.png')).resize(512, 256).webp({ quality: 90, effort: 6 }).toFile(join(dst, 'env.webp'));
   }
-  const postersMade = await posters(id, scene.post ?? {});
+  const postersMade = await posters(id, scene);
 
   const val = await validate(join(dst, 'scene.glb'));
   const sizes = {};

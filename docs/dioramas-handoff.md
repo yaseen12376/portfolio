@@ -347,6 +347,10 @@ The inside capture is taken without it (in Cycles only glossy rays find it, and 
 
 **The first count.** The big number behind the store and behind FinMind counts from nothing when the model comes into view, and it has to move while the visitor is still looking. So whoever passes nearest the store's door as it opens turns in for a look round (`dropsIn`: counted after about three seconds, one place, out again, a passer-by from then on), and FinMind opens with one answer half written and the next question at the library (checked after about 5.5 and 24 seconds). Nothing is added to either number: what is counted can be seen happening.
 
+**The names on the plates.** Blender makes the three plates of a base empty. `src/three/plate-names.js` writes the tour's chapters on them, in one picture on one mesh just over the brass: numbered as the case study numbers them, or the short names alone where a plate is a thumbnail wide (a phone, a stage in one column). On a stand the page writes them itself, as buttons (`work-plates.js`), and the mesh is hidden. The posters have them from the same code: `build-3d.mjs` opens `plate-names.qa.js` in a browser, draws the names alone through the posters' camera and lays them over the Cycles still, so a poster and what comes to life over it agree. After a change to a chapter's title or its `brief`: `node scripts/build-3d.mjs <id> --stages pack --force` (no Blender), then `node scripts/make-project-cards.mjs <id>`.
+
+**On a phone the model is cut out.** Its still on the page is `stage-sq.webp`, the square Cycles still on nothing. Until January 2027 it was `poster-sq.webp`, laid over the hall with `mix-blend-mode: lighten` to lose its dark backdrop, which also lost whatever in the model was darker than the hall: the purple showed through the brick and the walnut. `poster-sq.webp` is still what a phone's case study and the 404 page show, where nothing is behind it.
+
 ## 4. Last QA results
 
 **r9, 22 to 24 November 2026** (the other nine jars live; the glass's glow; rays the frame cannot follow; see-through parts drawn once; the shadow at the last step; parity at quality 0; each light once on the brass).

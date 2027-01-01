@@ -89,6 +89,8 @@ function boot() {
   renderExperience();
   hydrateIcons();
   gateResume();
+  // (The year in the page is the one it was written in.)
+  document.querySelectorAll('[data-year]').forEach((el) => (el.textContent = Math.max(el.textContent, new Date().getFullYear())));
   // What the visitor is doing, for anything that reacts to it (src/core/signals.js).
   initSignals();
   // ?brain shows the character's behaviour layer at work (src/character/brain-hud.js).

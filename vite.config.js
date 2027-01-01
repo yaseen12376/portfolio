@@ -41,6 +41,8 @@ function projectPages() {
         const p = { ...card, ...caseCopy[card.id] };
         const title = esc(`${p.title} | Sheik Ahmed Yaseen`);
         const desc = esc(p.short);
+        // What a link to it shows: its model (scripts/make-project-cards.mjs), or the home page's picture until it has one.
+        const picture = existsSync(resolve('public', 'og', `${p.id}.jpg`)) ? `${SITE}/og/${p.id}.jpg` : null;
         const metrics = liveMetrics(p)
           .map((m) => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`)
           .join('');
@@ -69,6 +71,9 @@ function projectPages() {
           .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}" />`)
           .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}" />`)
           .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${SITE}${workHref(p.id)}" />`)
+          .replace(/<meta property="og:image"[^>]*>/, (m) => (picture ? `<meta property="og:image" content="${picture}" />` : m))
+          .replace(/<meta property="og:image:alt"[^>]*>/, (m) => (picture ? `<meta property="og:image:alt" content="${esc(`A small model of ${p.title}`)}" />` : m))
+          .replace(/<meta name="twitter:image"[^>]*>/, (m) => (picture ? `<meta name="twitter:image" content="${picture}" />` : m))
           .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${SITE}${workHref(p.id)}" />`)
           // Seed the overlay from the path, and give crawlers real prose.
           .replace(

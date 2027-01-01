@@ -57,8 +57,9 @@ const typeFrame = (p) => `
  * where the case study's shared-element morph starts and ends.
  *
  *   a diorama   its Cycles poster, which the live scene fades in over. `shape`
- *               'stage' is square, and on a wide page the live scene's own
- *               still, see-through (scene3d.still, scripts/stage-stills.mjs);
+ *               'stage' stands in the page's hall, so it is see-through
+ *               (scene3d.still): square, and on a wide page the live scene's
+ *               own still (scripts/stage-stills.mjs);
  *               'hero' is 16:9, and square on a phone
  *   a piece     its poster at `size` (720 or 1080 px square), see-through, and
  *               with `film` its turn, whose sources are attached on first play
@@ -72,7 +73,7 @@ export function mediaMarkup(p, { eager = false, shape = 'hero', size = 720, film
     const still = !p.poster
       ? typeFrame(p)
       : shape === 'stage' && sq
-        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(asset(sq))}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" fetchpriority="high" /></picture>`
+        ? `<picture>${p.scene3d.still ? `<source media="(min-width: 900px)" srcset="${esc(asset(sq.replace('poster-sq', 'stage')))}" />` : ''}<img src="${esc(asset(p.scene3d.still ? sq.replace('poster-sq', 'stage-sq') : sq))}" alt="" width="1440" height="1440" loading="${loading}" decoding="async" fetchpriority="high" /></picture>`
         : `<picture>${sq ? `<source media="(max-width: 599.98px)" srcset="${esc(asset(sq))}" />` : ''}<img src="${esc(asset(p.poster))}" alt="" loading="${loading}" decoding="async" /></picture>`;
     return `<div class="media media-diorama" data-id="${id}"${sceneFor(p) ? ' data-scene' : ''}>${still}</div>`;
   }

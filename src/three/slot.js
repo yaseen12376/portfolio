@@ -19,6 +19,7 @@ import { getEngine } from './engine.js';
 import { Labels } from './overlays/labels.js';
 import { breathe } from './pace.js';
 import { loadPeople } from './people.js';
+import { plateNames } from './plate-names.js';
 import { allBuilt } from './prepare.js';
 import { loadStage } from './stage.js';
 import { SCENES } from './scenes/index.js';
@@ -145,13 +146,15 @@ export class Slot {
     // (On the shelf a jar is a hand high, and a dozen stand there: half the detail, a quarter of the memory.)
     const small = tier !== 'high' || context === 'card-small' || context === 'shelf';
     this.small = small;
-    const [stage, people, mod] = await Promise.all([
+    const [stage, people, mod, names] = await Promise.all([
       // Live shadows where the view is big enough to show them; a card keeps the
       // baked light and each figure's contact shadow, at half the cost.
       loadStage(this.engine.renderer, base, { small, signal: this.abort.signal, shadows: context === 'shelf' ? 1024 : context === 'case' || piece ? 2048 : 0, piece, version }),
       // A jar has no figures in it.
       piece ? null : loadPeople(),
       (SCENES[id] ?? SCENES._default)(),
+      // (Short ones where its still has them: projects.js mediaMarkup.)
+      piece ? null : plateNames(id, this.opts.meta, { brief: context === 'stage' || innerWidth < 600 }),
     ]);
     if (this.abort.signal.aborted) {
       stage.dispose();
@@ -160,6 +163,8 @@ export class Slot {
     this.engine.making.add(this);
     this.stage = stage;
     this.scene = stage.scene;
+    this.names = names;
+    if (names) this.scene.add(names);
     // A test fixture describes itself; a project's words come from its data.
     const meta = this.opts.meta ?? mod.meta ?? {};
     const hasChapters = !!meta.chapters?.length;
@@ -326,6 +331,7 @@ export class Slot {
       this.rig.setStand(this.opts.stand());
       // (Sharp from edge to edge: he and the hall round it are.)
       this.postParams.blur = !this.rig.stand;
+      if (this.names) this.names.visible = !this.rig.stand; // (there the page writes them: work-plates.js)
     }
     this.rig?.frame(cw / ch);
     this.fitInsets();
@@ -575,10 +581,12 @@ export class Slot {
     this.chapters?.dispose();
     this.controller?.dispose?.();
     this.labels?.dispose();
+    this.names?.dispose();
     this.stage?.dispose();
     this.chapters = null;
     this.controller = null;
     this.labels = null;
+    this.names = null;
     this.stage = null;
   }
 

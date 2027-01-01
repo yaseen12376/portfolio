@@ -61,6 +61,8 @@ if (!DEV) {
     says: html.match(/<meta name="description" content="([^"]*)"/)?.[1],
     canonical: html.match(/<link rel="canonical" href="([^"]*)"/)?.[1],
     og: html.match(/<meta property="og:url" content="([^"]*)"/)?.[1],
+    picture: html.match(/<meta property="og:image" content="([^"]*)"/)?.[1],
+    twitter: html.match(/<meta name="twitter:image" content="([^"]*)"/)?.[1],
     opens: html.match(/window\.__openProject = "([^"]*)"/)?.[1],
   });
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -73,6 +75,15 @@ if (!DEV) {
     const want = { title: `${esc(p.title)} | Sheik Ahmed Yaseen`, says: esc(p.short), canonical: site + workHref(p.id), og: site + workHref(p.id), opens: p.id };
     return r.status !== 200 ? r.status : Object.keys(want).filter((k) => g[k] !== want[k]).map((k) => `${k} ${g[k]}`).join();
   });
+  // (In full, or a preview has no picture; and each its own.)
+  const shown = Object.fromEntries(await Promise.all(['/', '/resume/', ...projects.map((p) => workHref(p.id))].map(async (path) => [path, page((at[path] ?? (await get(path))).text)])));
+  every('a link to any of them shows a picture, named in full', Object.keys(shown), (path) => {
+    const { picture, twitter } = shown[path];
+    return (!picture?.startsWith(`${site}/`) || (twitter && twitter !== picture)) && `${picture} ${twitter}`;
+  });
+  every('each project its own', projects, (p) => shown[workHref(p.id)].picture !== `${site}/og/${p.id}.jpg` && shown[workHref(p.id)].picture);
+  const pictures = Object.fromEntries(await Promise.all([...new Set(Object.values(shown).map((g) => g.picture))].map(async (u) => [u, await fetch(base + new URL(u).pathname)])));
+  every('and the pictures are there', Object.keys(pictures), (u) => (pictures[u].status !== 200 || pictures[u].headers.get('content-type') !== 'image/jpeg') && `${pictures[u].status} ${pictures[u].headers.get('content-type')}`);
   every('the same page without the closing slash', projects, (p) => at[workHref(p.id).slice(0, -1)].text !== at[workHref(p.id)].text && 'another');
 
   const links = [...new Set(projects.flatMap((p) => [...at[workHref(p.id)].text.matchAll(/\s(?:href|src)="([^"]*)"/g)].map((m) => m[1])))].filter((l) => !/^(https?:|mailto:|#)/.test(l));

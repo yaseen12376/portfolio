@@ -14,18 +14,20 @@
   "lightmap-small.webp": 484504,
   "lightmap.webp": 882580,
   "manifest.json": 595,
-  "poster-960.webp": 53524,
-  "poster-sq.webp": 102254,
-  "poster-wide.webp": 138908,
-  "poster.webp": 140586,
+  "poster-960.webp": 55614,
+  "poster-sq.webp": 106476,
+  "poster-wide.webp": 144504,
+  "poster.webp": 146146,
   "relief.webp": 187016,
   "scene.glb": 1174160,
   "scene.json": 21154,
-  "stage.webp": 143546
+  "stage-sq.webp": 127522,
+  "stage.webp": 152990
  },
  "posters": [
   "poster.webp",
   "poster-960.webp",
+  "stage-sq.webp",
   "poster-sq.webp",
   "poster-wide.webp"
  ]

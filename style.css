@@ -1327,7 +1327,6 @@ html.js .reveal.is-in { opacity: 1; transform: none; filter: none; }
 /* Its diorama is see-through once it is live: no box round it, and its still gives way. */
 .stage .media-diorama { background: none; overflow: visible; }
 .stage .media > picture > img { object-fit: contain; }
-.stage .media-diorama:not(.is-3d-live) { mix-blend-mode: lighten; }
 .stage .media-diorama > :is(img, video),
 .stage .media-diorama > picture > img { transition: opacity 0.6s var(--ease); }
 .stage .media-diorama.is-3d-live > :is(img, video),
@@ -1778,7 +1777,8 @@ html:is([data-motion='reduced'], [data-motion='off']) .cameo-bubble { transform:
 .form-feedback { font-size: 0.9375rem; color: var(--text-2); }
 .form-feedback:empty { display: none; }
 .form-feedback.is-error { color: var(--danger); }
-.form-feedback a { text-decoration: underline; }
+.form-feedback :is(a, button) { text-decoration: underline; }
+.form-feedback button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
 /* ───────────────────────── project detail view ───────────────────────── */
 
@@ -2146,10 +2146,8 @@ html.js:not(.intro-done) .reveal-hero { opacity: 0; }
   .stage-media { grid-area: media; justify-self: center; width: min(100%, calc(100svh - 120px)); }
   .stage:not(.is-layered) { isolation: isolate; overflow: clip; }
   .stage:not(.is-layered) .stage-media { width: min(100%, calc((100svh - 104px) * 1.3)); }
-  .stage:not(.is-layered) .media-diorama { aspect-ratio: 1.3; mix-blend-mode: normal; }
+  .stage:not(.is-layered) .media-diorama { aspect-ratio: 1.3; }
   .stage:not(.is-layered) .media-diorama::after { content: none; }
-  /* (its still is see-through, and he may stand over it: as it will be live) */
-  .stage.is-layered .media-diorama:not(.is-3d-live) { mix-blend-mode: normal; }
   .stage.is-layered .media-diorama::after { content: none; }
   .stage-hall { display: block; position: absolute; inset: 0; z-index: -1; background: #0a0716; filter: brightness(0.7); mask-image: linear-gradient(180deg, transparent, #000 22%, #000 74%, transparent); }
   .stage-hall img { position: absolute; left: 50%; top: 50%; width: max(100%, 190svh); max-width: none; aspect-ratio: 2.4; translate: -50% -57%; }

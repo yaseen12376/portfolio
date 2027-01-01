@@ -126,7 +126,17 @@ function initForm(section) {
         const subject = encodeURIComponent(`Portfolio enquiry from ${data.name}`);
         const body = encodeURIComponent(`${data.message}\n\nFrom: ${data.name} (${data.email})`);
         window.location.href = `mailto:${profile.email}?subject=${subject}&body=${body}`;
-        say('Opening your mail app with the message filled in.');
+        // (Nobody can tell whether one opened: what was written must not be lost if none did.)
+        say(
+          `Opening your mail app with the message filled in. Nothing opened? Write to <a href="mailto:${esc(profile.email)}">${esc(profile.email)}</a>. <button type="button" data-copy-message>Copy the message</button>`
+        );
+        const copy = feedback.querySelector('[data-copy-message]');
+        copy.addEventListener('click', () =>
+          navigator.clipboard.writeText(data.message).then(
+            () => (copy.textContent = 'Message copied'),
+            () => form.querySelector('[name="message"]').select()
+          )
+        );
       }
     } catch {
       emit('form:failed');
