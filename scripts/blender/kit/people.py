@@ -1,22 +1,17 @@
 """
-People: "vinyl toy" figures, one rig, several bodies, shared animation clips.
+People: a cast of small figures, one rig, five outfits, shared animation clips.
 
-Built the way a toy is: a Skin-modifier body grown over a skeleton graph, with
-a big separate head (about a third of the height, like the figurine in the
-hero), dot eyes, brows, ears and a hair shell, mitten hands and rounded shoes.
-Belts, collars and cuffs are separate rings: they hide the seam between two
-colour regions (per-vertex colour follows the mesh's diagonal edges and would
-otherwise leave a jagged line) and they read as toy detail.
+The shapes are made in ../folk (see cast.py and build.py there): heads with
+big low eyes, sculpted hair, and clothes cut as real ones are. Here they get
+their skeleton, their clips and, for the stills, their material.
 
-Rigged with our own armature and deterministic weights (the two nearest bones,
-blended only near joints; rings, hands, feet and the head pinned to one bone),
-because Blender's automatic bone-heat weighting can fail without warning and
-would make builds unrepeatable.
-
-Colour is not in the material. Every vertex carries a REGION code in its
-colour attribute (eyes, skin, top, bottom, shoes, hair, accent), and each
-figure gets a palette: a ColorRamp in Blender for stills, a small shader patch
-on the page. So a figure is one mesh, one draw call, in any outfit.
+Colour is not in the material. Every face carries a code in its colour
+attribute: r is the REGION it belongs to (eyes, skin, top, bottom ...) times
+16 plus what it is made of (STUFF), g how loosely it hangs, b a tint (blush,
+the light in an eye), a which hand it is and whether that hand is open or
+closed. Each figure gets a palette: region to colour. So a figure is one mesh,
+one draw call, in any colours. Everything finer than a triangle is in one
+pair of pictures that the whole cast shares (folds, ribs, strands).
 
 The figure faces -Y in Blender, which is +Z in three.js.
 """
@@ -24,22 +19,22 @@ The figure faces -Y in Blender, which is +Z in three.js.
 from __future__ import annotations
 
 import math
+import os
 
-import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 import common as C
 
-# Region codes, stored in the red channel as (index + 0.5) / 16. Each figure's
-# palette maps them to colours; unset ones fall back sensibly on the page
+# Each figure's palette maps these to colours; unset ones fall back sensibly
 # (trim, badge and vest follow the top, strip follows the vest).
 REGIONS = ('eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair',
            'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt')
-
-
-def region_value(name):
-    return (REGIONS.index(name) + 0.5) / len(REGIONS)
+# What a surface is made of, in the order of folk/cast.py: how rough it is, and
+# which weave lies on it (weave(), and people.js) at how many metres a repeat.
+STUFF = {'skin': (.52, None, 0), 'knit': (.88, 'knit', .052), 'fine': (.86, 'knit', .026), 'twill': (.84, 'twill', .020), 'weave': (.84, 'plain', .016), 'hair': (.56, None, 0), 'leather': (.50, 'grain', .040),
+         'rubber': (.62, None, 0), 'glass': (.30, 'bead', .018), 'metal': (.28, None, 0), 'gloss': (.30, None, 0), 'paper': (.90, 'grain', .070), 'glow': (.20, None, 0), 'fleece': (.92, 'fleece', .030)}
 
 
 # ---------------------------------------------------------------- skeleton
@@ -54,23 +49,8 @@ BASE = {
     'hp.L': (0.082, 0, 0.56), 'kn.L': (0.088, -0.01, 0.3), 'an.L': (0.09, 0.008, 0.075),
     'hp.R': (-0.082, 0, 0.56), 'kn.R': (-0.088, -0.01, 0.3), 'an.R': (-0.09, 0.008, 0.075),
 }
-# Skin radii (x, y): the torso is wider than it is deep.
-RADII = {'hips': (.148, .12), 'spine': (.152, .118), 'chest': (.165, .125), 'neck': (.066, .062),
-         'sh.L': (.074, .07), 'el.L': (.061, .058), 'wr.L': (.053, .05),
-         'sh.R': (.074, .07), 'el.R': (.061, .058), 'wr.R': (.053, .05),
-         'hp.L': (.088, .084), 'kn.L': (.071, .068), 'an.L': (.058, .055),
-         'hp.R': (.088, .084), 'kn.R': (.071, .068), 'an.R': (.058, .055)}
-EDGES = [('hips', 'spine'), ('spine', 'chest'), ('chest', 'neck'), ('chest', 'sh.L'), ('sh.L', 'el.L'), ('el.L', 'wr.L'),
-         ('chest', 'sh.R'), ('sh.R', 'el.R'), ('el.R', 'wr.R'), ('hips', 'hp.L'), ('hp.L', 'kn.L'), ('kn.L', 'an.L'),
-         ('hips', 'hp.R'), ('hp.R', 'kn.R'), ('kn.R', 'an.R')]
 HEAD_C = (0, 0.0, 1.19)
 HEAD_R = 0.19
-BELT_Z = 0.585
-COLLAR_Z = 0.952
-
-# Body variants: (name, width scale, height scale, belly)
-VARIANTS = (('a', 1.0, 1.0, 0.0), ('b', 1.12, 1.0, 0.028), ('c', 0.92, 1.0, -0.006))
-
 BONES = [
     # name, head joint/point, tail, parent
     ('root', (0, 0, 0), (0, 0, 0.2), None),
@@ -112,651 +92,75 @@ def build_rig(col, name='rig'):
 
 # ---------------------------------------------------------------- bodies
 
-def _region_attr(o, value_fn, face_fn=None):
-    """The region code, per face corner: a colour boundary can then follow an
-    edge loop exactly instead of smearing across a triangle. `face_fn(poly)`
-    decides per face where given, else `value_fn(vertex)` per corner."""
-    me = o.data
-    old = me.color_attributes.get('region')
-    if old is not None and old.domain != 'CORNER':
-        me.color_attributes.remove(old)
-    a = me.color_attributes.get('region') or me.color_attributes.new('region', 'BYTE_COLOR', 'CORNER')
-    for p in me.polygons:
-        fv = face_fn(p) if face_fn else None
-        for li in p.loop_indices:
-            val = fv if fv is not None else value_fn(me.vertices[me.loops[li].vertex_index])
-            a.data[li].color = (val, 0, 0, 1)
+_FOLK = {}
+
+
+def folk(name='folk.npz'):
+    """What folk/build.py made: the meshes, or one of the two pictures."""
+    path = os.path.join(C.BUILD, '_shared', 'folk', name)
+    if name not in _FOLK:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f'{path}: run python scripts/blender/folk/build.py first')
+        _FOLK[name] = np.load(path) if name.endswith('.npz') else path
+    return _FOLK[name]
+
+
+def piece(name, col, bones=True, hands=None):
+    """One piece of the cast as a mesh: its normals, its place in the pictures, its codes, its bones.
+    `hands`: for a still, which of its parts that come and go to keep (see OPEN, FIST in folk/cast.py)."""
+    Z = folk()
+    v, n, q, uv, code, w = (Z[f'{name}/{k}'] for k in ('v', 'n', 'q', 'uv', 'code', 'w'))
+    if hands is not None:
+        h = np.rint(code[:, 0, 3] * 255 / 50).astype(int)
+        keep = (h == 0) | np.isin(h, hands)
+        q, uv, code = q[keep], uv[keep], code[keep]
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(v))
+    me.vertices.foreach_set('co', v.ravel())
+    me.loops.add(q.size)
+    me.loops.foreach_set('vertex_index', q.ravel())
+    me.polygons.add(len(q))
+    me.polygons.foreach_set('loop_start', np.arange(0, q.size, 3, dtype=np.int32))
+    me.update(calc_edges=True)
+    me.polygons.foreach_set('use_smooth', np.ones(len(q), bool))
+    me.uv_layers.new(name='UVMap').data.foreach_set('uv', uv.astype(np.float32).ravel())
+    a = me.color_attributes.new('code', 'FLOAT_COLOR', 'CORNER')
+    a.data.foreach_set('color', code.astype(np.float32).ravel())
     me.color_attributes.active_color = a
-    return a
-
-
-def _smooth_part(name, loc, r, scale=(1, 1, 1), seg=28):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=r, location=tuple(loc))
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = scale
-    # Location too: callers edit vertices against world positions (the jaw
-    # taper, the hairline), so local and world coordinates must agree.
-    C.apply_transform(o, loc=True)
-    bpy.ops.object.shade_smooth()
+    me.attributes.new('rest', 'FLOAT', 'POINT').data.foreach_set('value', v[:, 2].astype(np.float32))       # (a stripe stays where it is in any pose)
+    me.normals_split_custom_set_from_vertices(n.tolist())
+    o = C.link(bpy.data.objects.new(name, me), col)
+    if bones:
+        for i, b in enumerate(Z['bones']):
+            got = np.nonzero(w[:, i] > 0)[0]
+            if len(got):
+                g = o.vertex_groups.new(name=str(b))
+                for j in got:
+                    g.add([int(j)], float(w[j, i]), 'REPLACE')
     return o
 
 
-def _ring(name, center, major, minor, axis=(0, 0, 1), scale=(1, 1, 1)):
-    """A torus around `axis` through `center`: belts, collars and cuffs."""
-    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=28, minor_segments=8,
-                                     location=(0, 0, 0))
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = scale
-    C.apply_transform(o)
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized())
-    o.location = tuple(center)
-    C.apply_transform(o, loc=True)
-    bpy.ops.object.shade_smooth()
-    return o
+def bodies():
+    return sorted({k.split('/')[0] for k in folk().files if k.startswith(('body_', 'vest_'))})
 
 
-def _set_region(o, region):
-    _region_attr(o, lambda v: region_value(region))
-    return o
+def hair_styles():
+    return [str(h) for h in folk()['hair']]
 
 
-def _pin(o, bone):
-    """Mark every vertex of this part to follow exactly one bone (see bind())."""
-    g = o.vertex_groups.new(name=f'pin:{bone}')
-    g.add([v.index for v in o.data.vertices], 1.0, 'REPLACE')
-    return o
+def attachments():
+    """What people wear and hold, and the bone each thing rides on."""
+    return dict(str(x).split('=') for x in folk()['on'])
 
 
-def _on_surface(target, x, z, lift=0.0):
-    """Where a ray from the front (-Y) meets `target` at (x, z): the point and
-    the outward normal, so a face feature sits on the curve of the head."""
-    from mathutils.bvhtree import BVHTree
-    bpy.context.view_layer.update()
-    tree = BVHTree.FromObject(target, bpy.context.evaluated_depsgraph_get())
-    hit, n, _i, _d = tree.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
-    if hit is None:
-        return Vector((x, -HEAD_R, z)), Vector((0, -1, 0))
-    return hit + n * lift, n
-
-
-def _feature(name, loc, normal, r, scale, region, seg=16, twist=0.0):
-    """A small ellipsoid turned so its flat side lies on the surface."""
-    o = _smooth_part(name, (0, 0, 0), r, scale, seg=seg)
-    q = Vector((0, -1, 0)).rotation_difference(normal)
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = q
-    if twist:
-        o.rotation_mode = 'XYZ'
-        o.rotation_euler.rotate_axis('Y', twist)
-    o.location = loc
-    C.apply_transform(o, loc=True)
-    return _pin(_set_region(o, region), 'head')
-
-
-def _arc(name, center, major, minor, a0, a1, normal, region, seg=12):
-    """A thick arc (brows, the smile): a torus cut to [a0, a1] degrees in the
-    XZ plane, turned to lie on the surface."""
-    bm = bmesh.new()
-    rings = []
-    for i in range(seg + 1):
-        t = math.radians(a0 + (a1 - a0) * i / seg)
-        c = Vector((math.cos(t) * major, 0, math.sin(t) * major))
-        tang = Vector((-math.sin(t), 0, math.cos(t)))
-        side = Vector((0, 1, 0))
-        up = tang.cross(side).normalized()
-        # Taper the ends, like a sculpted brow or lip line.
-        k = math.sin(math.pi * i / seg) ** 0.5
-        ring = []
-        for j in range(8):
-            u = 2 * math.pi * j / 8
-            off = (side * math.cos(u) * 0.6 + up * math.sin(u)) * minor * (0.35 + 0.65 * k)
-            ring.append(bm.verts.new(c + off))
-        rings.append(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for j in range(8):
-            bm.faces.new((r0[j], r0[(j + 1) % 8], r1[(j + 1) % 8], r1[j]))
-    bmesh.ops.contextual_create(bm, geom=rings[0])
-    bmesh.ops.contextual_create(bm, geom=rings[-1])
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    o = C.link(bpy.data.objects.new(name, me))
-    for p in o.data.polygons:
-        p.use_smooth = True
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = Vector((0, -1, 0)).rotation_difference(normal)
-    o.location = center
-    C.apply_transform(o, loc=True)
-    return _pin(_set_region(o, region), 'head')
-
-
-def _wrap_to(o, target, offset):
-    """Lay a thin feature onto a curved surface, keeping its own thickness."""
-    sw = o.modifiers.new('wrap', 'SHRINKWRAP')
-    sw.target = target
-    sw.wrap_method = 'NEAREST_SURFACEPOINT'
-    sw.wrap_mode = 'ABOVE_SURFACE'
-    sw.offset = offset
-    C.apply_modifiers(o)
-    return o
-
-
-def _face(head, head_c):
-    """Eyes with whites, irises and a catchlight under a heavy upper lid, shaped
-    brows, a nose and a small smile: the figurine in the hero, not a dot face."""
-    parts = []
-    for s_ in (1, -1):
-        x = s_ * 0.07
-        p, n = _on_surface(head, x, head_c.z + 0.02)
-        white = _feature('eye_white', p - n * 0.012, n, 0.036, (1.0, 0.5, 1.22), 'white', seg=16)
-        parts.append(white)
-        ip, _ = _on_surface(white, x - s_ * 0.004, head_c.z + 0.016)
-        iris = _feature('iris', ip - n * 0.004, n, 0.022, (1.0, 0.42, 1.14), 'eyes', seg=14)
-        parts.append(iris)
-        cp, _ = _on_surface(iris, x + s_ * 0.004, head_c.z + 0.026)
-        parts.append(_feature('glint', cp, n, 0.0058, (1, 0.5, 1), 'white', seg=8))
-        # The upper lid: a skin cap over the top of the eye, a little heavy.
-        lp, _ = _on_surface(head, x, head_c.z + 0.052)
-        parts.append(_feature('lid', lp - n * 0.006, n, 0.04, (1.02, 0.42, 0.5), 'skin', seg=14))
-        bp, bn = _on_surface(head, x + s_ * 0.004, head_c.z + 0.084, lift=0.002)
-        brow = _arc('brow', bp + Vector((0, 0, -0.03)), 0.034, 0.0085, 58 if s_ > 0 else 45, 135 if s_ > 0 else 122, bn, 'hair')
-        parts.append(_wrap_to(brow, head, 0.005))
-    np_, nn = _on_surface(head, 0, head_c.z - 0.03)
-    parts.append(_feature('nose', np_ - nn * 0.012, nn, 0.027, (1.0, 0.85, 0.9), 'skin', seg=14))
-    mp, mn = _on_surface(head, 0, head_c.z - 0.072, lift=0.001)
-    smile = _arc('smile', mp + Vector((0, 0, 0.022)), 0.032, 0.0068, 212, 328, mn, 'mouth')
-    parts.append(_wrap_to(smile, head, 0.0035))
-    return parts
-
-
-def _torso(ws, belly):
-    """The torso alone (hips to neck), as a skin surface: what belts and vests
-    wrap onto, without the arms hanging beside it getting in the way."""
-    names = ['hips', 'spine', 'chest', 'neck']
-    pts = []
-    for n in names:
-        x, y, z = BASE[n]
-        pts.append((x * ws, y - (belly if n in ('spine', 'hips') else 0.0), z))
-    me = bpy.data.meshes.new('torso')
-    me.from_pydata(pts, [(0, 1), (1, 2), (2, 3)], [])
-    o = C.link(bpy.data.objects.new('torso', me))
-    sk = o.modifiers.new('skin', 'SKIN')
-    sk.branch_smoothing = 0.75
-    for i, n in enumerate(names):
-        rx, ry = RADII[n]
-        grow = ws if n != 'neck' else 1.0
-        extra = max(0.0, belly) * 1.4 if n in ('spine', 'hips') else 0.0
-        o.data.skin_vertices[0].data[i].radius = (rx * grow + extra, ry * grow + extra)
-    o.data.skin_vertices[0].data[0].use_root = True
-    sub = o.modifiers.new('sub', 'SUBSURF')
-    sub.levels = 2
-    C.apply_modifiers(o)
-    return o
-
-
-def _band(name, target, z0, z1, offset, thick, region, seg=40, rows=3, reach=0.19):
-    """A band that hugs `target` between heights z0 and z1, `offset` off its
-    outer surface and `thick` deep: belts, vests, reflective strips.
-
-    Built from rays cast inward from outside, taking the first hit within
-    `reach` of the body's axis. Not a shrinkwrap: the skin body has faces
-    inside it where limbs join, which "nearest surface" snaps to, and rays
-    from outside would otherwise stop on an arm hanging beside the torso."""
-    from mathutils.bvhtree import BVHTree
-    bpy.context.view_layer.update()
-    tree = BVHTree.FromObject(target, bpy.context.evaluated_depsgraph_get())
-    ring_pts = []
-    for r in range(rows):
-        z = z0 + (z1 - z0) * r / (rows - 1)
-        ring = []
-        for k in range(seg):
-            th = 2 * math.pi * k / seg
-            d = Vector((math.cos(th), math.sin(th), 0))
-            o = Vector((0, 0, z)) + d * 0.6
-            pt, nrm = None, d
-            for _ in range(6):
-                hit, n, _i, dist = tree.ray_cast(o, -d, 1.2)
-                if hit is None:
-                    break
-                if Vector((hit.x, hit.y, 0)).length <= reach:
-                    pt, nrm = hit, n
-                    break
-                o = hit - d * 1e-4
-            if pt is None:
-                pt = Vector((0, 0, z)) + d * 0.12
-            flat = Vector((nrm.x, nrm.y, 0))
-            flat = flat.normalized() if flat.length > 1e-6 else d
-            ring.append(pt + flat * offset)
-        ring_pts.append(ring)
-    bm = bmesh.new()
-    vs = [[bm.verts.new(p) for p in ring] for ring in ring_pts]
-    for r0, r1 in zip(vs, vs[1:]):
-        for k in range(seg):
-            bm.faces.new((r0[k], r0[(k + 1) % seg], r1[(k + 1) % seg], r1[k]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    o = C.link(bpy.data.objects.new(name, me))
-    # Normals point out of the body: thickness grows outward, rims closed.
-    sol = o.modifiers.new('solid', 'SOLIDIFY')
-    sol.thickness = thick
-    sol.offset = 1.0
-    sol.use_rim = True
-    C.apply_modifiers(o)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return _set_region(o, region)
-
-
-def _vest(body, belt_z):
-    """A hi-vis vest: a shell wrapped 12 mm off the torso, from the belt to the
-    armpits, and two reflective bands a little proud of it. Weighted like the
-    torso it covers, so it bends with the spine."""
-    shell = _band('vest', body, belt_z - 0.03, 0.845, 0.02, 0.008, 'vest')
-    strips = [_band('strip', body, z - 0.014, z + 0.014, 0.03, 0.004, 'strip') for z in (belt_z + 0.07, belt_z + 0.19)]
-    return C.join([shell] + strips, 'vest')
-
-
-def build_vest(variant, col):
-    """The hi-vis vest for a build, as its own mesh: bound to the same rig as
-    the bodies, it rides on any figure of that build (one extra draw call)
-    instead of doubling the body."""
-    body = build_body(variant, col)
-    v = _vest(body, BELT_Z)
-    bpy.data.objects.remove(body, do_unlink=True)
-    v.name = f'vest_{variant}'
-    v.data.name = v.name
-    C.move_to(v, col)
-    v.data.color_attributes.active_color = v.data.color_attributes['region']
-    return v
-
-
-def build_body(variant, col, vest=False):
-    """One body mesh (unrigged, bald: hair is an attachment), region-coded."""
-    vname, ws, hs, belly = next(v for v in VARIANTS if v[0] == variant)
-
-    def J(n):
-        x, y, z = BASE[n]
-        push = belly if n in ('spine', 'hips') else 0.0
-        return Vector((x * ws, y - push, z * hs))
-
-    names = list(BASE)
-    me = bpy.data.meshes.new(f'body_{vname}')
-    me.from_pydata([tuple(J(n)) for n in names], [(names.index(a), names.index(b)) for a, b in EDGES], [])
-    body = C.link(bpy.data.objects.new(f'body_{vname}', me), col)
-    sk = body.modifiers.new('skin', 'SKIN')
-    sk.branch_smoothing = 0.75
-    sk.use_smooth_shade = True
-    for i, n in enumerate(names):
-        rx, ry = RADII[n]
-        grow = ws if n != 'neck' else 1.0
-        extra = max(0.0, belly) * 1.4 if n in ('spine', 'hips') else 0.0
-        body.data.skin_vertices[0].data[i].radius = (rx * grow + extra, ry * grow + extra)
-    body.data.skin_vertices[0].data[names.index('hips')].use_root = True
-    sub = body.modifiers.new('sub', 'SUBSURF')
-    sub.levels = 2
-    C.apply_modifiers(body)
-    # Far more triangles than a figure a few hundred pixels tall can show:
-    # halve them, keeping the silhouette (the rings hide the colour seams).
-    dec = body.modifiers.new('dec', 'DECIMATE')
-    dec.ratio = 0.3
-    C.apply_modifiers(body)
-    C.select([body])
-    bpy.ops.object.shade_smooth()
-
-    belt_z, collar_z = BELT_Z * hs, COLLAR_Z * hs
-    # Exact edge loops where the colours change, so each boundary is a clean
-    # line (under the belt, under the collar), not a sawtooth of triangles.
-    bm = bmesh.new()
-    bm.from_mesh(body.data)
-    for z in (belt_z, collar_z):
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1))
-    bm.to_mesh(body.data)
-    bm.free()
-
-    def face_region(p):
-        z = p.center.z
-        return region_value('skin') if z > collar_z else region_value('top') if z > belt_z else region_value('bottom')
-    _region_attr(body, None, face_region)
-
-    parts = [body]
-    # Wrapped from inside the torso, the nearest surface is always the torso's,
-    # never an arm hanging beside it: the body itself is the target.
-    if vest:
-        parts.append(_vest(body, belt_z))  # weighted like the torso it covers
-    # Belt and turtleneck: fitted bands that also hide the colour seams.
-    parts.append(_pin(_band('belt', body, belt_z - 0.028, belt_z + 0.028, 0.002, 0.014, 'belt'), 'hips'))
-    parts.append(_pin(_ring_neck(J('neck').y, collar_z), 'chest'))
-    # A staff badge on the left chest: invisible (top-coloured) unless a palette sets it.
-    chest = [v.co for v in body.data.vertices if abs(v.co.z - 0.84 * hs) < 0.02 and 0.05 < v.co.x < 0.11]
-    front = min(p.y for p in chest) if chest else -0.13
-    badge = geo_box('badge', (0.05, 0.008, 0.032), (0.08 * ws, front - 0.001, 0.84 * hs - 0.016))
-    parts.append(_pin(_set_region(badge, 'badge'), 'chest'))
-    for s_ in ('L', 'R'):
-        el, wr = J(f'el.{s_}'), J(f'wr.{s_}')
-        d = (wr - el).normalized()
-        parts.append(_pin(_set_region(_ring(f'cuff{s_}', wr + d * 0.004, 0.052 * ws, 0.016, axis=d), 'trim'), f'forearm.{s_}'))
-        parts.append(_pin(_set_region(_smooth_part(f'hand{s_}', wr + d * 0.052, 0.05, (0.86, 0.74, 1.12), seg=18), 'skin'), f'hand.{s_}'))
-        an = J(f'an.{s_}')
-        shoe = _smooth_part(f'foot{s_}', (an.x, an.y - 0.04, 0.05), 0.066, (0.98, 1.72, 0.7), seg=20)
-        # A sole: the bottom of the shoe in its own colour, flattened to the floor.
-        for v in shoe.data.vertices:
-            v.co.z = max(v.co.z, 0.004)
-        _region_attr(shoe, lambda v: region_value('sole') if v.co.z < 0.024 else region_value('shoes'))
-        parts.append(_pin(shoe, f'foot.{s_}'))
-
-    head_c = Vector((HEAD_C[0], HEAD_C[1], HEAD_C[2] * hs))
-    head = _smooth_part('head', head_c, HEAD_R, (1.0, 0.93, 1.06), seg=32)
-    for v in head.data.vertices:
-        t = max(0.0, (head_c.z - v.co.z) / HEAD_R)
-        v.co.x = head_c.x + (v.co.x - head_c.x) * (1.0 - 0.13 * t)
-        v.co.y = head_c.y + (v.co.y - head_c.y) * (1.0 - 0.06 * t)
-    _set_region(head, 'skin')
-    parts += _face(head, head_c)
-    parts.append(_pin(head, 'head'))
-    for s_ in (1, -1):
-        parts.append(_pin(_set_region(_smooth_part('ear', (s_ * HEAD_R * 0.97, head_c.y + 0.01, head_c.z - 0.01), 0.042,
-                                                   (0.45, 0.72, 1.0), seg=16), 'skin'), 'head'))
-
-    o = C.join(parts, f'body_{vname}' + ('_vest' if vest else ''))
-    o.data.color_attributes.active_color = o.data.color_attributes['region']
-    return o
-
-
-def _ring_neck(y, collar_z):
-    """A rolled turtleneck: a fat ring that sinks into the shoulders."""
-    return _set_region(_ring('collar', (0, y, collar_z - 0.01), 0.074, 0.024, scale=(1.0, 0.92, 0.9)), 'trim')
-
-
-def geo_box(name, size, base):
-    """A small bevelled box on `base` (centre of its bottom face)."""
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(base[0], base[1], base[2] + size[2] / 2))
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = size
-    C.apply_transform(o)
-    m = o.modifiers.new('bev', 'BEVEL')
-    m.width = min(size) * 0.3
-    m.segments = 2
-    C.apply_modifiers(o)
-    return o
-
-
-# ---------------------------------------------------------------- hair
-
-HAIR_STYLES = ('short', 'quiff', 'crop', 'bun', 'ponytail', 'long', 'curly', 'bob')
-
-
-def build_hair(style, col, head_c=None):
-    """Sculpted toy hair: volumes around the head fused by a voxel remesh into
-    one smooth piece, grooved, trimmed back from the face along a hairline, and
-    given thickness. A rigid attachment on the head bone."""
-    hc = Vector(head_c or HEAD_C)
-    R = HEAD_R
-    blobs = []
-
-    def blob(loc, r, scale=(1, 1, 1)):
-        blobs.append(_smooth_part('hb', hc + Vector(loc), r, scale, seg=24))
-
-    tight = {'crop': 1.045, 'curly': 1.07}.get(style, 1.075)
-    blob((0, 0.006, 0.012), R * tight, (1.02, 0.97, 1.05))
-    if style == 'quiff':
-        blob((0.01, -0.09, 0.17), 0.105, (1.3, 0.95, 0.75))
-        blob((0.06, -0.03, 0.17), 0.1, (1, 1.1, 0.75))
-        blob((-0.07, -0.02, 0.14), 0.09, (1, 1.1, 0.8))
-        blob((0.0, 0.07, 0.12), 0.12, (1.2, 1, 0.8))
-    elif style == 'short':
-        blob((0, -0.03, 0.13), 0.1, (1.3, 1.1, 0.6))
-    elif style == 'bun':
-        blob((0, 0.13, 0.12), 0.08)
-    elif style == 'ponytail':
-        blob((0, 0.17, 0.02), 0.06, (1, 1, 1))
-        blob((0, 0.2, -0.12), 0.055, (0.9, 0.9, 2.2))
-    elif style == 'long':
-        blob((0, 0.07, -0.12), 0.17, (1.15, 0.8, 1.5))
-        for s in (1, -1):
-            blob((s * 0.13, 0.02, -0.1), 0.08, (0.8, 1.0, 1.9))
-    elif style == 'bob':
-        for s in (1, -1):
-            blob((s * 0.13, 0.0, -0.05), 0.09, (0.8, 1.1, 1.3))
-        blob((0, 0.08, -0.06), 0.15, (1.1, 0.8, 1.1))
-    elif style == 'curly':
-        import random
-        rnd = random.Random(3)
-        for _ in range(46):
-            th = rnd.uniform(0, 2 * math.pi)
-            ph = rnd.uniform(-0.2, 1.35)
-            d = Vector((math.cos(th) * math.cos(ph), math.sin(th) * math.cos(ph), math.sin(ph)))
-            if d.y < -0.35 and d.z < 0.55:
-                continue  # keep the face clear
-            blob(tuple(d * R * 1.05), rnd.uniform(0.035, 0.05))
-    o = C.join(blobs, f'hair_{style}')
-    rm = o.modifiers.new('remesh', 'REMESH')
-    rm.mode = 'VOXEL'
-    rm.voxel_size = 0.009
-    rm.adaptivity = 0.0
-    C.apply_modifiers(o)
-    sm = o.modifiers.new('smooth', 'CORRECTIVE_SMOOTH')
-    sm.iterations = 6
-    sm.use_only_smooth = True
-    C.apply_modifiers(o)
-    # Sculpted grooves: a band texture pushed along the normals.
-    if style not in ('curly',):
-        tex = bpy.data.textures.get('hair_bands') or bpy.data.textures.new('hair_bands', 'WOOD')
-        tex.wood_type = 'BANDNOISE'
-        tex.noise_scale = 0.35
-        tex.turbulence = 4.0
-        disp = o.modifiers.new('grooves', 'DISPLACE')
-        disp.texture = tex
-        disp.texture_coords = 'OBJECT'
-        disp.strength = 0.006
-        disp.mid_level = 0.5
-        C.apply_modifiers(o)
-    # The hairline: smooth cutters (the face, the ears, the nape), so the edge
-    # is a clean sculpted line rather than the voxel staircase.
-    cutters = []
-
-    def cutter(loc, r, scale=(1, 1, 1)):
-        c = _smooth_part('cut', hc + Vector(loc), r, scale, seg=48)
-        cutters.append(c)
-
-    fringe = {'quiff': 0.16, 'short': 0.13, 'crop': 0.12, 'curly': 0.13, 'bun': 0.11, 'ponytail': 0.11, 'long': 0.11, 'bob': 0.1}[style]
-    # The face: a big ellipsoid in front whose top edge is the hairline.
-    cutter((0, -0.2, fringe - 0.29), 0.29, (1.02, 1.0, 1.0))
-    if style in ('short', 'quiff', 'crop', 'curly', 'bun', 'ponytail'):
-        for s_ in (1, -1):
-            cutter((s_ * 0.2, 0.0, -0.1), 0.085, (0.7, 1.2, 1.4))  # clear the ears
-        if style != 'ponytail':
-            cutter((0, 0.12, -0.26), 0.2, (1.3, 1.0, 0.9))  # the nape
-    elif style == 'bob':
-        cutter((0, 0.0, -0.36), 0.2, (1.6, 1.6, 1.0))  # an even hem at the jaw
-    else:
-        cutter((0, 0.0, -0.5), 0.2, (1.6, 1.6, 1.0))
-    # One cutter at a time: overlapping cutters joined into one mesh are not a
-    # valid solid, and the boolean would take everything.
-    for c in cutters:
-        bo = o.modifiers.new('hairline', 'BOOLEAN')
-        bo.operation = 'DIFFERENCE'
-        bo.object = c
-        bo.solver = 'EXACT'
-        C.apply_modifiers(o)
-        bpy.data.objects.remove(c, do_unlink=True)
-    dec = o.modifiers.new('dec', 'DECIMATE')
-    dec.ratio = 0.1
-    C.apply_modifiers(o)
-    C.select([o])
-    bpy.ops.object.shade_smooth()
-    _set_region(o, 'hair')
-    C.move_to(o, col)
-    o['attach'] = 'head'
-    return o
-
-
-# ---------------------------------------------------------------- things people carry and wear
-
-def _rigid(name, parts, region_of, bone, col):
-    o = C.join(parts, name) if len(parts) > 1 else parts[0]
-    o.name = name
-    o.data.name = name
-    _region_attr(o, region_of)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    C.move_to(o, col)
-    o['attach'] = bone
-    return o
-
-
-def _hand_c(side='R'):
-    wr = Vector(BASE[f'wr.{side}'])
-    el = Vector(BASE[f'el.{side}'])
-    return wr + (wr - el).normalized() * 0.052
-
-
-def build_attachments(col):
-    """Rigid pieces the page parents to a bone: hats, glasses and what people
-    hold. Modelled in the rest pose, where they belong on the body."""
-    out = []
-    # Hard hat (region accent: yellow, white, red by palette).
-    shell = geo_lathe([(0.0, 0.18), (0.07, 0.176), (0.12, 0.155), (0.16, 0.11), (0.185, 0.055), (0.19, 0.02), (0.19, 0.0), (0.0, 0.0)])
-    brim = geo_lathe([(0.185, 0.012), (0.228, 0.006), (0.228, -0.002), (0.185, 0.0)])
-    brim.scale = (1, 1.12, 1)
-    C.apply_transform(brim)
-    ridge = geo_box('ridge', (0.03, 0.34, 0.03), (0, 0, 0.165))
-    hat = _rigid('hat', [shell, brim, ridge], lambda v: region_value('accent'), 'head', col)
-    hat.location = (HEAD_C[0], HEAD_C[1] + 0.01, HEAD_C[2] + 0.07)
-    C.apply_transform(hat, loc=True)
-    hat['attach'] = 'head'
-    out.append(hat)
-    # Cap: a crown and a peak.
-    crown = geo_lathe([(0.0, 0.15), (0.1, 0.14), (0.17, 0.09), (0.2, 0.02), (0.2, 0.0), (0.0, 0.0)])
-    peak = geo_box('peak', (0.24, 0.14, 0.012), (0, -0.2, 0.0))
-    cap = _rigid('cap', [crown, peak], lambda v: region_value('accent'), 'head', col)
-    cap.location = (HEAD_C[0], HEAD_C[1], HEAD_C[2] + 0.1)
-    C.apply_transform(cap, loc=True)
-    out.append(cap)
-    # Glasses: two lenses and a bridge, just in front of the eyes.
-    lenses = []
-    for s_ in (1, -1):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.034, minor_radius=0.006, major_segments=24, minor_segments=6,
-                                         location=(s_ * 0.07, -0.19, HEAD_C[2] + 0.02), rotation=(math.pi / 2, 0, 0))
-        lenses.append(bpy.context.active_object)
-    lenses.append(geo_box('bridge', (0.04, 0.008, 0.008), (0, -0.19, HEAD_C[2] + 0.024)))
-    out.append(_rigid('glasses', lenses, lambda v: region_value('lens'), 'head', col))
-    # A dust mask over the nose and mouth (region white), its strap round the
-    # back of the head: one of the three things a site's PPE check requires.
-    cup = geo_lathe([(0.0, 0.05), (0.04, 0.046), (0.068, 0.028), (0.082, 0.0), (0.0, 0.0)], segments=24)
-    cup.scale = (1.0, 0.8, 1.0)  # wider than it is tall, once turned to face out
-    C.apply_transform(cup)
-    cup.rotation_euler = (math.pi / 2, 0, 0)  # the lathe's axis (+Z) turned to face out (-Y)
-    cup.location = (0, -0.168, HEAD_C[2] - 0.058)
-    C.apply_transform(cup, loc=True)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.172, minor_radius=0.004, major_segments=32, minor_segments=5,
-                                     location=(0, HEAD_C[1] + 0.005, HEAD_C[2] - 0.035))
-    strap = bpy.context.active_object
-    out.append(_rigid('mask', [cup, strap], lambda v: region_value('white'), 'head', col))
-    h = _hand_c('R')
-    # A shopping bag hanging from the right hand.
-    body = geo_box('bag', (0.07, 0.2, 0.22), (h.x - 0.02, h.y, h.z - 0.3))
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.045, minor_radius=0.006, major_segments=20, minor_segments=6,
-                                     location=(h.x - 0.02, h.y, h.z - 0.07), rotation=(0, math.pi / 2, 0))
-    handle = bpy.context.active_object
-    out.append(_rigid('bag', [body, handle], lambda v: region_value('accent'), 'hand.R', col))
-    # A phone and a card, held along the hand.
-    out.append(_rigid('phone', [geo_box('phone', (0.012, 0.05, 0.1), (h.x, h.y - 0.02, h.z - 0.08))],
-                      lambda v: region_value('lens'), 'hand.R', col))
-    out.append(_rigid('card', [geo_box('card', (0.004, 0.06, 0.04), (h.x, h.y - 0.03, h.z - 0.06))],
-                      lambda v: region_value('accent'), 'hand.R', col))
-    # A carton carried against the chest.
-    out.append(_rigid('box', [geo_box('carton', (0.3, 0.22, 0.2), (0, -0.28, 0.66))],
-                      lambda v: region_value('accent'), 'chest', col))
-    # A clipboard in the left hand.
-    hl = _hand_c('L')
-    # A shirt on its hanger, held by the hook in the left hand: taken from a
-    # rail to a fitting room (the accent colour is the shirt's).
-    hanger = geo_box('hanger', (0.012, 0.26, 0.01), (hl.x, hl.y, hl.z - 0.06))
-    cloth = geo_box('garment_cloth', (0.022, 0.26, 0.36), (hl.x, hl.y, hl.z - 0.25))
-    out.append(_rigid('garment', [hanger, cloth], lambda v: region_value('accent'), 'hand.L', col))
-    out.append(_rigid('clipboard', [geo_box('board', (0.01, 0.16, 0.22), (hl.x, hl.y - 0.04, hl.z - 0.18))],
-                      lambda v: region_value('accent'), 'hand.L', col))
-    # Hammer: handle along the hand, head across it.
-    hh = geo_box('handle', (0.018, 0.018, 0.26), (h.x, h.y, h.z - 0.2))
-    hd = geo_box('head', (0.02, 0.1, 0.03), (h.x, h.y, h.z - 0.22))
-    out.append(_rigid('hammer', [hh, hd], lambda v: region_value('lens') if v.co.z < h.z - 0.19 else region_value('accent'), 'hand.R', col))
-    # A broom: pole and a head on the floor side.
-    pole = geo_box('pole', (0.016, 0.016, 1.0), (h.x, h.y, h.z - 0.5))
-    bristles = geo_box('bristles', (0.05, 0.28, 0.06), (h.x, h.y, h.z - 0.55))
-    out.append(_rigid('broom', [pole, bristles], lambda v: region_value('accent'), 'hand.R', col))
-    # A welding torch.
-    out.append(_rigid('torch', [geo_box('torch', (0.02, 0.02, 0.16), (h.x, h.y - 0.02, h.z - 0.12))],
-                      lambda v: region_value('lens'), 'hand.R', col))
-    return out
-
-
-def geo_lathe(profile, segments=32):
-    verts, faces, rings = [], [], []
-    for r, z in profile:
-        if r <= 1e-6:
-            rings.append([len(verts)])
-            verts.append((0, 0, z))
-            continue
-        ring = []
-        for s in range(segments):
-            th = 2 * math.pi * s / segments
-            ring.append(len(verts))
-            verts.append((r * math.cos(th), r * math.sin(th), z))
-        rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
-        if len(a) == 1 and len(b) > 1:
-            faces += [(a[0], b[s], b[(s + 1) % segments]) for s in range(segments)]
-        elif len(b) == 1 and len(a) > 1:
-            faces += [(a[s], b[0], a[(s + 1) % segments]) for s in range(segments)]
-        elif len(a) > 1 and len(b) > 1:
-            faces += [(a[s], a[(s + 1) % segments], b[(s + 1) % segments], b[s]) for s in range(segments)]
-    me = bpy.data.meshes.new('lathe')
-    me.from_pydata(verts, [], faces)
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    return C.link(bpy.data.objects.new('lathe', me))
-
-
-# ---------------------------------------------------------------- weights
-
-def _seg_dist(p, a, b):
-    ab = b - a
-    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
-    return (a + ab * t - p).length
+def gripped():
+    """The things a hand closes round."""
+    return [str(x) for x in folk()['gripped']]
 
 
 def bind(body, rig):
-    """Deterministic skin weights, and the armature modifier. The mesh stays a
+    """The armature modifier (the weights came with the mesh). The mesh stays a
     root node (a skinned mesh under the rig trips a glTF validator warning)."""
-    rig_bones = [(b.name, rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local)
-                 for b in rig.data.bones if b.name != 'root']
-    groups = {n: body.vertex_groups.new(name=n) for n, _, _ in rig_bones}
-    pins = {g.index: g.name.split(':', 1)[1] for g in body.vertex_groups if g.name.startswith('pin:')}
-    limbs = [(n, a, b) for n, a, b in rig_bones if n not in ('head', 'hand.L', 'hand.R', 'foot.L', 'foot.R')]
-    for v in body.data.vertices:
-        pinned = next((pins[g.group] for g in v.groups if g.group in pins and g.weight > 0.5), None)
-        if pinned:
-            groups[pinned].add([v.index], 1.0, 'REPLACE')
-            continue
-        p = body.matrix_world @ v.co
-        d = sorted((_seg_dist(p, a, b), n) for n, a, b in limbs)
-        (d0, n0), (d1, n1) = d[0], d[1]
-        w1 = max(0.0, 1 - (d1 - d0) / 0.055) * 0.5
-        groups[n0].add([v.index], 1 - w1, 'REPLACE')
-        if w1 > 0.001:
-            groups[n1].add([v.index], w1, 'REPLACE')
-    for g in [g for g in body.vertex_groups if g.name.startswith('pin:')]:
-        body.vertex_groups.remove(g)
     m = body.modifiers.new('rig', 'ARMATURE')
     m.object = rig
     return body
@@ -933,6 +337,7 @@ def _phone(P, ph):
     P['upperarm.R'].rotation_euler.z = 0.12
     P['forearm.R'].rotation_euler.x = 1.55
     P['hand.R'].rotation_euler.x = 0.25 + 0.06 * _s(ph * 6)
+    P['hand.R'].rotation_euler.y = -1.25              # palm up: the screen faces them
     P['upperarm.L'].rotation_euler.z = 0.1
     P['forearm.L'].rotation_euler.x = 0.2
 
@@ -1023,6 +428,34 @@ def _wave_with(P, ph, s_, sgn):
     P['head'].rotation_euler.z = -sgn * 0.06
 
 
+def _pole(P):
+    # A broom carried upright beside the body, its head just off the floor and clear of the feet.
+    P['upperarm.R'].rotation_euler.x = 0.10
+    P['upperarm.R'].rotation_euler.z = -0.13
+    P['forearm.R'].rotation_euler.x = 0.71
+    P['forearm.R'].rotation_euler.z = 0.0
+    P['hand.R'].rotation_euler.x = 0.76
+
+
+@clip('walk_pole', 32)
+def _walk_pole(P, ph):
+    _walk(P, ph)
+    P['chest'].rotation_euler.y = 0.0
+    _pole(P)
+
+
+@clip('stand_pole', 120)
+def _stand_pole(P, ph):
+    _idle(P, ph)
+    _pole(P)
+
+
+@clip('wave_pole', 40)
+def _wave_pole(P, ph):
+    _wave_with(P, ph, 'L', 1)
+    _pole(P)
+
+
 @clip('wave', 40)
 def _wave(P, ph):
     _wave_with(P, ph, 'R', -1)
@@ -1053,13 +486,13 @@ def _hammer(P, ph):
 @clip('weld', 90)
 def _weld(P, ph):
     # Crouched, torch in the right hand, a steady small circle.
-    P['hips'].location.y = -0.2
+    P['hips'].location.y = -0.222
     P['thigh.L'].rotation_euler.x = 1.25
     P['thigh.R'].rotation_euler.x = 0.9
     P['shin.L'].rotation_euler.x = -1.9
-    P['shin.R'].rotation_euler.x = -1.5
-    P['foot.L'].rotation_euler.x = 0.55
-    P['foot.R'].rotation_euler.x = 0.5
+    P['shin.R'].rotation_euler.x = -1.98
+    P['foot.L'].rotation_euler.x = 0.65
+    P['foot.R'].rotation_euler.x = 0.95
     P['spine'].rotation_euler.x = 0.35
     P['head'].rotation_euler.x = 0.3
     P['upperarm.R'].rotation_euler.x = 0.9 + 0.05 * _s(ph * 2)
@@ -1120,9 +553,10 @@ def _sweep(P, ph):
     P['spine'].rotation_euler.x = 0.2
     P['spine'].rotation_euler.y = 0.18 * sw
     P['head'].rotation_euler.x = 0.3
-    P['upperarm.R'].rotation_euler.x = 0.55
+    P['upperarm.R'].rotation_euler.x = 0.40
     P['upperarm.R'].rotation_euler.z = -0.05 + 0.2 * sw
-    P['forearm.R'].rotation_euler.x = 0.7
+    P['forearm.R'].rotation_euler.x = 0.5
+    P['hand.R'].rotation_euler.x = 1.05               # the pole goes down and ahead
     P['upperarm.L'].rotation_euler.x = 0.7
     P['upperarm.L'].rotation_euler.z = 0.1 + 0.2 * sw
     P['forearm.L'].rotation_euler.x = 0.9
@@ -1203,38 +637,176 @@ def resolve_outfit(outfit):
     for k, src in (('trim', 'top'), ('badge', 'top'), ('vest', 'top')):
         o.setdefault(k, o[src])
     o.setdefault('strip', o['vest'])
+    o.setdefault('second', o['top'])
     return o
 
 
+def weave(kind, n=128):
+    """One repeat of a cloth's surface, as heights 0..1. people.js draws the same ones."""
+    y, x = (np.mgrid[0:n, 0:n] + .5) / n
+    if kind == 'knit':          # four by four stitches, each a pair of leaning loops
+        h = np.zeros((n, n))
+        fx, fy = (x * 4) % 1, (y * 4) % 1
+        for oy in (-1, 0, 1):
+            for side in (-1, 1):
+                u = (fx - .5) * side
+                v = fy + oy - .5 - (u - .25) * 1.5
+                h = np.maximum(h, np.sqrt(np.clip(1 - ((u - .25) / .245) ** 2 - (v / .72) ** 2, 0, 1)))
+        return h
+    if kind == 'twill':         # cords running up to the right
+        return .5 + .5 * np.cos(2 * np.pi * (x * 8 - y * 8)) * (.75 + .25 * np.cos(2 * np.pi * y * 16))
+    if kind == 'plain':         # over and under
+        a, b = np.cos(2 * np.pi * x * 8), np.cos(2 * np.pi * y * 8)
+        return .5 + .25 * (a * (b > 0) + b * (b <= 0)) + .15 * a * b
+    r = np.random.default_rng(5)
+    k = np.fft.fftfreq(n) * n
+    kk = np.hypot(*np.meshgrid(k, k))
+    lo, hi = {'fleece': (5, 22), 'grain': (7, 15), 'bead': (18, 26)}[kind]
+    f = np.real(np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * (kk > lo) * (kk < hi)))
+    return np.clip(.5 + f / (5 * f.std()), 0, 1)
+
+
+def _image(name):
+    im = bpy.data.images.get(name)
+    if im is None:
+        if name.startswith('weave_'):
+            h = weave(name[6:])
+            im = bpy.data.images.new(name, *h.shape, float_buffer=True, is_data=True)
+            px = np.ones(h.shape + (4,), np.float32)
+            px[..., :3] = h[..., None]
+            im.pixels.foreach_set(px.ravel())
+            im.pack()
+        else:
+            im = bpy.data.images.load(folk(name))
+            im.name = name
+            im.colorspace_settings.name = 'Non-Color'
+    return im
+
+
 def palette_material(name, colors: dict):
-    """A per-figure material: region code -> colour via a constant ColorRamp."""
+    """A per-figure material: region code -> colour, stuff -> how rough and what
+    weave, the shared pictures for everything finer."""
     colors = resolve_outfit(colors)
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
-    bsdf = nt.nodes['Principled BSDF']
-    bsdf.inputs['Roughness'].default_value = 0.46
-    attr = nt.nodes.new('ShaderNodeAttribute')
-    attr.attribute_name = 'region'
-    sep = nt.nodes.new('ShaderNodeSeparateColor')
-    ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.interpolation = 'CONSTANT'
-    els = ramp.color_ramp.elements
-    n = len(REGIONS)
-    while len(els) < n:
-        els.new(0.5)
-    for i, reg in enumerate(REGIONS):
-        els[i].position = i / n
-        els[i].color = C.lin(colors.get(reg, '#888888'))
-    nt.links.new(attr.outputs['Color'], sep.inputs['Color'])
-    nt.links.new(sep.outputs['Red'], ramp.inputs['Fac'])
-    nt.links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
+    N, L = nt.nodes, nt.links
+    bsdf = N['Principled BSDF']
+
+    def math_(op, *args):
+        n = N.new('ShaderNodeMath')
+        n.operation = op
+        for i, a in enumerate(args):
+            if isinstance(a, (int, float)):
+                n.inputs[i].default_value = a
+            else:
+                L.new(a, n.inputs[i])
+        return n.outputs[0]
+
+    def ramp(fac, values):
+        n = N.new('ShaderNodeValToRGB')
+        n.color_ramp.interpolation = 'CONSTANT'
+        e = n.color_ramp.elements
+        while len(e) < len(values):
+            e.new(.5)
+        for i, v in enumerate(values):
+            e[i].position = i / 16
+            e[i].color = v if isinstance(v, (tuple, list)) else (v, v, v, 1)
+        L.new(fac, n.inputs['Fac'])
+        return n.outputs['Color']
+
+    attr = N.new('ShaderNodeAttribute')
+    attr.attribute_name = 'code'
+    sep = N.new('ShaderNodeSeparateColor')
+    L.new(attr.outputs['Color'], sep.inputs['Color'])
+    code = math_('ROUND', math_('MULTIPLY', sep.outputs['Red'], 255.0))
+    region = math_('FLOOR', math_('DIVIDE', code, 16.0))
+    stuff = math_('SUBTRACT', code, math_('MULTIPLY', region, 16.0))
+    r16, s16 = math_('DIVIDE', math_('ADD', region, .5), 16.0), math_('DIVIDE', math_('ADD', stuff, .5), 16.0)
+    base = ramp(r16, [C.lin(colors.get(r, '#888888')) for r in REGIONS])
+    tint = sep.outputs['Blue']
+    if colors.get('pattern'):           # stripes, or a band across the chest, in a second colour (cast-material.js has the same)
+        rest = N.new('ShaderNodeAttribute')
+        rest.attribute_name = 'rest'
+        z = rest.outputs['Fac']
+        near = lambda at, w: math_('LESS_THAN', math_('ABSOLUTE', math_('SUBTRACT', z, at)), w)
+        if colors['pattern'] == 'stripes':
+            on = math_('LESS_THAN', math_('ABSOLUTE', math_('SUBTRACT', math_('FRACT', math_('DIVIDE', z, .046)), .5)), .17)
+            on = math_('MULTIPLY', on, near(.7525, .1525))
+        else:
+            on = math_('MAXIMUM', near(.800, .020), math_('MAXIMUM', near(.838, .0055), near(.762, .0055)))
+        on = math_('MULTIPLY', on, math_('COMPARE', region, 3.0, .1))
+        mx = N.new('ShaderNodeMix')
+        mx.data_type = 'RGBA'
+        L.new(on, mx.inputs[0])
+        L.new(base, mx.inputs[6])
+        mx.inputs[7].default_value = C.lin(colors['second'])
+        base = mx.outputs[2]
+
+    def mix(fac, a, b, blend='MIX'):
+        n = N.new('ShaderNodeMix')
+        n.data_type, n.blend_type = 'RGBA', blend
+        for sock, v in ((n.inputs[0], fac), (n.inputs[6], a), (n.inputs[7], b)):
+            if isinstance(v, (int, float, tuple, list)):
+                sock.default_value = v
+            else:
+                L.new(v, sock)
+        return n.outputs[2]
+    is_ = lambda i: math_('COMPARE', region, float(i), .1)
+    # Blush on skin, the iris lighter below, a paler tongue.
+    base = mix(math_('MULTIPLY', math_('MULTIPLY', tint, is_(2)), .75), base, mix(1.0, base, (1.0, .50, .46, 1), 'MULTIPLY'))
+    lum = N.new('ShaderNodeCombineColor')
+    for i in range(3):
+        L.new(math_('MULTIPLY', tint, 2.0), lum.inputs[i])
+    base = mix(is_(0), base, mix(1.0, base, lum.outputs[0], 'MULTIPLY'))
+    base = mix(math_('MULTIPLY', tint, is_(8)), base, C.lin('#d9776c'))
+    shade = N.new('ShaderNodeTexImage')
+    shade.image = _image('shade.png')
+    base = mix(1.0, base, shade.outputs['Color'], 'MULTIPLY')
+    L.new(base, bsdf.inputs['Base Color'])
+    L.new(ramp(s16, [v[0] for v in STUFF.values()]), bsdf.inputs['Roughness'])
+    L.new(math_('COMPARE', stuff, float(list(STUFF).index('metal')), .1), bsdf.inputs['Metallic'])
+    glow = math_('COMPARE', stuff, float(list(STUFF).index('glow')), .1)
+    L.new(mix(is_(1), C.lin('#9fc4ff'), (1, 1, 1, 1)), bsdf.inputs['Emission Color'])
+    L.new(math_('MULTIPLY', glow, .8), bsdf.inputs['Emission Strength'])
+    nor = N.new('ShaderNodeTexImage')
+    nor.image = _image('normal.png')
+    ns = N.new('ShaderNodeSeparateColor')
+    nc = N.new('ShaderNodeCombineColor')
+    L.new(nor.outputs['Color'], ns.inputs[0])
+    L.new(ns.outputs[0], nc.inputs[0])
+    L.new(math_('SUBTRACT', 1.0, ns.outputs[1]), nc.inputs[1])       # (the page's v runs down)
+    L.new(ns.outputs[2], nc.inputs[2])
+    nm = N.new('ShaderNodeNormalMap')
+    nm.uv_map = 'UVMap'
+    L.new(nc.outputs[0], nm.inputs['Color'])
+    # The weave, by what the cloth is.
+    at = N.new('ShaderNodeUVMap')
+    at.uv_map = 'UVMap'
+    height = None
+    for i, (_, w, size) in enumerate(STUFF.values()):
+        if not w:
+            continue
+        mp = N.new('ShaderNodeMapping')
+        k = float(folk()['metres']) / size
+        mp.inputs['Scale'].default_value = (k, k, k)
+        t = N.new('ShaderNodeTexImage')
+        t.image = _image('weave_' + w)
+        L.new(at.outputs[0], mp.inputs[0])
+        L.new(mp.outputs[0], t.inputs[0])
+        h = math_('MULTIPLY', math_('MULTIPLY', t.outputs[0], size * {'knit': .060, 'plain': .030, 'twill': .024, 'fleece': .045, 'grain': .007, 'bead': .005}[w]), math_('COMPARE', stuff, float(i), .1))
+        height = h if height is None else math_('ADD', height, h)
+    bp = N.new('ShaderNodeBump')
+    bp.inputs['Distance'].default_value = 1.0
+    L.new(height, bp.inputs['Height'])
+    L.new(nm.outputs[0], bp.inputs['Normal'])
+    L.new(bp.outputs[0], bsdf.inputs['Normal'])
     return m
 
 
-DEFAULT_OUTFIT = {'eyes': '#2a1c14', 'white': '#f3efe8', 'skin': C.MAT['skin_a'], 'top': C.MAT['fabric_b'],
+DEFAULT_OUTFIT = {'eyes': '#5b3620', 'white': '#f3efe8', 'skin': C.MAT['skin_a'], 'top': C.MAT['fabric_b'],
                   'bottom': '#2d3340', 'shoes': '#1b1b1e', 'sole': '#d9d4cb', 'hair': C.MAT['hair'],
-                  'mouth': '#7a3b36', 'accent': C.AMBER, 'lens': '#15171b', 'belt': '#2e2622'}
+                  'mouth': '#6b2a27', 'accent': C.AMBER, 'lens': '#15171b', 'belt': '#2e2622'}
 
 
 # ---------------------------------------------------------------- figures in a scene (stills only)
@@ -1257,56 +829,40 @@ def spawn(col, body, outfit, loc, face_deg, clip_name, phase, name, hair='short'
     starting from exactly this pose."""
     src_rig = _cached('rig', lambda: build_rig(col, 'rig_src'))
     body, _, extra = body.partition('+')
-    variant = body.split('_')[1]
-    vest = extra == 'vest'
-
-    def make_body():
-        b = build_body(variant, col, vest=vest)
-        bind(b, src_rig)
-        return b
-
-    src_body = _cached(body + ('+vest' if vest else ''), make_body)
+    # A hand closes round what it holds.
+    on = attachments()
+    shut = {on[a][-1] for a in attach if a in gripped()}
+    hands = [2 if 'L' in shut else 1, 4 if 'R' in shut else 3] + ([] if extra == 'vest' else [5])
+    names = [body] + ([f"vest_{body.split('_')[1]}"] if extra == 'vest' else [])
     rig = src_rig.copy()
     rig.data = src_rig.data.copy()
     rig.animation_data_clear()
     C.link(rig, col)
-    b = src_body.copy()
-    b.data = src_body.data.copy()
-    C.link(b, col)
-    b.modifiers['rig'].object = rig
-    b.hide_render = b.hide_viewport = False
     rig.hide_render = rig.hide_viewport = False
     mat = palette_material(f'{name}_mat', outfit)
-    b.data.materials.clear()
-    b.data.materials.append(mat)
-    b.parent = rig
-    # Rigid pieces follow their bone: parented to it, keeping their rest place.
-    pieces = []
-    if hair:
-        pieces.append(_cached(f'hair_{hair}', lambda: build_hair(hair, col)))
-    if attach:
-        if 'attach' not in _CACHE:
-            for o in build_attachments(col):
-                o.hide_render = o.hide_viewport = True
-                _CACHE[f'att_{o.name}'] = o
-            _CACHE['attach'] = True
-        pieces += [_CACHE[f'att_{a}'] for a in attach if f'att_{a}' in _CACHE]
-    bpy.context.view_layer.update()
-    for src in pieces:
-        o = src.copy()
-        o.data = src.data.copy()
-        C.link(o, col)
-        o.hide_render = o.hide_viewport = False
-        o.data.materials.clear()
+
+    def put(n, **kw):
+        o = piece(n, col, **kw)
         o.data.materials.append(mat)
-        bone = src['attach']
+        o['role'] = 'fig'
+        return o
+    worn = []
+    for n in names:
+        b = bind(put(n, hands=hands), rig)
+        b.parent = rig
+        worn.append(b)
+    # Rigid pieces follow their bone: parented to it, keeping their rest place.
+    bpy.context.view_layer.update()
+    for n in ([f'hair_{hair}'] if hair else []) + [a for a in attach if a in on]:
+        o = put(n, bones=False)
+        bone = on.get(n, 'head')
         rest = rig.matrix_world @ rig.data.bones[bone].matrix_local
         o.parent = rig
         o.parent_type = 'BONE'
         o.parent_bone = bone
         # A bone parent sits at the bone's tail: undo that to keep the piece put.
         o.matrix_parent_inverse = (rest @ Matrix.Translation((0, rig.data.bones[bone].length, 0))).inverted()
-        o['role'] = 'fig'
+    b = worn[0]
     rig.location = (loc[0], loc[1], 0.0)
     rig.rotation_euler = (0.0, 0.0, math.radians(face_deg))
     pose(rig, clip_name, phase)

@@ -1,0 +1,257 @@
+{
+  "about": "What the models' surfaces are finished in, as the page shows it (src/three/finish.js). `finishes`: plain colours, in this order, which is the number a surface carries (kit/finish.py says which material has which). scan: a CC0 material in assets.json whose relief and tone it has; size: metres to one repeat of it (larger than life: this is a model, seen from across a table); relief and tone: how much of either shows; rough; shine: of the full reflection a varnished surface gives. `tiles`: the photo textures, whose own relief goes with the photo; their roughness is the material's. Changing a number here needs no new light: node scripts/build-3d.mjs <id> --stages pack --force.",
+  "px": 192,
+  "finishes": {
+    "none": {},
+    "matt": {
+      "rough": 0.9,
+      "shine": 0.25
+    },
+    "lacquer": {
+      "rough": 0.16,
+      "shine": 1
+    },
+    "enamel": {
+      "scan": "PaintedMetal002",
+      "size": 1.7,
+      "relief": 0.04,
+      "tone": 0.09,
+      "rough": 0.3,
+      "shine": 1
+    },
+    "worn": {
+      "scan": "PaintedMetal002",
+      "size": 0.95,
+      "relief": 0.18,
+      "tone": 0.45,
+      "rough": 0.36,
+      "shine": 1
+    },
+    "powder": {
+      "scan": "Metal027",
+      "size": 0.5,
+      "relief": 0.05,
+      "tone": 0.1,
+      "rough": 0.42,
+      "shine": 1
+    },
+    "brushed": {
+      "scan": "Metal009",
+      "size": 0.5,
+      "relief": 0.1,
+      "tone": 0.25,
+      "rough": 0.32,
+      "shine": 1
+    },
+    "galvanised": {
+      "scan": "Metal037",
+      "size": 0.55,
+      "relief": 0.08,
+      "tone": 0.45,
+      "rough": 0.38,
+      "shine": 1
+    },
+    "plastic": {
+      "scan": "Plastic012A",
+      "size": 0.4,
+      "relief": 0.05,
+      "tone": 0.04,
+      "rough": 0.34,
+      "shine": 0.9
+    },
+    "rubber": {
+      "scan": "Rubber004",
+      "size": 0.5,
+      "relief": 0.12,
+      "tone": 0.18,
+      "rough": 0.66,
+      "shine": 0.6
+    },
+    "card": {
+      "scan": "Cardboard004",
+      "size": 0.32,
+      "relief": 0.16,
+      "tone": 0.3,
+      "rough": 0.85,
+      "shine": 0.3
+    },
+    "kraft": {
+      "scan": "Paper005",
+      "size": 0.55,
+      "relief": 0.4,
+      "tone": 0.35,
+      "rough": 0.8,
+      "shine": 0.35
+    },
+    "linen": {
+      "scan": "Fabric036",
+      "size": 0.35,
+      "relief": 0.25,
+      "tone": 0.4,
+      "rough": 0.95,
+      "shine": 0.2
+    },
+    "jersey": {
+      "scan": "Fabric031",
+      "size": 0.3,
+      "relief": 0.25,
+      "tone": 0.35,
+      "rough": 0.95,
+      "shine": 0.2
+    },
+    "timber": {
+      "scan": "Wood049",
+      "size": 0.8,
+      "relief": 0.22,
+      "tone": 0.75,
+      "rough": 0.72,
+      "shine": 0.45
+    },
+    "block": {
+      "scan": "Concrete024",
+      "size": 0.7,
+      "relief": 0.35,
+      "tone": 0.5,
+      "rough": 0.95,
+      "shine": 0.2
+    },
+    "soil": {
+      "scan": "Concrete024",
+      "size": 0.3,
+      "relief": 0.9,
+      "tone": 1.2,
+      "rough": 1,
+      "shine": 0.1
+    },
+    "leather": {
+      "scan": "Leather028",
+      "size": 0.3,
+      "relief": 0.22,
+      "tone": 0.4,
+      "rough": 0.52,
+      "shine": 0.8
+    },
+    "clay": {
+      "scan": "Clay002",
+      "size": 0.5,
+      "relief": 0.2,
+      "tone": 0.4,
+      "rough": 0.8,
+      "shine": 0.35
+    },
+    "leaf": {
+      "scan": "Leather028",
+      "size": 0.5,
+      "relief": 0.12,
+      "tone": 0.25,
+      "rough": 0.36,
+      "shine": 0.9
+    }
+  },
+  "tiles": {
+    "herringbone_parquet": {
+      "relief": 0.1,
+      "shine": 1
+    },
+    "wood_floor": {
+      "relief": 0.14,
+      "shine": 0.8
+    },
+    "terrazzo_tiles": {
+      "relief": 0.05,
+      "shine": 0.9
+    },
+    "white_plaster_02": {
+      "relief": 0.16,
+      "shine": 0.2
+    },
+    "plastered_wall_03": {
+      "relief": 0.14,
+      "shine": 0.25
+    },
+    "painted_plaster_wall": {
+      "relief": 0.14,
+      "shine": 0.3
+    },
+    "marble_01": {
+      "relief": 0,
+      "shine": 1
+    },
+    "oak_veneer_01": {
+      "relief": 0.1,
+      "shine": 0.8
+    },
+    "black_walnut_veneer_01": {
+      "relief": 0.08,
+      "shine": 0.9
+    },
+    "cotton_jersey": {
+      "relief": 0.25,
+      "shine": 0.15
+    },
+    "denim_fabric_04": {
+      "relief": 0.3,
+      "shine": 0.15
+    },
+    "rough_linen": {
+      "relief": 0.3,
+      "shine": 0.15
+    },
+    "wool_boucle": {
+      "relief": 0.3,
+      "shine": 0.1
+    },
+    "knitted_fleece": {
+      "relief": 0.5,
+      "shine": 0.1
+    },
+    "smooth_concrete_floor": {
+      "relief": 0.18,
+      "shine": 0.35
+    },
+    "concrete_wall_008": {
+      "relief": 0.25,
+      "shine": 0.3
+    },
+    "concrete_pavement": {
+      "relief": 0.5,
+      "shine": 0.35
+    },
+    "patterned_paving_02": {
+      "relief": 0.5,
+      "shine": 0.35
+    },
+    "asphalt_02": {
+      "relief": 0.35,
+      "shine": 0.3
+    },
+    "gravelly_sand": {
+      "relief": 0.5,
+      "shine": 0.1
+    },
+    "red_brick_03": {
+      "relief": 0.6,
+      "shine": 0.2
+    },
+    "rubber_tiles": {
+      "relief": 0.4,
+      "shine": 0.5
+    },
+    "plywood": {
+      "relief": 0.2,
+      "shine": 0.35
+    },
+    "corrugated_iron": {
+      "relief": 0.9,
+      "shine": 0.8
+    },
+    "box_profile_metal_sheet": {
+      "relief": 1.1,
+      "shine": 0.9
+    },
+    "rusty_metal_02": {
+      "relief": 0.35,
+      "shine": 0.3
+    }
+  }
+}

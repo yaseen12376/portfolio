@@ -3,6 +3,7 @@
  *
  *   node scripts/build-3d.mjs [ids...] [--stages light,env,export,still] [--force] [--samples N]
  *   node scripts/build-3d.mjs <id> --stages nav --force   (the floor plan and spots only)
+ *   node scripts/build-3d.mjs <id> --stages pack --force  (no Blender: what it made, packed again)
  *   node scripts/build-3d.mjs people          # the shared cast (people.glb)
  *
  * For each scene id (scripts/blender/scenes/<id>.py):
@@ -18,17 +19,21 @@
  *      public/3d/<id>/manifest.json with sizes, counts and a content hash the
  *      page appends to every URL (Vercel caches /3d/ for a week).
  */
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 
 import sharp from 'sharp';
 
 // Running Blender, hashing inputs and the glTF steps are shared with
 // scripts/build-pieces.mjs.
 import { blender, hashFiles } from './lib/blender.mjs';
+import { dropOldPacks, finishPack, reliefPack } from './lib/finish.mjs';
 import { optimise, stats, validate } from './lib/gltf.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,8 +44,8 @@ const STAGES = ['light', 'env', 'export', 'still'];
 // Budgets (see the plan): per scene. The desktop download (geometry, the
 // lightmap, the photo tiles, the environment) is capped as a whole at 3.5 MB;
 // the lightmap's own line is there to catch a runaway bake, not to squeeze a
-// clean one.
-const BUDGET = { glbKB: 1500, glbWarnKB: 1100, triangles: 200_000, drawCalls: 120, lightmapKB: 1300, albedoKB: 1500, totalKB: 3500 };
+// clean one. The geometry is counted as the server sends it: brotli, about half.
+const BUDGET = { glbKB: 820, glbWarnKB: 700, triangles: 200_000, drawCalls: 120, lightmapKB: 1300, albedoKB: 1500, totalKB: 3500 };
 
 // ---------------------------------------------------------------- args
 
@@ -77,6 +82,7 @@ async function hashInputs(id) {
   const files = [
     'scripts/blender/common.py',
     'scripts/blender/bake_scene.py',
+    'scripts/blender/finishes.json',
     ...(await readdir(join(ROOT, 'scripts/blender/kit'))).filter((f) => f.endsWith('.py')).map((f) => `scripts/blender/kit/${f}`),
     `scripts/blender/scenes/${id}.py`,
   ];
@@ -193,6 +199,13 @@ async function buildScene(id) {
     tilesBytes += (await stat(out)).size;
     scene.materials[name] = { ...m, map: `/3d/_shared/tiles/${file}` };
   }
+  // What its surfaces are finished in, and the relief under its photos (scripts/blender/finishes.json).
+  if (scene.materials && Object.keys(scene.materials).length) {
+    const finish = await finishPack(ROOT);
+    const relief = await reliefPack(ROOT, scene.materials, join(dst, 'relief.webp'));
+    scene.finish = { ...finish.entry, ...(relief ? { relief: relief.entry } : {}) };
+    tilesBytes += finish.bytes + (relief?.bytes ?? 0);
+  }
   if (scene.albedo && existsSync(join(src, 'albedo.png'))) {
     // The set's colour atlas: full size on desktop, 2k for phones.
     await sharp(join(src, 'albedo.png')).webp({ quality: 86, effort: 6, smartSubsample: true }).toFile(join(dst, 'albedo.webp'));
@@ -211,26 +224,27 @@ async function buildScene(id) {
   const val = await validate(join(dst, 'scene.glb'));
   const sizes = {};
   for (const f of await readdir(dst)) sizes[f] = (await stat(join(dst, f))).size;
-  const glbKB = sizes['scene.glb'] / 1024;
+  const glbKB = brotliCompressSync(await readFile(join(dst, 'scene.glb')), { params: { [zlib.BROTLI_PARAM_QUALITY]: 5 } }).length / 1024;
   const lmKB = sizes['lightmap.webp'] / 1024;
   const problems = [];
   if (val.errors) problems.push(`gltf-validator: ${val.errors} errors ${JSON.stringify(val.first)}`);
-  if (glbKB > BUDGET.glbKB) problems.push(`scene.glb ${glbKB.toFixed(0)} KB > ${BUDGET.glbKB}`);
+  if (glbKB > BUDGET.glbKB) problems.push(`scene.glb ${glbKB.toFixed(0)} KB (as sent) > ${BUDGET.glbKB}`);
   if (st.triangles > BUDGET.triangles) problems.push(`${st.triangles} triangles > ${BUDGET.triangles}`);
   if (st.drawCalls > BUDGET.drawCalls) problems.push(`${st.drawCalls} draw calls > ${BUDGET.drawCalls}`);
   if (lmKB > BUDGET.lightmapKB) problems.push(`lightmap ${lmKB.toFixed(0)} KB > ${BUDGET.lightmapKB}`);
   const abKB = (sizes['albedo.webp'] ?? 0) / 1024;
   if (abKB > BUDGET.albedoKB) problems.push(`albedo ${abKB.toFixed(0)} KB > ${BUDGET.albedoKB}`);
-  const desktopKB = (['scene.glb', 'lightmap.webp', 'albedo.webp', 'env.webp'].reduce((n, f) => n + (sizes[f] ?? 0), 0) + tilesBytes) / 1024;
+  const desktopKB = glbKB + (['lightmap.webp', 'albedo.webp', 'env.webp'].reduce((n, f) => n + (sizes[f] ?? 0), 0) + tilesBytes) / 1024;
   if (desktopKB > BUDGET.totalKB) problems.push(`desktop download ${desktopKB.toFixed(0)} KB > ${BUDGET.totalKB}`);
 
   const manifest = { id, hash, ...st, validator: { errors: val.errors, warnings: val.warnings }, sizes, posters: postersMade };
   await writeFile(join(dst, 'scene.json'), JSON.stringify({ ...scene, hash }));
   await writeFile(join(dst, 'manifest.json'), JSON.stringify(manifest, null, 1));
   await writeFile(hashFile, hash);
+  await dropOldPacks(ROOT);
 
-  const warn = glbKB > BUDGET.glbWarnKB ? ' (over the 1.1 MB target)' : '';
-  console.log(`${id}: ${glbKB.toFixed(0)} KB glb${warn}, ${st.triangles} tris, ${st.drawCalls} draws, lightmap ${lmKB.toFixed(0)} KB${abKB ? `, albedo ${abKB.toFixed(0)} KB` : ''}, validator ${val.errors} errors / ${val.warnings} warnings`);
+  const warn = glbKB > BUDGET.glbWarnKB ? ` (over the ${BUDGET.glbWarnKB} KB target)` : '';
+  console.log(`${id}: ${glbKB.toFixed(0)} KB glb as sent${warn}, ${st.triangles} tris, ${st.drawCalls} draws, lightmap ${lmKB.toFixed(0)} KB${abKB ? `, albedo ${abKB.toFixed(0)} KB` : ''}, validator ${val.errors} errors / ${val.warnings} warnings`);
   if (problems.length) {
     console.log(`${id}: OVER BUDGET OR INVALID\n  - ${problems.join('\n  - ')}`);
     process.exitCode = 1;
@@ -238,18 +252,42 @@ async function buildScene(id) {
   return manifest;
 }
 
+/** The cast's shapes and its two pictures (scripts/blender/folk), made again if anything they come from has changed. */
+async function buildFolk() {
+  const files = (await readdir(join(ROOT, 'scripts/blender/folk'))).filter((f) => f.endsWith('.py')).map((f) => `scripts/blender/folk/${f}`);
+  const hash = await hashFiles(files);
+  const mark = join(BUILD, '_shared', 'folk', '.hash');
+  if (!flag('force') && existsSync(mark) && (await readFile(mark, 'utf8')) === hash) return;
+  await promisify(execFile)('python', [join(ROOT, 'scripts/blender/folk/build.py')], { cwd: ROOT, maxBuffer: 1 << 26 });
+  await writeFile(mark, hash);
+}
+
 async function buildPeople() {
   console.log('people: building');
-  const t = await blender('scripts/blender/people_build.py', flag('preview') ? ['--preview'] : [], 'people');
+  // (--stages pack: no Blender, what it made is packed again.)
+  const again = stages.length === 1 && stages[0] === 'pack';
+  if (!again) await buildFolk();
+  const t = again ? 0 : await blender('scripts/blender/people_build.py', flag('preview') ? ['--preview'] : [], 'people');
   console.log(`  blender ${t}s`);
   const dst = join(PUBLIC, '_shared');
   await mkdir(dst, { recursive: true });
   // A figure is under 1.5 m: 12-bit positions are still 0.4 mm apart.
-  const doc = await optimise(join(BUILD, '_shared', 'people.glb'), join(dst, 'people.glb'), { animations: true, quantize: { quantizePosition: 12 } });
-  await copyFile(join(BUILD, '_shared', 'people.json'), join(dst, 'people.json'));
+  const doc = await optimise(join(BUILD, '_shared', 'people.glb'), join(dst, 'people.glb'), { animations: true, level: 'high', quantize: { quantizePosition: 12, quantizeTexcoord: 13 } });
+  const folk = join(BUILD, '_shared', 'folk');
+  await sharp(join(folk, 'normal.png')).webp({ quality: 46, effort: 6, smartSubsample: true }).toFile(join(dst, 'people-normal.webp'));
+  await sharp(join(folk, 'shade.png')).resize(1024, 1024).webp({ quality: 74, effort: 6 }).toFile(join(dst, 'people-shade.webp'));
+  // (One hash for the three files, which the page asks for them with: a browser keeps what it has.)
+  const h = createHash('sha1');
+  const kb = {};
+  for (const f of ['people.glb', 'people-normal.webp', 'people-shade.webp']) {
+    const bytes = await readFile(join(dst, f));
+    h.update(bytes);
+    kb[f] = Math.round(bytes.length / 1024);
+  }
+  const meta = JSON.parse(await readFile(join(BUILD, '_shared', 'people.json'), 'utf8'));
+  await writeFile(join(dst, 'people.json'), JSON.stringify({ ...meta, hash: h.digest('hex').slice(0, 10) }));
   const val = await validate(join(dst, 'people.glb'));
-  const kb = (await stat(join(dst, 'people.glb'))).size / 1024;
-  console.log(`people: ${kb.toFixed(0)} KB, ${stats(doc).animations} clips, validator ${val.errors} errors / ${val.warnings} warnings`);
+  console.log(`people: ${JSON.stringify(kb)} KB, ${stats(doc).animations} clips, validator ${val.errors} errors / ${val.warnings} warnings`);
   if (val.errors) process.exitCode = 1;
 }
 

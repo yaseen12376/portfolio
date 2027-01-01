@@ -1031,7 +1031,7 @@ export class Crowd {
       // arms' reach, or someone close enough to turn the shoulders for (not
       // with a carton held in both hands: that walk keeps them where they are).
       a.tuck = 0;
-      if (t.go && a.vel.lengthSq() > 0.01 && a.walkClip !== 'carry') {
+      if (t.go && a.vel.lengthSq() > 0.01 && (a.walkClip ?? 'walk') === 'walk') {
         // Here, and a quarter-metre on (the arm swings forward round a corner).
         const v = a.vel.length();
         const room = Math.min(this.grid.clearAt(a.pos.x, a.pos.y), this.grid.clearAt(a.pos.x + (a.vel.x / v) * 0.25, a.pos.y + (a.vel.y / v) * 0.25)) - a.radius;
@@ -1472,11 +1472,13 @@ export class Crowd {
     f.twist?.(a.twist ?? 0);
     f.tuck?.(a.tuck ?? 0);
 
-    let clip = t.act ?? 'idle';
+    // (And with a broom, so does someone who stands or waves: `restClip`, `waveClip`.)
+    const rest = a.restClip ?? 'idle';
+    let clip = t.act && t.act !== 'idle' ? t.act : rest;
     // Someone carrying a carton walks with it held: their own walk clip.
     const walk = a.walkClip ?? 'walk';
-    if (t.go) clip = speed > 0.06 ? walk : 'idle';
-    if (a.greets) clip = a.greets.wave ?? (a.walkClip === 'carry' ? a.clip : 'idle');
+    if (t.go) clip = speed > 0.06 ? walk : rest;
+    if (a.greets) clip = (a.greets.wave && (a.waveClip ?? a.greets.wave)) ?? (a.walkClip === 'carry' ? a.clip : rest);
     if (clip !== a.clip) {
       f.play(clip, clip === walk || a.clip === walk ? 0.25 : 0.4);
       a.clip = clip;

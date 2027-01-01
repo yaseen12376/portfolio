@@ -5,7 +5,8 @@
  *
  *  - The set (everything that never moves) is UNLIT here: its material colour
  *    times the light Cycles baked for it (the lightmap, on UV 1). Colour edges
- *    stay sharp; the light is exactly Cycles'.
+ *    stay sharp; the light is exactly Cycles'. What it is made of (its relief,
+ *    its wear, its gloss) goes over that: finish.js.
  *  - Metals, glass, props and moving pieces are lit live, physically: the
  *    scene's own baked panorama for ambient light and reflections, plus the key
  *    light at the angle Blender used. Their crevices carry baked AO (vertex
@@ -41,6 +42,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+import { loadPack, makeFinish } from './finish.js';
 import { breathe, turn } from './pace.js';
 import { insideSize } from './piece-glass.js';
 import { addWalnut } from './walnut.js';
@@ -234,6 +236,11 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // A piece's own maps (Mission Builder's dust: its grain and its patches),
   // grey data on the piece's own coordinates (row 0 at the bottom, as Blender reads it).
   const ownMaps = Object.entries(pc?.dust?.maps ?? {});
+  // The relief and finish of its surfaces (finish.js): the sheet every model shares, and its own photos'.
+  const fin = pc ? null : data.finish;
+  const pack = (file, o) => loadPack(file, { px: o.px, rows: o.rows, anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()), signal });
+  const packs = Promise.all([fin ? pack(fin.file, fin) : null, fin?.relief ? pack(`${base}${fin.relief.file}${v}`, fin.relief) : null]);
+  packs.catch(() => {}); // (awaited below)
   const [gltf, lightmap, envTex, hallTex, albedo, modelColor, modelOrm, modelEmit, gloss, ...rest] = await Promise.all([
     loadModel(`${base}scene.glb${v}`, signal),
     texture(`${base}${lightmapFile}${v}`, true),
@@ -249,6 +256,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   ]);
   const tileTex = rest.slice(0, tileNames.length);
   const maps = Object.fromEntries(ownMaps.map(([k], i) => [k, rest[tileNames.length + i]]));
+  const [finishPack, reliefPack] = await packs;
   if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
 
   const scene = new Scene();
@@ -278,7 +286,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   const root = gltf.scene;
   const byName = new Map();
   const anchors = new Map();
-  const disposables = new Set([lightmap, envRT, hallRT, albedo, modelColor, modelOrm, modelEmit, gloss, ...tileTex, ...Object.values(maps)]);
+  const disposables = new Set([lightmap, envRT, hallRT, albedo, modelColor, modelOrm, modelEmit, gloss, finishPack, reliefPack, ...tileTex, ...Object.values(maps)]);
   // Every diffuse surface of the set shares one material in the atlas era.
   let bakedMat = null;
   // A piece's model: colour, and occlusion (R), roughness (G) and metalness
@@ -405,6 +413,12 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
     return light;
   });
   const key = lights[0];
+  if (finishPack) {
+    const finish = makeFinish(fin, { pack: finishPack, relief: reliefPack, env: envMap, envScale, lights, gleams: !small });
+    for (const [name, m] of tiled) if (data.materials[name].relief) finish.set(m, data.materials[name].relief);
+    if (flatMat) finish.set(flatMat);
+    root.traverse((o) => o.isMesh && [o.material].flat().forEach((m) => m !== flatMat && finish.live(m)));
+  }
   let catcher = null;
   if (shadows && key && pc) {
     roomShadow(key, pc.room, shadows);
@@ -436,7 +450,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
 
   // What a slot hands to the graphics card before the first picture (textures.js). A piece's
   // own maps are left out: small, and not set up yet (piece-dust.js).
-  const pictures = [lightmap, albedo, modelColor, modelOrm, modelEmit, gloss, ...tileTex].filter(Boolean);
+  const pictures = [lightmap, albedo, modelColor, modelOrm, modelEmit, gloss, finishPack, reliefPack, ...tileTex].filter(Boolean);
 
   return { scene, root, data, byName, anchors, envMap, reflectInside, key, animations: gltf.animations ?? [], maps, pictures, dispose };
 }

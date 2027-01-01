@@ -7,6 +7,8 @@
  *                 of him moves towards the next one (anim/flow.py). So the four
  *                 cells around a look are each moved to it, and then mixed: no
  *                 steps, and nothing seen double;
+ *   his hand      where it rests on his chin (pack_arm.py): one picture of his
+ *                 forearm over that, moved and never mixed, so that it glides;
  *   a clip        over that, while he waves or his glasses slip;
  *   seen          what is drawn by then, as a detector has it (hero-detector.js): he
  *                 tinted, with a line round him, and what he stands on grey.
@@ -43,6 +45,9 @@ uniform vec4 at[4]; // which cell, how much of it, and how far the look is from 
 uniform vec4 eyes; // where the lids go in the crop
 uniform vec3 size; // the crop in pixels, and the most a map can say
 uniform bool blink;
+uniform sampler2D arm; // his forearm, where it is a picture of its own
+uniform vec4 armIn; // where that lies in the crop: left, top, right, bottom
+uniform vec4 armAt; // its map, how far it goes across and down, and whether there is one
 in vec2 v;
 out vec4 o;
 
@@ -74,6 +79,13 @@ ${each((i) => `  if (at[${i}].y > 0.0) {
     bool on = blink && all(greaterThan(e, vec2(0.0))) && all(lessThan(e, vec2(1.0)));
     o += at[${i}].y * (on ? sharp(lid[${i}], e, size.xy * (eyes.zw - eyes.xy)) : sharp(cell[${i}], p, size.xy));
   }`)}
+  if (armAt.w > 0.0) {
+    vec2 p = (v - moved(v - moved(v, armAt), armAt) - armIn.xy) / (armIn.zw - armIn.xy);
+    if (all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0)))) {
+      vec4 a = sharp(arm, p, size.xy * (armIn.zw - armIn.xy));
+      o = a + o * (1.0 - a.a);
+    }
+  }
 }`;
 
 // As far as the scan has come: what is him in a colour of its own, with a smooth line round it. The line is where the
@@ -159,6 +171,7 @@ export class Him {
     gl.uniform1iv(this.looks.u.cell, [0, 1, 2, 3]);
     gl.uniform1iv(this.looks.u.lid, [4, 5, 6, 7]);
     gl.uniform1i(this.looks.u.flow, 8);
+    gl.uniform1i(this.looks.u.arm, 9);
   }
 
   /** How high the picture is, in the units of info.width. */
@@ -222,7 +235,7 @@ export class Him {
   }
 
   /**
-   * base: the step's picture, or the parts of it that hold something. look: { place, x, y (-1..1), crops, lid } or null.
+   * base: the step's picture, or the parts of it that hold something. look: { place, x, y (-1..1), crops, lid, arm, hand } or null.
    * clip: { pic, move, mix } or null. by, to: on the way from that picture to another (src/character/sheet.js), and nothing over it.
    */
   draw(base, look, clip, to = null, by = null) {
@@ -282,7 +295,7 @@ export class Him {
     this.quad();
   }
 
-  drawLook({ p, u }, { place, x, y, crops, lid }) {
+  drawLook({ p, u }, { place, x, y, crops, lid, arm, hand }) {
     const { gl, info, maps } = this;
     const { gx, gy, places } = info.look;
     const { move, eyes } = places[place];
@@ -313,6 +326,12 @@ export class Him {
     gl.uniform4f(u.eyes, (eyes[0] - move[0]) / move[2], (eyes[1] - move[1]) / move[3], (eyes[0] + eyes[2] - move[0]) / move[2], (eyes[1] + eyes[3] - move[1]) / move[3]);
     gl.uniform3f(u.size, move[2], move[3], this.flows[place].most);
     gl.uniform1i(u.blink, shut ? 1 : 0);
+    if (arm) {
+      const [l, t, w, h] = places[place].arm;
+      this.bind(9, arm);
+      gl.uniform4f(u.armIn, l / move[2], t / move[3], (l + w) / move[2], (t + h) / move[3]);
+      gl.uniform4f(u.armAt, gx * gy, hand.x, hand.y, 1);
+    } else gl.uniform4f(u.armAt, 0, 0, 0, 0);
     this.box({ u }, move);
     this.quad();
   }
@@ -337,6 +356,8 @@ export class Him {
         g.clearRect(...r);
         g.drawImage(pic, ...r);
       }
+      const { arm } = places[look.place];
+      if (look.arm) g.drawImage(look.arm, move[0] + arm[0], move[1] + arm[1], arm[2], arm[3]);
     }
     if (clip && clip.mix > 0.5) {
       g.clearRect(...clip.move);

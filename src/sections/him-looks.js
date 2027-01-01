@@ -16,6 +16,7 @@ const NOD = [[0, 1], [380, 2], [760, 1], [1050, 2], [1500, 3]]; // his lids as h
 export const between = (a, b) => a + Math.random() * (b - a);
 const CLIP_IN = 90; // ms from where he was looking into a clip
 const FOLLOW = 7.5; // how quickly he turns to you (a spring without a bounce, per second)
+const HAND = 9; // and his hand with his chin: a little after it
 const BACK = 18; // and back to the middle before he moves on
 const HURRY = 2; // the quicker for every step the scroll is ahead of him by then
 export const WAIT = 240; // ms the scroll waits for that at most
@@ -36,6 +37,9 @@ export class Looker {
     this.him = him;
     this.at = { x: 0, y: 0 };
     this.v = { x: 0, y: 0 };
+    this.hand = { x: 0, y: 0 }; // where the hand on his chin has come to
+    this.pull = { x: 0, y: 0 };
+    this.arms = {}; // place -> the picture of that hand, where it is one of its own
     this.came = -1e9;
     this.blink = -1e9;
     this.next = performance.now() + 1500;
@@ -87,12 +91,12 @@ export class Looker {
   }
 
   rest(t, soon, late) {
-    Object.assign(this, { act: null, asked: null, at: { x: 0, y: 0 }, v: { x: 0, y: 0 }, blink: -1e9, came: t, next: t + between(soon, late) });
+    Object.assign(this, { act: null, asked: null, at: { x: 0, y: 0 }, v: { x: 0, y: 0 }, hand: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, blink: -1e9, came: t, next: t + between(soon, late) });
   }
 
   /** Is he looking straight ahead, as the scroll's own picture has him? */
   get home() {
-    return !this.act && !this.asleep && Math.hypot(this.at.x, this.at.y) < 0.08 && performance.now() - this.blink > BLINKS;
+    return !this.act && !this.asleep && Math.hypot(this.at.x, this.at.y) < 0.08 && Math.hypot(this.hand.x, this.hand.y) < 0.08 && performance.now() - this.blink > BLINKS;
   }
 
   async load(k) {
@@ -101,7 +105,11 @@ export class Looker {
     const get = async (_, i) => {
       if (this.only(i)) list[i] = await this.pics.get('look', places[k].first + i + 1).catch(() => null);
     };
-    const [maps] = await Promise.all([readMaps(asset(`${this.dir}/look/flow_${k}.webp`), gx * gy, places[k].flow), ...list.map(get)]);
+    const { arm, flow } = places[k];
+    const hand = arm && fetch(asset(`${this.dir}/look/arm_${k}.webp`)).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then(picture);
+    // (without that hand he would have none: then he keeps still there)
+    const [maps, his] = await Promise.all([readMaps(asset(`${this.dir}/look/flow_${k}.webp`), gx * gy + (arm ? 1 : 0), flow), hand, ...list.map(get)]);
+    if (arm) this.arms[k] = his;
     this.him.map(k, maps);
     this.blobs[k] = list;
   }
@@ -163,30 +171,35 @@ export class Looker {
     if (!crops?.[(crops.length / this.info.look.lids) >> 1]) return {};
     if (this.asked && (this.home || now - this.asked.t > WAIT)) [this.act, this.asked] = [{ clip: this.asked.clip, t: now }, null];
     const clip = this.act && this.acting(now);
-    if (clip) return { clip, look: clip.mix < 1 ? { place: k, ...this.at, crops, lid: 0 } : null };
+    if (clip) return { clip, look: clip.mix < 1 ? { place: k, ...this.at, crops, arm: this.arms[k], hand: this.hand, lid: 0 } : null };
     const back = leaving || this.asked; // straight ahead again, and no new blink
     const nod = this.asleep && !leaving; // his head sinks a little
     const want = nod ? { x: this.at.x * 0.6, y: 0.62 } : (!back && now - this.came > 220 && to) || { x: 0, y: 0 };
     const far = Math.hypot(want.x - this.at.x, want.y - this.at.y);
     const w = back ? BACK + HURRY * behind : nod ? 1.1 : FOLLOW;
     const s = Math.min(ms, 50) / 1000;
-    const e = Math.exp(-w * s);
-    for (const a of ['x', 'y']) {
-      const d = this.at[a] - want[a];
-      const g = (this.v[a] + w * d) * s;
-      this.v[a] = (this.v[a] - w * g) * e;
-      this.at[a] = Math.max(-1, Math.min(1, want[a] + (d + g) * e));
-    }
+    const go = (at, v, to, how) => {
+      const e = Math.exp(-how * s);
+      for (const a of ['x', 'y']) {
+        const d = at[a] - to[a];
+        const g = (v[a] + how * d) * s;
+        v[a] = (v[a] - how * g) * e;
+        at[a] = Math.max(-1, Math.min(1, to[a] + (d + g) * e));
+      }
+    };
+    go(this.at, this.v, want, w);
+    go(this.hand, this.pull, this.at, Math.max(HAND, back ? 2 * w : 0));
     if (!back && (now > this.next || (far > 0.9 && now - this.blink > 1400 && this.next - now < 2600))) [this.blink, this.next] = [now, now + between(2600, 5200)];
     const b = (now - this.blink) / (this.tired === 1 && !back ? HEAVY : 1);
     const at = (list, u) => list.reduce((a, [t, l]) => (u >= t ? l : a), 0);
     const down = nod ? at(NOD, now - this.slept) : b > BLINKS ? 0 : at(BLINK, b);
-    return { look: { place: k, ...this.at, crops, lid: Math.round((down / 3) * (this.info.look.lids - 1)) } };
+    return { look: { place: k, ...this.at, crops, arm: this.arms[k], hand: this.hand, lid: Math.round((down / 3) * (this.info.look.lids - 1)) } };
   }
 
   dispose() {
     Object.values(this.crops).flat().forEach((c) => c?.close());
     Object.values(this.clips).forEach((c) => c.pics.forEach((p) => p?.close()));
-    this.crops = this.clips = this.blobs = {};
+    Object.values(this.arms).forEach((p) => p?.close());
+    this.crops = this.clips = this.blobs = this.arms = {};
   }
 }

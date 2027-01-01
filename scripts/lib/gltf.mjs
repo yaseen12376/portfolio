@@ -80,6 +80,34 @@ function simplifyMeshes(error) {
 }
 
 /**
+ * What moves stays itself. Two parts that look the same become one mesh, and
+ * instancing then draws both from one list: a gate's arm the page lifts by its
+ * name would be gone. A moving part with a twin gets a mesh of its own, down to
+ * its points: quantising scales a mesh's points and its nodes together, so
+ * points that two meshes share would be scaled twice.
+ */
+function apart() {
+  return (doc) => {
+    const nodes = doc.getRoot().listNodes().filter((n) => n.getMesh());
+    const users = new Map();
+    for (const n of nodes) users.set(n.getMesh(), (users.get(n.getMesh()) ?? 0) + 1);
+    for (const node of nodes) {
+      const mesh = node.getMesh();
+      if (node.getExtras().role !== 'dyn' || users.get(mesh) < 2) continue;
+      users.set(mesh, users.get(mesh) - 1);
+      const own = mesh.clone();
+      for (const prim of mesh.listPrimitives()) {
+        const copy = prim.clone();
+        for (const name of copy.listSemantics()) copy.setAttribute(name, copy.getAttribute(name).clone());
+        if (copy.getIndices()) copy.setIndices(copy.getIndices().clone());
+        own.removePrimitive(prim).addPrimitive(copy);
+      }
+      node.setMesh(own);
+    }
+  };
+}
+
+/**
  * @param {object} [o]
  * @param {boolean} [o.animations]  keep the clips (no instancing; resampled, static channels dropped)
  * @param {number} [o.simplify]     error bound for simplifyMeshes(), as a fraction of each mesh's radius
@@ -98,7 +126,7 @@ export async function optimise(src, dst, { animations = false, quantize = {}, si
   // tile the page draws (Blender exports them with identical defaults).
   const steps = [dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.MESH, PropertyType.TEXTURE] }), weld()];
   if (simplify) steps.push(simplifyMeshes(simplify));
-  if (!animations) steps.push(instance({ min: 2 }));
+  if (!animations) steps.push(apart(), instance({ min: 2 }));
   if (animations) steps.push(resample(), dropStaticChannels());
   steps.push(prune({ propertyTypes: ['accessor', 'material', 'texture', 'animation'], keepAttributes: true, keepLeaves: true }));
   // (Alpha survives: a grass card's cut-out is its colour map's alpha.)

@@ -46,7 +46,7 @@ import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import common as C  # noqa: E402
-from kit import geo, hall_light, nav as NAV, people as P, plinth as PL  # noqa: E402
+from kit import finish as FINISH, geo, hall_light, nav as NAV, people as P, plinth as PL  # noqa: E402
 
 LIGHT_SCALE = 5.0   # the lightmap stores light / 5 (p99.9 of the calibration bake is 5.25)
 GLOSS_SCALE = 2.0   # a piece's gloss map stores its light / 2
@@ -466,7 +466,8 @@ def merge_tiled(s, out):
     flat = bpy.data.materials.new('flat')
     flat.use_nodes = True
     groups, live, info = {}, [], {}
-    route = {}
+    route, rough = {}, {}
+    finishes, grain = [FINISH.of(m) for m in me.materials], FINISH.grain(me)
     for i, m in enumerate(me.materials):
         b = m and next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
         if b is not None and (b.inputs['Metallic'].default_value > 0.5 or b.inputs['Alpha'].default_value < 1):
@@ -480,6 +481,7 @@ def merge_tiled(s, out):
                 g.use_nodes = True
                 groups[k] = (g, m)
             route[i] = ('tiled', groups[k][0], list(m['tex_tint'])[:3])
+            rough[i] = b.inputs['Roughness'].default_value
         else:
             base = list(b.inputs['Base Color'].default_value[:3]) if b is not None else [0.8, 0.8, 0.8]
             route[i] = ('flat', flat, base)
@@ -493,6 +495,8 @@ def merge_tiled(s, out):
         if c is not None:
             for li in p.loop_indices:
                 rgba[li, :3] = c
+        # (In the alpha, what it is made of: kit/finish.py.)
+        rgba[p.loop_start:p.loop_start + p.loop_total, 3] = rough.get(p.material_index) or FINISH.alpha(finishes[p.material_index], int(grain[p.index])) if p.material_index < len(finishes) else 1
     col.data.foreach_set('color', rgba.ravel())
     me.materials.clear()
     for m in order:
@@ -749,7 +753,7 @@ def stage_env(S, out, samples):
     print('BAKED env')
 
 
-def bake_ao(sc, objs):
+def bake_ao(sc, objs, finish=False):
     """Each live-lit piece's own occlusion, into a colour attribute that
     travels with it (KPS method). Gentle: there is no bounce light on the page
     to lift the crevices, so full-strength AO reads as dirt."""
@@ -778,6 +782,8 @@ def bake_ao(sc, objs):
         buf = buf.reshape(-1, 4)
         buf[:, :3] = 0.5 + 0.5 * buf[:, :3]
         a.data.foreach_set('color', buf.ravel())
+        if finish:
+            FINISH.mark(me, a)
     for o, h in was.items():
         o.hide_render = h
     print('BAKED ao', len(by_data), 'meshes')
@@ -847,7 +853,7 @@ def stage_export(S, out):
     live = [o for o in objects('prop') + objects('dyn') if o.type == 'MESH' and not o.get('proto')]
     for o in live:
         o.hide_render = False
-    bake_ao(sc, live)
+    bake_ao(sc, live, finish=True)
     anchors = [o for o in bpy.data.objects if o.type == 'EMPTY' and o.get('anchor')]
     exported = [bpy.data.objects['set_all']] + live + anchors
     gltf(os.path.join(out, 'scene.glb'), exported)

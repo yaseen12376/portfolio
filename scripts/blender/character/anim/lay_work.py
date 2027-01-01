@@ -32,13 +32,28 @@ def whole(al):
     return al
 
 
+def shut(px):
+    """The store's passage is closed at its back since January 2027, and these pictures were taken while it was open: his leg showed through it, over whoever
+    walked there. What shows of his jeans goes: dark, and bluer than red; the arm he reaches down with is neither. px: a picture, BGRA 0..255, changed."""
+    b, r, al = px[..., 0].astype(int), px[..., 2].astype(int), px[..., 3]; low = np.arange(px.shape[0])[:, None] > 0.69 * px.shape[0]
+    k, l, s, _ = cv2.connectedComponentsWithStats((low & (al > 4) & (b >= r) & (px[..., :3].max(-1) < 112)).astype(np.uint8), connectivity=8)
+    jeans = np.isin(l, [i for i in range(1, k) if s[i, 4] > 8]); near = cv2.dilate(jeans.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    px[jeans | (near & low & (r < b + 14))] = 0      # (its soft edge with it, and nothing of the hand before it)
+    k, l, s, _ = cv2.connectedComponentsWithStats((px[..., 3] > 4).astype(np.uint8), connectivity=8)
+    for i in range(1, k):      # crumbs of that edge that hang on nothing
+        if s[i, 1] > 0.69 * px.shape[0] and s[i, 4] < 400:
+            px[l == i] = 0
+    return px
+
+
 def some(x):
     src, act, out, fs = x; cv2.setNumThreads(1); rig = Rig(); look, face = Look(rig), V.X.Face(); d = C.load(act, False); w = cv2.imread(os.path.join(src, fs[0]), cv2.IMREAD_UNCHANGED).shape[1]; shot = C.Shot(rig.floor, C.BOX, w / (C.BOX[2] - C.BOX[0]), 1)
     for i in range(0, len(fs), 10):
         g = fs[i:i + 10]; pts, _ = C.points(rig, look, face, d, np.array([int(n[2:6]) - 1 for n in g]))
         for k, n in enumerate(g):
             a = cv2.imread(os.path.join(src, n), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255; assert a.shape[:2] == (shot.H, shot.W), (n, a.shape, (shot.H, shot.W)); al = a[..., 3]; shot.draw(look, pts, k); zb, leg = shot.deep; on = (zb > 0) & np.where(leg, shot.zb <= 0, zb > shot.zb); gap = (shot.zb > 0) & (cv2.dilate(on.astype(np.uint8), np.ones((7, 7), np.uint8)) == 0); al = whole(al * (1 - cv2.GaussianBlur(gap.astype(np.float32), (0, 0), 0.7))); sh = shot.shade(pts, k); o = al + sh * (1 - al)
-            cv2.imwrite(os.path.join(out, n), np.round(np.clip(np.dstack([a[..., :3] * (al / np.maximum(o, 1e-4))[..., None], o]), 0, 1) * 255).astype(np.uint8))
+            px = np.round(np.clip(np.dstack([a[..., :3] * (al / np.maximum(o, 1e-4))[..., None], o]), 0, 1) * 255).astype(np.uint8)
+            cv2.imwrite(os.path.join(out, n), shut(px) if C.G.CLIP == 'store' else px)
     return len(fs)
 
 

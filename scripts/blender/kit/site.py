@@ -37,7 +37,7 @@ def plywood(name='plywood', tint='#c9a878', scale=0.6):
 
 
 def corrugated(name='corrugated', tint='#d9dcdf', scale=0.5):
-    return geo.textured(name, 'corrugated_iron', tint=tint, rough=0.5, scale=scale, metal=0.3)
+    return geo.textured(name, 'box_profile_metal_sheet', tint=tint, rough=0.5, scale=scale, metal=0.3)
 
 
 def concrete(name='concrete', tint=CONCRETE, scale=0.8):
@@ -206,7 +206,6 @@ def formwork(name='formwork', w=1.6, d=1.0, h=0.5):
 def mixer(name='mixer'):
     """A site drum mixer on its stand (the drum is built separately, to turn)."""
     frame = geo.pbr('mixer_frame', '#d23b2a', rough=0.45, metal=0.3)
-    tyre = geo.pbr('tyre', '#1b1b1d', rough=0.85)
     parts = [
         geo.box(f'{name}_chassis', (0.9, 0.35, 0.08), (0, 0, 0.32), material=frame, bev=0.01),
         geo.box(f'{name}_post', (0.08, 0.08, 0.55), (0.3, 0, 0.36), material=frame, bev=0.008),
@@ -214,16 +213,20 @@ def mixer(name='mixer'):
         geo.tube(f'{name}_tow', [(-0.45, 0, 0.35), (-0.75, 0, 0.3)], 0.02, material=frame),
     ]
     for y in (-0.24, 0.24):
-        parts.append(geo.cyl(f'{name}_wheel_{y}', 0.16, 0.08, (0.05, y, 0.16), rot=(90, 0, 0), material=tyre, verts=20, bev=0.01))
+        parts.append(wheel_(f'{name}_wheel_{y}', 0.16, 0.08, (0.05, y, 0.16), 'y', '#d23b2a'))
     return _join(parts, name)
 
 
 def mixer_drum(name='mixer_drum'):
     """The mixer's drum, origin on its axis: lit live, it turns on the page."""
     drum = geo.pbr('mixer_drum', '#e24a33', rough=0.4, metal=0.3)
-    o = geo.lathe(f'{name}_shell', [(0.0, -0.3), (0.12, -0.3), (0.26, -0.18), (0.3, 0.0), (0.26, 0.16), (0.16, 0.3), (0.14, 0.32), (0.0, 0.32)], material=drum, segments=28)
-    rim = geo.lathe(f'{name}_rim', [(0.14, 0.32), (0.16, 0.34), (0.15, 0.36), (0.13, 0.33)], material=geo.pbr('mixer_rim', '#2b2b2e', rough=0.5), segments=28)
-    return _join([o, rim], name, role='dyn')
+    # A round bowl, a band where its halves are bolted, a cone to an open mouth.
+    bowl = [(0.0, -0.3), (0.08, -0.298), (0.15, -0.283), (0.21, -0.248), (0.257, -0.195), (0.287, -0.13), (0.299, -0.06), (0.300, -0.022), (0.312, -0.018), (0.312, 0.018), (0.300, 0.022), (0.289, 0.07), (0.250, 0.16),
+            (0.205, 0.255), (0.180, 0.305), (0.186, 0.325), (0.176, 0.335), (0.164, 0.325), (0.160, 0.28), (0.200, 0.18), (0.225, 0.08), (0.0, 0.04)]
+    o = geo.lathe(f'{name}_shell', bowl, material=drum, segments=40)
+    ring = geo.lathe(f'{name}_gear', [(0.300, -0.052), (0.326, -0.052), (0.326, -0.030), (0.300, -0.030)], material=geo.pbr('mixer_rim', '#2b2b2e', rough=0.5), segments=40)
+    bolts = [geo.sphere(f'{name}_bolt_{k}', 0.012, (0.314 * math.cos(k * math.pi / 6), 0.314 * math.sin(k * math.pi / 6), 0), material=geo.pbr('mixer_rim', '#2b2b2e', rough=0.5), seg=8) for k in range(12)]
+    return _join([o, ring] + bolts, name, role='dyn')
 
 
 # The excavator's plates, seen from its side: (x, z) in metres; it looks towards -X.
@@ -373,22 +376,82 @@ def excavator(name='excavator'):
     return _join(parts, name)
 
 
+def wheel_(name, r, w, at, axis='x', rim='#a9adb2', seg=26):
+    """A wheel: a tyre with round shoulders and two grooves round its tread, a
+    dished steel rim on both sides and its hub. `at`: its middle."""
+    tyre, steel = geo.pbr('tyre', '#1b1b1d', rough=0.85), geo.pbr(f'rim_steel_{rim[1:]}', rim, rough=0.35, metal=0.9)
+    h, g, k = w / 2, r * 0.05, r * 0.60
+    side = [(k, 0.66 * h), (k + 0.12 * r, 0.94 * h), (0.84 * r, h), (0.95 * r, 0.84 * h), (r, 0.58 * h)]
+    tread = [(r, 0.34 * h), (r - g, 0.30 * h), (r - g, 0.18 * h), (r, 0.14 * h)]
+    half = side + tread
+    parts = [geo.lathe(f'{name}_tyre', half + [(x, -z) for x, z in reversed(half)], material=tyre, segments=seg)]
+    dish = [(k * 1.02, 0.70 * h), (k * 0.92, 0.72 * h), (k * 0.84, 0.36 * h), (k * 0.45, 0.30 * h), (k * 0.36, 0.62 * h), (k * 0.20, 0.72 * h), (0.0, 0.72 * h)]
+    parts.append(geo.lathe(f'{name}_rim_a', dish, material=steel, segments=seg))
+    parts.append(geo.lathe(f'{name}_rim_b', [(x, -z) for x, z in reversed(dish)], material=steel, segments=seg))
+    o = C.join(parts, name)
+    return geo.place(o, at, (0, 90, 0) if axis == 'x' else (90, 0, 0))
+
+
 def van(name='site_van'):
     """A white panel van with the contractor's stripe, lit live (it drives in
-    and out through the gate)."""
+    and out through the gate): a pressed body with arches over its wheels,
+    a raked windscreen, cab windows, doors, lamps and bumpers."""
     body = geo.pbr('van_white', '#eceae4', rough=0.35, metal=0.1)
     stripe = geo.pbr('van_stripe', HIVIS, rough=0.5)
     glass = geo.pbr('van_glass', '#1c2530', rough=0.1)
-    tyre = geo.pbr('tyre', '#1b1b1d', rough=0.85)
-    parts = [
-        geo.box(f'{name}_body', (1.0, 2.6, 1.05), (0, 0.2, 0.28), material=body, bev=0.1),
-        geo.box(f'{name}_nose', (1.0, 0.7, 0.62), (0, -1.35, 0.28), material=body, bev=0.12),
-        geo.box(f'{name}_screen', (0.92, 0.3, 0.42), (0, -0.98, 0.9), rot=(-30, 0, 0), material=glass, bev=0.03),
-        geo.box(f'{name}_stripe', (1.02, 2.62, 0.08), (0, 0.2, 0.62), material=stripe, bev=0.01),
-    ]
-    for x in (-0.46, 0.46):
+    dark = geo.pbr('van_bumper', '#26272a', rough=0.55)
+    seam = geo.pbr('van_seam', '#8d8b85', rough=0.7)
+    lamp = geo.pbr('van_lens', '#c3ced6', rough=0.06)
+    red = geo.pbr('van_lens_red', '#a81d17', rough=0.12)
+
+    def ring(y, w, z0, z1, r):
+        """A rounded box seen from the front, 24 points."""
+        pts = []
+        for cx, cz, a0 in ((w - r, z1 - r, 0), (-w + r, z1 - r, 90), (-w + 0.04, z0 + 0.04, 180), (w - 0.04, z0 + 0.04, 270)):
+            q = r if a0 < 180 else 0.04
+            pts += [(cx + q * math.cos(math.radians(a0 + k * 18)), y, cz + q * math.sin(math.radians(a0 + k * 18))) for k in range(6)]
+        return pts
+    shell = geo.loft(f'{name}_body', [ring(*v) for v in (
+        (1.500, 0.450, 0.32, 1.270, 0.08), (1.485, 0.478, 0.30, 1.305, 0.09), (1.440, 0.494, 0.285, 1.325, 0.10), (1.300, 0.500, 0.28, 1.335, 0.10), (-0.700, 0.500, 0.28, 1.335, 0.10),
+        (-0.790, 0.498, 0.28, 1.315, 0.11), (-1.170, 0.490, 0.28, 0.865, 0.10), (-1.240, 0.488, 0.28, 0.815, 0.10), (-1.500, 0.478, 0.28, 0.745, 0.10), (-1.620, 0.462, 0.285, 0.690, 0.11),
+        (-1.680, 0.435, 0.30, 0.610, 0.11), (-1.700, 0.400, 0.33, 0.540, 0.09))], material=body)
+    parts = [shell]
+    # The windscreen lies in the slope between the roof and the bonnet; its wipers on it.
+    slope = math.degrees(math.atan2(0.45, 0.38))
+    parts.append(geo.box(f'{name}_screen', (0.84, 0.52, 0.014), (0, -0.984, 1.086), rot=(slope, 0, 0), material=glass, bev=0.005))
+    for x in (-0.2, 0.16):
+        parts.append(geo.tube(f'{name}_wiper_{x}', [(x, -1.172, 0.886), (x + 0.17, -1.118, 0.956)], 0.006, material=dark, resolution=1))
+    for s in (-1, 1):
+        # Cab windows, doors, the stripe: a hair proud of the side.
+        pane = [(-1.115, 0.845), (-0.660, 0.845), (-0.660, 1.205), (-0.845, 1.205)]
+        o = geo.extrude(f'{name}_pane_{s}', pane if s > 0 else pane[::-1], 0.008, material=glass, bev=0)
+        o.matrix_world = geo.Matrix(((0, 0, s, s * 0.4965), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+        parts.append(o)
+        for y, z0, h in ((-0.600, 0.34, 0.94), (0.340, 0.34, 0.94), (-1.150, 0.52, 0.30)):
+            parts.append(geo.box(f'{name}_seam_{s}_{y}', (0.004, 0.008, h), (s * (0.4995 if y > -1 else 0.4915), y, z0), material=seam, bev=0))
+        parts.append(geo.box(f'{name}_rail_{s}', (0.008, 1.10, 0.018), (s * 0.501, 0.90, 0.93), material=seam, bev=0.003))
+        for y in (-0.68, -0.50):
+            parts.append(geo.box(f'{name}_handle_{s}_{y}', (0.016, 0.09, 0.02), (s * 0.505, y, 0.76), material=dark, bev=0.004))
+        parts.append(geo.box(f'{name}_stripe_{s}', (0.006, 1.90, 0.07), (s * 0.5005, 0.42, 0.60), material=stripe, bev=0))
+        parts.append(geo.box(f'{name}_mirror_{s}', (0.07, 0.05, 0.13), (s * 0.520, -1.06, 0.84), material=dark, bev=0.014))
+        parts.append(geo.box(f'{name}_bezel_{s}', (0.172, 0.04, 0.122), (s * 0.335, -1.664, 0.534), rot=(0, 0, s * 14), material=dark, bev=0.02))
+        parts.append(geo.box(f'{name}_lamp_{s}', (0.15, 0.05, 0.10), (s * 0.335, -1.668, 0.545), rot=(0, 0, s * 14), material=lamp, bev=0.02))
+        parts.append(geo.box(f'{name}_tail_{s}', (0.05, 0.03, 0.24), (s * 0.440, 1.490, 0.62), material=red, bev=0.01))
+        parts.append(geo.box(f'{name}_sill_{s}', (0.03, 1.66, 0.06), (s * 0.492, 0.0, 0.262), material=dark, bev=0.01))
         for y in (-1.1, 1.1):
-            parts.append(geo.cyl(f'{name}_wheel_{x}_{y}', 0.2, 0.14, (x, y, 0.2), rot=(0, 90, 0), material=tyre, verts=20, bev=0.01))
+            # The arch: dark inside, with a lip of trim round it.
+            arch = geo.cyl(f'{name}_arch_{s}_{y}', 0.235, 0.03, (s * 0.487, y, 0.2 - 0.015), rot=(0, 90, 0), material=geo.pbr('van_arch', '#0d0d0f', rough=1.0), verts=32, bev=0)
+            lip = [(s * 0.500, y + 0.238 * math.cos(a), 0.2 + 0.238 * math.sin(a)) for a in (math.radians(20 + 140 * k / 12) for k in range(13))]
+            parts += [arch, geo.tube(f'{name}_lip_{s}_{y}', lip, 0.013, material=dark, resolution=2)]
+            parts.append(wheel_(f'{name}_wheel_{s}_{y}', 0.2, 0.13, (s * 0.462, y, 0.2)))
+    parts += [
+        geo.box(f'{name}_bumper', (0.90, 0.10, 0.13), (0, -1.675, 0.27), material=dark, bev=0.03),
+        geo.box(f'{name}_step', (0.92, 0.07, 0.10), (0, 1.490, 0.27), material=dark, bev=0.02),
+        geo.box(f'{name}_grille', (0.40, 0.02, 0.07), (0, -1.694, 0.455), material=dark, bev=0.006),
+        geo.box(f'{name}_plate', (0.26, 0.01, 0.055), (0, -1.728, 0.31), material=geo.pbr('van_plate', '#efe9d6', rough=0.5), bev=0.002),
+        geo.box(f'{name}_doors', (0.006, 0.004, 0.86), (0, 1.5005, 0.38), material=seam, bev=0),
+        geo.box(f'{name}_rear', (0.05, 0.02, 0.12), (0.06, 1.505, 0.72), material=dark, bev=0.005),
+    ]
     return _join(parts, name, role='dyn')
 
 
@@ -510,7 +573,7 @@ def gas_bottles(name='gas_bottles'):
         parts.append(geo.cyl(f'{name}_b{x}', 0.1, 1.0, (x, 0, 0.15), material=m, verts=20, bev=0.04))
         parts.append(geo.cyl(f'{name}_valve{x}', 0.03, 0.08, (x, 0, 1.15), material=geo.pbr('brass_valve', '#b89452', rough=0.3, metal=1.0), verts=10, bev=0.005))
     for x in (-0.2, 0.2):
-        parts.append(geo.cyl(f'{name}_wheel{x}', 0.09, 0.04, (x, 0.12, 0.09), rot=(0, 90, 0), material=geo.pbr('tyre', '#1b1b1d', rough=0.85), verts=16, bev=0.005))
+        parts.append(wheel_(f'{name}_wheel{x}', 0.09, 0.045, (x, 0.12, 0.09), seg=18))
     return _join(parts, name)
 
 
@@ -582,11 +645,11 @@ def skip(name='skip', w=2.2, d=1.4, h=0.9):
     """A builders' skip: a rolled rim, pressed ribs, lifting pins, and what was
     broken out of the ground floor in it."""
     steel = geo.pbr('skip_yellow', '#e0a21a', rough=0.5, metal=0.3)
-    rubble = geo.pbr('rubble', '#8c857a', rough=0.95)
-    parts = [geo.mesh(f'{name}_shell', [
-        (-w / 2 + 0.25, -d / 2, 0), (w / 2 - 0.25, -d / 2, 0), (w / 2 - 0.25, d / 2, 0), (-w / 2 + 0.25, d / 2, 0),
-        (-w / 2, -d / 2, h), (w / 2, -d / 2, h), (w / 2, d / 2, h), (-w / 2, d / 2, h),
-    ], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (3, 2, 1, 0)], material=steel)]
+    rubble = geo.textured('rubble', 'gravelly_sand', tint='#8f877b', rough=0.95, scale=0.35)
+    t = 0.035
+    parts = [geo.tub(f'{name}_shell',
+                     [(-w / 2 + 0.25, -d / 2, 0), (w / 2 - 0.25, -d / 2, 0), (w / 2 - 0.25, d / 2, 0), (-w / 2 + 0.25, d / 2, 0)],
+                     [(-w / 2, -d / 2, h), (w / 2, -d / 2, h), (w / 2, d / 2, h), (-w / 2, d / 2, h)], t, material=steel)]
     for side in (-1, 1):
         parts.append(geo.box(f'{name}_rim_{side}', (w + 0.07, 0.07, 0.06), (0, side * (d / 2 + 0.005), h - 0.045), material=steel, bev=0.015))
         parts.append(geo.box(f'{name}_end_{side}', (0.07, d, 0.06), (side * (w / 2 + 0.005), 0, h - 0.045), material=steel, bev=0.015))
@@ -594,15 +657,25 @@ def skip(name='skip', w=2.2, d=1.4, h=0.9):
             parts.append(geo.box(f'{name}_rib_{side}_{x}', (0.09, 0.045, h - 0.10), (x, side * (d / 2 + 0.018), 0.05), material=steel, bev=0.012))
         for x in (-0.31, 0.31):
             parts.append(geo.cyl(f'{name}_pin_{side}_{x}', 0.04, 0.10, (x, side * (d / 2 + 0.05), h * 0.62 - 0.05), rot=(90, 0, 0), material=geo.pbr('plant_dark', '#2a2b2e', rough=0.7), verts=12, bev=0))
-    parts.append(geo.box(f'{name}_rubble', (w - 0.3, d - 0.1, 0.1), (0, 0, h - 0.35), material=rubble, bev=0.05))
+    # The rubble fills it from wall to wall and is heaped in the middle; the
+    # bigger pieces lie on the heap, half sunk in it.
+    def top(u, v):
+        bump = 0.5 * math.sin(5.1 * u + 1.3) * math.cos(4.3 * v - 0.6) + 0.3 * math.sin(11.7 * u - 2.0 + 3.1 * v) + 0.2 * math.cos(13.1 * v + 7.3 * u)
+        return h - 0.25 + 0.17 * (1 - u * u) * (1 - v * v) + 0.030 * bump * (1 - 0.6 * max(abs(u), abs(v)) ** 4)
+    half = lambda z: (w / 2 - 0.25 * (1 - z / h) - t * 0.6, d / 2 - t * 0.6)
+    parts.append(geo.heap(f'{name}_rubble', half, top, material=rubble))
     rnd = C.Rand(41)
-    kinds = (rubble, geo.pbr('rubble_brick', '#a8573c', rough=0.9), geo.pbr('rubble_pale', '#b9b1a3', rough=0.95), geo.pbr('rubble_wood', '#b98f5a', rough=0.85))
-    for k in range(15):
-        a, b, c = rnd.range(0.12, 0.30), rnd.range(0.10, 0.20), rnd.range(0.07, 0.14)
-        long = k % 5 == 4
-        parts.append(geo.box(f'{name}_lump_{k}', (0.75, 0.07, 0.04) if long else (a, b, c),
-                             (rnd.range(-0.78, 0.78) * (0.6 if long else 1), rnd.range(-0.5, 0.5) * (0.6 if long else 1), h - 0.29 + rnd.range(0, 0.07)),
-                             rot=(rnd.range(-22, 22), rnd.range(-22, 22), rnd.range(0, 180)), material=kinds[3] if long else kinds[k % 3], bev=0))
+    kinds = (rubble, geo.textured('rubble_brick', 'smooth_concrete_floor', tint='#a8573c', rough=0.9, scale=0.2), geo.textured('rubble_pale', 'concrete_wall_008', tint='#b9b1a3', rough=0.95, scale=0.2), geo.textured('rubble_wood', 'plywood', tint='#b98f5a', rough=0.85, scale=0.5))
+    for k in range(24):
+        long, brick = k % 8 == 7, k % 3 == 1
+        a, b, c = (0.72, 0.075, 0.035) if long else (0.215, 0.105, 0.07) if brick else (rnd.range(0.14, 0.30), rnd.range(0.11, 0.20), rnd.range(0.08, 0.14))
+        reach = 0.52 if long else 0.80
+        u, v = rnd.range(-reach, reach), rnd.range(-reach, reach)
+        z = top(u, v)
+        hx, hy = half(z)
+        parts.append(geo.box(f'{name}_lump_{k}', (a, b, c), (u * hx, v * hy, z - c * (0.25 if long else 0.45)),
+                             rot=(rnd.range(-9, 9) if long else rnd.range(-20, 20), rnd.range(-6, 6) if long else rnd.range(-20, 20), rnd.range(0, 180)),
+                             material=kinds[3] if long else kinds[k % 3], bev=0.006))
     return _join(parts, name)
 
 
@@ -632,11 +705,10 @@ def wheelbarrow(name='wheelbarrow'):
     tray = geo.pbr('barrow_green', '#2f6b3a', rough=0.5, metal=0.2)
     steel = galv(f'{name}_frame')
     parts = [
-        geo.mesh(f'{name}_tray', [
-            (-0.35, -0.28, 0.35), (0.4, -0.2, 0.3), (0.4, 0.2, 0.3), (-0.35, 0.28, 0.35),
-            (-0.45, -0.34, 0.62), (0.55, -0.28, 0.6), (0.55, 0.28, 0.6), (-0.45, 0.34, 0.62),
-        ], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (3, 2, 1, 0)], material=tray),
-        geo.cyl(f'{name}_wheel', 0.17, 0.07, (0.62, 0, 0.17), rot=(90, 0, 0), material=geo.pbr('tyre', '#1b1b1d', rough=0.85), verts=18, bev=0.01),
+        geo.tub(f'{name}_tray', [(-0.35, -0.28, 0.35), (0.4, -0.2, 0.3), (0.4, 0.2, 0.3), (-0.35, 0.28, 0.35)],
+                [(-0.45, -0.34, 0.62), (0.55, -0.28, 0.6), (0.55, 0.28, 0.6), (-0.45, 0.34, 0.62)], 0.014, material=tray),
+        geo.tube(f'{name}_rim', [(-0.45, -0.34, 0.62), (0.55, -0.28, 0.6), (0.55, 0.28, 0.6), (-0.45, 0.34, 0.62), (-0.45, -0.34, 0.62)], 0.014, material=tray),
+        wheel_(f'{name}_wheel', 0.17, 0.08, (0.62, 0, 0.17), 'y'),
     ]
     for y in (-0.22, 0.22):
         parts.append(geo.tube(f'{name}_handle_{y}', [(0.6, y * 0.5, 0.18), (-0.9, y, 0.62)], 0.018, material=steel))
@@ -662,8 +734,7 @@ def light_tower(name='light_tower', h=3.4):
     steel = geo.pbr('plant_steel', '#7b7973', rough=0.55, metal=0.3)
     for y in (-0.42, 0.42):
         out = math.copysign(1, y)
-        parts.append(geo.cyl(f'{name}_wheel_{y}', 0.2, 0.1, (0, y, 0.15), rot=(90, 0, 0), material=geo.pbr('tyre', '#1b1b1d', rough=0.85), verts=20, bev=0.01))
-        parts.append(geo.cyl(f'{name}_hub_{y}', 0.09, 0.02, (0, y + out * 0.052, 0.19), rot=(90, 0, 0), material=steel, verts=14, bev=0.004))
+        parts.append(wheel_(f'{name}_wheel_{y}', 0.2, 0.11, (0, y, 0.2), 'y'))
         parts.append(geo.box(f'{name}_guard_{y}', (0.52, 0.15, 0.03), (0, y + out * 0.02, 0.42), material=dark, bev=0.01))
         # The set in it: two doors with a gap between them and a latch each, and the air it takes.
         for x in (-0.29, 0.29):

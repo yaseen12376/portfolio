@@ -129,7 +129,7 @@ def athletevision(rig, look):
     b, N = a.b, a.N; cv = lambda d: b.way('chest', d); (wp, HP), (wq, HQ) = b.pocket('L'); hR, HR = a.hang['R']; tap = sum(np.sin(np.pi * np.clip((t - c - x + 0.16) / 0.30, 0, 1)) ** 2 for x in one)
     fl = a.fing((0, 'inpocket'), (0.24, 'inpocket'), (0.52, 'rest'), (0.90, 'rest'), (1.26, 'hold')); d = np.zeros(20); d[0:3] = -17.0, 6.0, 2.0; d[4] = -3.0; fl = fl + tap[:, None] * d; fr = a.fing((0, 'rest'), (0.6, 'rest'), (1.10, 'hold'))
     w1, H1, e1 = hold(b, 'L', ARMS['L'], 'hold'); w2, H2, e2 = hold(b, 'R', ARMS['R'], 'hold'); out = unit(cv([0.72, 0.25, -0.55])); u = ss(0.34, 0.90, t)[:, None]
-    q, h = b.path([(0, wp, HP, b.zero), ((0.06, 0.38), wq, HQ, b.zero), ((0.34, 1.26), w1, H1, cv([0.020, -0.070, 0.010]))]); b.arm('L', q, h, np.ones(N), out * (1 - u) + e1 * u)
+    q, h = b.path([(0, wp, HP, b.zero), ((0.06, 0.38), wq, HQ, b.zero), ((0.56, 1.30), w1, H1, cv([0.050, -0.110, -0.020]))]); b.arm('L', q, h, np.ones(N), out * (1 - u) + e1 * u)
     q, h = b.path([(0, hR, HR, b.zero), ((0.12, 0.98), w2, H2, cv([-0.020, -0.075, 0.0]))]); b.arm('R', q, h, ss(0.10, 0.30, t), e2)
     Wr.relax(rig, a.R, a.pel, 'L', b.tips('L', fl, 'knuckles'), 1 - 0.7 * ss(0.20, 0.40, t) * (1 - ss(0.95, 1.20, t)), 0 * t, fps=FPS); Wr.relax(rig, a.R, a.pel, 'R', b.tips('R', fr, 'knuckles'), ss(0.70, 0.95, t), 0 * t, fps=FPS); b.see()
     a.away(look, fl, fr, ('R', 'body', (0.3, a.T), 0.003), ('L', 'body', (0.3, a.T), 0.003)) if look is not None else None

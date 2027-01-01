@@ -105,8 +105,8 @@ def build(col):
     P = META['plinth']
     floor = geo.textured('hall_stone', 'marble_01', tint=dusk('#d6c9b4', (0.29, 0.265, 0.285)), rough=0.35, scale=1.15)      # slabs, as in an old banking hall
     base = stand.slab(STAND, W, D, P['radius'], col, floor)
-    wall = geo.textured('wall', 'white_plaster_02', tint=dusk('#ece6dc', (0.45, 0.405, 0.50)), rough=0.85, scale=0.7, strength=0.6)
-    accent = geo.pbr('wall_accent', '#1c3350', rough=0.95, spec=0.1)
+    wall = geo.textured('wall', 'plastered_wall_03', tint=dusk('#ece6dc', (0.45, 0.405, 0.50)), rough=0.85, scale=0.45, strength=0.8)
+    accent = geo.textured('wall_accent', 'painted_plaster_wall', tint='#1c3350', rough=0.9, scale=0.6)
     trim = geo.pbr('trim_navy', K.NAVY, rough=0.7, spec=0.1)
 
     # ------------------------------------------------------------ the shell: the edge of the machine
@@ -132,7 +132,7 @@ def build(col):
     C.move_to(sb, col)
 
     # ------------------------------------------------------------ the street and the door
-    pave = geo.textured('pavement', 'patterned_paving_02', tint=dusk('#9a958d', (0.50, 0.47, 0.62)), rough=0.8, scale=0.5)
+    pave = geo.textured('pavement', 'concrete_pavement', tint=dusk('#9a958d', (0.50, 0.47, 0.62)), rough=0.8, scale=0.5)
     geo.box('pavement', (HW - 0.12 - (X1 + 0.12), D - 0.7, 0.03), ((X1 + 0.12 + HW - 0.12) / 2, 0, 0), col=col, material=pave, bev=0.004)
     geo.box('door_mat', (0.7, DOOR[1] - DOOR[0] - 0.08, 0.012), (X1 - 0.4, sum(DOOR) / 2, 0), col=col,
             material=geo.textured('mat', 'rubber_tiles', tint='#2e3b4a', rough=0.9, scale=0.5), bev=0.003)
@@ -422,41 +422,35 @@ def build(col):
     def fc(k):
         return spots[k]['face']
 
-    staff = {'top': '#2c4466', 'bottom': '#262a31', 'badge': K.EMERALD, 'accent': K.EMERALD}
+    staff = {'top': '#1f5a4c', 'trim': '#f1ede2', 'bottom': '#2e323c', 'shoes': '#3d281b', 'belt': '#3a261a', 'accent': '#c9a14a'}
+    A, B_, D_ = C.MAT['skin_a'], C.MAT['skin_b'], C.MAT['skin_c']
 
-    def worker(role, body, hair, skin, hair_c, spot, clip, phase, name, carry=(), wear=(), top=None):
-        e = {'body': body, 'hair': hair, 'role': role, 'name': name, 'carry': list(carry), 'wear': list(wear),
-             'outfit': {**staff, 'skin': skin, 'hair': hair_c, **({'top': top} if top else {})},
-             'clip': clip, 'at': at(spot), 'face': fc(spot), 'phase': phase}
-        return e
+    def worker(role, hair, skin, hair_c, spot, clip, phase, name, carry=(), wear=(), **colours):
+        return {'body': 'body_d', 'hair': hair, 'role': role, 'name': name, 'carry': list(carry), 'wear': list(wear),
+                'outfit': {**staff, 'skin': skin, 'hair': hair_c, **colours},
+                'clip': clip, 'at': at(spot), 'face': fc(spot), 'phase': phase}
 
-    def visitor(body, hair, skin, hair_c, top, bottom, at_, face, clip, phase, name, carry=(), party=None, scale=None, accent=None):
-        e = {'body': body, 'hair': hair, 'role': 'visitor', 'name': name, 'carry': list(carry),
-             'outfit': {'top': top, 'bottom': bottom, 'skin': skin, 'hair': hair_c, 'accent': accent or top},
-             'clip': clip, 'at': at_, 'face': face, 'phase': phase}
-        if party:
-            e['party'] = party
-        if scale:
-            e['scale'] = scale
-        return e
+    def visitor(body, hair, skin, hair_c, outfit, at_, face, clip, phase, name, **more):
+        return {'body': body, 'hair': hair, 'role': 'visitor', 'name': name, 'carry': [], 'outfit': {'skin': skin, 'hair': hair_c, **outfit},
+                'clip': clip, 'at': at_, 'face': face, 'phase': phase, **more}
 
     cast = [
         # The works' staff, one at each station (each does several jobs).
-        worker('archivist', 'body_c', 'bun', C.MAT['skin_b'], '#241c16', 'cab_1', 'fold', 0.2, 'Ananya', carry=('clipboard',)),
-        worker('keeper', 'body_b', 'short', C.MAT['skin_c'], '#141111', 'engine', 'type', 0.5, 'Farhan', wear=('glasses',)),
-        worker('librarian', 'body_a', 'long', C.MAT['skin_a'], '#3b2a20', 'shelf_1', 'browse', 0.3, 'Kavya', carry=('card',)),
-        worker('librarian', 'body_b', 'crop', C.MAT['skin_b'], '#1c1612', 'keyword', 'scan', 0.6, 'Joseph', carry=('card',)),
-        worker('clerk', 'body_a', 'quiff', C.MAT['skin_c'], '#141111', 'context', 'fold', 0.1, 'Sameer', carry=('clipboard',)),
-        worker('scribe', 'body_c', 'ponytail', C.MAT['skin_b'], '#1a1512', 'scribe', 'type', 0.4, 'Deepa', wear=('glasses',)),
-        worker('inspector', 'body_b', 'curly', C.MAT['skin_a'], '#2a2320', 'inspector', 'point', 0.7, 'Imran', carry=('clipboard',)),
-        worker('counter', 'body_c', 'bob', C.MAT['skin_c'], '#231a14', 'clerk', 'talk', 0.2, 'Meera'),
+        worker('archivist', 'bun', B_, '#241c16', 'cab_1', 'fold', 0.2, 'Ananya', carry=('clipboard',)),
+        worker('keeper', 'short', D_, '#141111', 'engine', 'type', 0.5, 'Farhan', wear=('glasses',)),
+        worker('librarian', 'long', A, '#5a3823', 'shelf_1', 'browse', 0.3, 'Kavya', carry=('card',), eyes='#3f6b4a'),
+        worker('librarian', 'crop', B_, '#1c1612', 'keyword', 'scan', 0.6, 'Joseph', carry=('card',)),
+        worker('clerk', 'quiff', D_, '#141111', 'context', 'fold', 0.1, 'Sameer', carry=('clipboard',)),
+        worker('scribe', 'ponytail', B_, '#1a1512', 'scribe', 'type', 0.4, 'Deepa', wear=('glasses',)),
+        worker('inspector', 'curly', A, '#3a2418', 'inspector', 'point', 0.7, 'Imran', carry=('clipboard',)),
+        worker('counter', 'bob', D_, '#231a14', 'clerk', 'talk', 0.2, 'Meera'),
         # Visitors, spread over the kiosk, the lounge and the counter, and one coming in.
-        visitor('body_b', 'quiff', C.MAT['skin_b'], '#241c16', '#3f6f5d', '#2b2d33', at('booth_0'), fc('booth_0'), 'scan', 0.3, 'Arjun', carry=('phone',)),
-        visitor('body_c', 'long', C.MAT['skin_a'], '#5a3a22', '#c9b79c', '#3a3530', at('booth_5'), fc('booth_5'), 'point', 0.5, 'Fatima'),
-        visitor('body_a', 'short', C.MAT['skin_c'], '#141111', '#6f7f94', '#2d3340', at('plan_s0'), fc('plan_s0'), 'talk', 0.1, 'Vikram', party=1),
-        visitor('body_c', 'bob', C.MAT['skin_b'], '#3b2a20', '#d8b4a0', '#3a3530', at('plan_s1'), fc('plan_s1'), 'point', 0.4, 'Nisha', party=1, carry=('bag',)),
-        visitor('body_b', 'curly', C.MAT['skin_a'], '#1c1612', '#b89452', '#23262d', at('pickup_a'), fc('pickup_a'), 'pay', 0.6, 'Gopal', carry=('card',)),
-        visitor('body_a', 'ponytail', C.MAT['skin_c'], '#231a14', '#7a1f2b', '#1f2126', (X1 + 0.6, DOOR[1] - 0.2), face_to((0, 0), (-1, 0)), 'walk', 0.0, 'Lakshmi'),
+        visitor('body_b', 'quiff', B_, '#3a2418', {'top': '#d7a13b', 'bottom': '#39465c', 'shoes': '#e4e0d6', 'accent': '#d7a13b'}, at('booth_0'), fc('booth_0'), 'scan', 0.3, 'Arjun', carry=['phone']),
+        visitor('body_c', 'long', A, '#6a4327', {'top': '#f1ece0', 'second': '#a8483f', 'pattern': 'stripes', 'bottom': '#54708f', 'shoes': '#d9654e', 'accent': '#c9a14a'}, at('booth_5'), fc('booth_5'), 'point', 0.5, 'Fatima'),
+        visitor('body_a', 'short', D_, '#141111', {'top': '#6b86a6', 'second': '#e6dccb', 'pattern': 'band', 'bottom': '#3c3a3c', 'shoes': '#5a3a26'}, at('plan_s0'), fc('plan_s0'), 'talk', 0.1, 'Vikram', party=1),
+        visitor('body_a', 'bob', B_, '#3b2a20', {'top': '#d99a86', 'bottom': '#3f4a60', 'shoes': '#ece6da', 'accent': '#7a8f78'}, at('plan_s1'), fc('plan_s1'), 'point', 0.4, 'Nisha', party=1, carry=['bag']),
+        visitor('body_b', 'curly', A, '#4a2a1a', {'top': '#8a4a5c', 'bottom': '#2f3a4e', 'shoes': '#e4e0d6', 'accent': '#2f6fe0'}, at('pickup_a'), fc('pickup_a'), 'pay', 0.6, 'Gopal', carry=['card']),
+        visitor('body_c', 'ponytail', D_, '#231a14', {'top': '#eadfcb', 'bottom': '#8a5a44', 'shoes': '#ece6da', 'accent': '#c9a14a'}, (X1 + 0.6, DOOR[1] - 0.2), face_to((0, 0), (-1, 0)), 'walk', 0.0, 'Lakshmi'),
     ]
 
     return {'plinth': {k: v for k, v in base.items() if k != 'parts'}, 'anchors': {}, 'paths': paths, 'cast': cast,

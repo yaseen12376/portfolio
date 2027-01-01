@@ -326,6 +326,25 @@ The inside capture is taken without it (in Cycles only glossy rays find it, and 
 
 **The shadow at the last step.** On this laptop's Intel UHD every jar settles at the engine's last quality step (the density floor), where NeerNaadi's, the busiest (60 draw calls, its rain drawn again for the glass), still let 14 frames in 227 come late, over perf's one in twenty. Timed frame by frame, its parts came and went in the integrated GPU's noise (`build/qa/costprobe.mjs`, scratch: the same frame 19.4 to 21.5 ms from run to run). In the page's own loop, with each part taken away in turn (`build/qa/paceprobe.mjs`, scratch), only one cleared it in every round: the key light's shadow map not redrawn. Only the model, the hung cloud and its thread cast (`build/qa/castlist.mjs`, scratch), so the cost is the map's size, 2048 a side redrawn every frame. At that step `piece.js` now draws it at 1024, its edge spread over 2 texels instead of 4, so the edge stays about 2 mm wide on the model (three resizes the map itself when `mapSize` changes). NeerNaadi's jar then turned in 16.4 ms a frame (18.9 before), with no frame late, twice running.
 
+## 3d. What people and things are made of (January 2027)
+
+**The people** (`scripts/blender/folk/`, built with `npm run build:3d -- people`, or `--stages pack` to pack again without Blender):
+- `forms.py` has the shapes (distances, soft joins, folds), `head.py` and `hair.py` the faces, `clothes.py` and `worn.py` what they wear, `cast.py` the list of parts. `build.py` turns them into light meshes and one shared pair of pictures (a normal map and a shade map), worked out from the shapes themselves; `people_build.py` adds the skeleton and the clips.
+- `src/three/cast-material.js` draws them: every vertex says what it is made of, and the weave (stitches, denim, nap) is drawn over the folds. Loose cloth trails a step and settles (`makeSway`).
+- Where a belly curves under sharply it takes no light and the cloth seems to end there: keep the hips' join to the legs wide at the bottom and narrow at the hem (`trousers()`), or the trousers come through the top.
+
+**The things** (`scripts/blender/kit/finish.py`, `scripts/blender/finishes.json`, `scripts/lib/finish.mjs`, `src/three/finish.js`):
+- Every plain colour carries the number of a finish (enamel, rubber, sawn timber, kraft paper …) in its alpha. The finishes' relief and tone are one grey sheet for all models (`public/3d/_shared/finish-<hash>.webp`); a photo texture's own relief is in the scene's `relief.webp`. All from CC0 scans (`scripts/blender/assets.json`).
+- After a change in `finishes.json`: `npm run build:3d -- <id> --stages pack --force`. The walnut, the hall's marble and the brass are not part of this.
+- Budgets count the geometry as the server sends it (brotli), about half of the file.
+- Lamp highlights are worked out only on what shines (`finish.js`, they fade out between roughness 0.66 and 0.78): on matt things nobody sees them, and on built-in graphics they took 3.5 ms of a large frame.
+
+**His hand in the Hero.** The looks that follow the cursor are drawn without his raised forearm; that is one picture (`public/him/hero/look/arm_top.webp`, made with `hero_set.py --part arm`, `forearm.py` and `pack_arm.py`) that glides with them. Before, the page blended drawn hands that were not in the same place, which looked like the hand changing shape.
+
+**Him and the store's passage.** His pictures over a model are drawn with that model before him, so what it hides is cut out of them already, and they lie over the live one. When a building changes shape, they are out of date: the passage in the Retail store was closed at its back, and his leg still hung in it, over whoever walked there. `shut()` in `lay_work.py` takes it out (pictures: `laid_shut/`). After any change to a building he stands behind, look at the page where the two meet, not only at the model.
+
+**His folded arms** (Contact, and AthleteVision's jar). `tuck.py <act.npz>` puts the lower hand behind the front forearm, `cloth.py` solves the wool again, `give_way.py --calm` keeps it from jumping under the hand, and `tuck_cloth.py` takes the new cloth only where the act changed. `crossing.py` says whether one arm goes through the other.
+
 ## 4. Last QA results
 
 **r9, 22 to 24 November 2026** (the other nine jars live; the glass's glow; rays the frame cannot follow; see-through parts drawn once; the shadow at the last step; parity at quality 0; each light once on the brass).

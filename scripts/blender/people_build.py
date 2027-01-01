@@ -3,10 +3,10 @@ Build the shared cast: public/3d/_shared/people.glb (+ people.json).
 
   blender --background --factory-startup --python scripts/blender/people_build.py -- [--preview]
 
-One armature; bodies bound to it (three builds, two of them also in a hi-vis
-vest); eight sculpted hair styles and the things people wear and carry as
-rigid pieces the page parents to a bone; every clip as its own glTF
-animation. --preview also renders build/3d/_shared/people-board.png (a lineup
+One armature; the outfits bound to it (the site worker's with a hi-vis vest
+over it); the hair styles and the things people wear and carry as rigid pieces
+the page parents to a bone; every clip as its own glTF animation. The meshes
+come from folk/build.py, which runs first. --preview also renders build/3d/_shared/people-board.png (a lineup
 in different clips and outfits) and people-faces.png (close-ups), to judge
 proportions, faces and poses by eye.
 """
@@ -25,32 +25,18 @@ from mathutils import Matrix  # noqa: E402
 import common as C  # noqa: E402
 from kit import geo, people as P  # noqa: E402
 
-BODIES = ['a', 'b', 'c']
-VESTS = ['a', 'b']
-
-
 def build(col):
     rig = P.build_rig(col)
     figure = geo.pbr('figure', '#ffffff', rough=0.46)
-    bodies = []
-    for v in BODIES:
-        b = P.build_body(v, col)
-        P.bind(b, rig)
-        bodies.append(b)
-    for v in VESTS:
-        w = P.build_vest(v, col)
-        P.bind(w, rig)
-        bodies.append(w)
-    hairs = [P.build_hair(s, col) for s in P.HAIR_STYLES]
-    things = P.build_attachments(col)
-    for o in bodies + hairs + things:
-        o.data.materials.clear()
+    skinned = [P.bind(P.piece(n, col), rig) for n in P.bodies()]
+    rigid = []
+    for n, bone in [(f'hair_{s}', 'head') for s in P.hair_styles()] + list(P.attachments().items()):
+        o = P.piece(n, col, bones=False)
+        o['attach'] = bone
+        rigid.append(o)
+    for o in skinned + rigid:
         o.data.materials.append(figure)
-        # No texture on a figure: UVs would only add bytes to every vertex.
-        for uv in list(o.data.uv_layers):
-            o.data.uv_layers.remove(uv)
-    clips = P.key_clips(rig)
-    return rig, bodies, hairs, things, clips
+    return rig, skinned, rigid, P.key_clips(rig)
 
 
 def export(rig, bodies, rigid, clips):
@@ -74,12 +60,16 @@ def export(rig, bodies, rigid, clips):
             kw.pop(bad)
     C.write_json(os.path.join(C.BUILD, '_shared', 'people.json'), {
         'regions': list(P.REGIONS),
+        'stuff': list(P.STUFF),
+        # How many metres of cloth the whole of the shared picture covers, from edge to edge.
+        'metres': round(float(P.folk()['metres']), 4),
         'bodies': [b.name for b in bodies if not b.name.startswith('vest_')],
-        # Skinned overlays for a build (body_a + vest_a = a worker in hi-vis).
+        # Skinned overlays (body_w + vest_w = a worker in hi-vis).
         'overlays': [b.name for b in bodies if b.name.startswith('vest_')],
-        'hair': [f'hair_{s}' for s in P.HAIR_STYLES],
+        'hair': [f'hair_{s}' for s in P.hair_styles()],
         # Rigid pieces and the bone each rides on.
         'attachments': {o.name: o['attach'] for o in rigid},
+        'gripped': P.gripped(),
         'clips': clips,
         'walkStride': P.measure_stride(),
         'height': round(P.HEAD_C[2] + P.HEAD_R, 3),
@@ -88,15 +78,17 @@ def export(rig, bodies, rigid, clips):
 
 
 LINEUP = [
-    # body, hair, outfit, clip, phase, carried
-    ('body_a', 'quiff', {'skin': C.MAT['skin_a'], 'top': '#7a1f2b', 'bottom': '#1f2126', 'hair': '#2a2320'}, 'idle', 0.2, ()),
-    ('body_b', 'short', {'skin': C.MAT['skin_b'], 'top': '#a35d4f', 'bottom': '#3a3530', 'hair': '#1c1612'}, 'walk', 0.1, ('bag',)),
-    ('body_c', 'bun', {'skin': C.MAT['skin_c'], 'top': '#d8d4cc', 'bottom': '#4a5a3a', 'hair': '#141111', 'accent': '#b6452c'}, 'pay', 0.3, ('card',)),
-    ('body_a', 'long', {'skin': C.MAT['skin_a'], 'top': '#3f6f5d', 'bottom': '#2d3340', 'hair': '#5a3a22'}, 'phone', 0.4, ('phone',)),
-    ('body_c', 'curly', {'skin': C.MAT['skin_b'], 'top': '#e9e4da', 'bottom': '#2b2d33', 'hair': '#231a14', 'badge': '#8b5cf6'}, 'talk', 0.3, ()),
-    ('body_a+vest', 'crop', {'skin': C.MAT['skin_b'], 'top': '#4d5a6b', 'bottom': '#33383f', 'vest': '#f2c230', 'strip': '#e8e8e0', 'accent': '#f2c230'}, 'hammer', 0.3, ('hat', 'hammer')),
-    ('body_b+vest', 'ponytail', {'skin': C.MAT['skin_a'], 'top': '#6b4a3a', 'bottom': '#2e3238', 'vest': '#ff7a1a', 'accent': '#ffffff'}, 'carry', 0.2, ('hat', 'box')),
-    ('body_c', 'bob', {'skin': C.MAT['skin_c'], 'top': '#c9b79c', 'bottom': '#23262d', 'hair': '#3b2a20'}, 'tryon', 0.4, ('glasses',)),
+    # body, hair, outfit, clip, phase, carried and worn
+    ('body_a', 'long', {'skin': C.MAT['skin_a'], 'top': '#8a2f3c', 'bottom': '#b79a72', 'shoes': '#ece6da', 'hair': '#3a2418'}, 'idle', 0.2, ()),
+    ('body_b', 'curly', {'skin': C.MAT['skin_b'], 'top': '#4f7f74', 'bottom': '#33435e', 'shoes': '#d9dde2', 'hair': '#1d1512'}, 'phone', 0.1, ('phone',)),
+    ('body_c', 'ponytail', {'skin': C.MAT['skin_a'], 'trim': '#efe6d6', 'top': '#efe6d6', 'bottom': '#54708f', 'shoes': '#d9654e', 'hair': '#7a4526', 'eyes': '#3f6b4a', 'accent': '#c8553d'}, 'walk', 0.1, ('bag',)),
+    ('body_d', 'short', {'skin': C.MAT['skin_c'], 'top': '#2f4468', 'trim': '#f1ede4', 'bottom': '#3b3f48', 'shoes': '#4a2a1c', 'hair': '#17110f', 'accent': '#c9a14a'}, 'talk', 0.3, ('glasses', 'clipboard')),
+    ('body_w+vest', 'crop', {'skin': C.MAT['skin_b'], 'top': '#56657a', 'bottom': '#6d6149', 'shoes': '#a5713d', 'vest': '#f26a1b', 'strip': '#dfe3e6', 'accent': '#f5c518', 'sole': '#2a2725', 'belt': '#4a2e1e'}, 'hammer', 0.3, ('hat', 'mask', 'hammer')),
+    ('body_w+vest', 'lowtail', {'skin': C.MAT['skin_a'], 'top': '#6b4a3a', 'bottom': '#4b5563', 'shoes': '#8a5a34', 'vest': '#d9e021', 'strip': '#dfe3e6', 'accent': '#ffffff', 'sole': '#2a2725', 'belt': '#4a2e1e'}, 'sweep', 0.2, ('hat', 'broom')),
+    ('body_w+vest', 'crop', {'skin': C.MAT['skin_c'], 'top': '#3f4b3a', 'bottom': '#5b5346', 'shoes': '#8a5a34', 'vest': '#f26a1b', 'strip': '#dfe3e6', 'accent': '#f5c518', 'sole': '#2a2725', 'belt': '#4a2e1e'}, 'weld', 0.2, ('hat', 'torch')),
+    ('body_d', 'bun', {'skin': C.MAT['skin_b'], 'top': '#6b4a7a', 'trim': '#efe9df', 'bottom': '#33343c', 'shoes': '#2b1c16', 'hair': '#241c16'}, 'carry', 0.3, ('box',)),
+    ('body_a', 'bob', {'skin': C.MAT['skin_c'], 'top': '#c9b79c', 'bottom': '#2c3038', 'shoes': '#ece6da', 'hair': '#141111'}, 'browse', 0.4, ('garment',)),
+    ('body_b', 'quiff', {'skin': C.MAT['skin_a'], 'top': '#d7a13b', 'bottom': '#39465c', 'shoes': '#c9503e', 'hair': '#4a2f1e', 'accent': '#2f6fe0'}, 'pay', 0.3, ('card',)),
 ]
 
 
@@ -135,7 +127,6 @@ if __name__ == '__main__':
     a = C.argv()
     sc = C.reset()
     col = C.collection('people')
-    rig, bodies, hairs, things, clips = build(col)
-    export(rig, bodies, hairs + things, clips)
+    export(*build(col))
     if a.get('preview'):
         preview()

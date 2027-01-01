@@ -57,6 +57,7 @@ QUEUE_Y = -2.8
 ROPE_Y = -2.2
 ARCH = (3.6, 4.8)            # the arcade passage through the next building, x range
 BLOCK_Y = 2.2                # the next building's south face
+LOBBY_Y = 2.72               # inside it, where the lobby beside the passage begins
 
 META = {
     'id': 'retail-analytics',
@@ -119,7 +120,7 @@ def build(col):
     geo.tag(slab, 'set', bake='plinth')
     base = stand.base(STAND, col)
 
-    wall = geo.textured('wall', 'white_plaster_02', tint=dusk('#e9e6e0', (0.45, 0.405, 0.50)), rough=0.85, scale=0.7, strength=0.6)
+    wall = geo.textured('wall', 'plastered_wall_03', tint=dusk('#e9e6e0', (0.45, 0.405, 0.50)), rough=0.85, scale=0.45, strength=0.8)
     accent = geo.textured('wall_accent', 'painted_plaster_wall', tint=dusk('#5e6b5c', (0.70, 0.52, 1.25)), rough=0.85, scale=0.6, strength=0.6)
     trim = geo.mat('trim', rough=0.5)
     steel = R.steel()
@@ -182,7 +183,7 @@ def build(col):
             material=geo.textured('mat', 'rubber_tiles', tint='#3a3a3e', rough=0.9, scale=0.5), bev=0.003)
 
     # ------------------------------------------------------------ the street
-    pave = geo.textured('pavement', 'patterned_paving_02', tint=dusk('#9a958d', (0.50, 0.47, 0.62)), rough=0.8, scale=0.5)
+    pave = geo.textured('pavement', 'concrete_pavement', tint=dusk('#9a958d', (0.50, 0.47, 0.62)), rough=0.8, scale=0.5)
     street_y = (FRONT_Y, BLOCK_Y)
     geo.box('pavement', (5.0 - FRONT_X - 0.06, street_y[1] - street_y[0], 0.035), ((FRONT_X + 0.06 + 5.0) / 2, sum(street_y) / 2, 0), col=col, material=pave, bev=0.004)
     geo.box('kerb', (0.12, street_y[1] - street_y[0], 0.06), (5.06, sum(street_y) / 2, 0), col=col,
@@ -212,16 +213,24 @@ def build(col):
     geo.instance(shrub, 'shrub_1', (4.75, -3.3, 0.035), (0, 0, 10), (0.85, 0.85, 0.85), col=col)
     geo.retire(shrub)
 
-    # The next building: brick, with a passage through it (the arcade) where
-    # the street carries on out of sight.
+    # The next building: brick, with a passage into it (the arcade) where the
+    # street carries on out of sight: closed at its back, and turning to the
+    # right behind the front wall into a lobby. People come and go in there,
+    # which no view looks into (they used to fade out in the open, and behind
+    # them stood the legs of the man whose model this is).
     brick = geo.textured('brick', 'red_brick_03', tint=dusk('#9c5b46', (0.68, 0.52, 0.56)), rough=0.85, scale=0.5)
     blk_h = 2.9
-    geo.box('block_w', (ARCH[0] - FRONT_X - 0.06, BACK_Y + 0.04 - BLOCK_Y, blk_h), ((FRONT_X + 0.06 + ARCH[0]) / 2, (BLOCK_Y + BACK_Y + 0.04) / 2, 0), col=col, material=brick, bev=0.01)
-    geo.box('block_e', (HW - 0.05 - ARCH[1], HD - 0.05 - BLOCK_Y, blk_h), ((ARCH[1] + HW - 0.05) / 2, (BLOCK_Y + HD - 0.05) / 2, 0), col=col, material=brick, bev=0.01)
+    back, wall_t = HD - 0.05, 0.10
+    geo.box('block_w', (ARCH[0] - FRONT_X - 0.06, back - BLOCK_Y, blk_h), ((FRONT_X + 0.06 + ARCH[0]) / 2, (BLOCK_Y + back) / 2, 0), col=col, material=brick, bev=0.01)
+    geo.box('block_e', (HW - 0.05 - ARCH[1], LOBBY_Y - BLOCK_Y, blk_h), ((ARCH[1] + HW - 0.05) / 2, (BLOCK_Y + LOBBY_Y) / 2, 0), col=col, material=brick, bev=0.01)
+    geo.box('block_side', (wall_t, back - LOBBY_Y, blk_h), (HW - 0.05 - wall_t / 2, (LOBBY_Y + back) / 2, 0), col=col, material=brick, bev=0.01)
+    geo.box('block_back', (HW - 0.05 - wall_t - ARCH[0], wall_t, blk_h), ((ARCH[0] + HW - 0.05 - wall_t) / 2, back - wall_t / 2, 0), col=col, material=brick, bev=0.01)
     geo.box('block_lintel', (ARCH[1] - ARCH[0], 0.4, blk_h - 2.2), (sum(ARCH) / 2, BLOCK_Y + 0.2, 2.2), col=col, material=brick, bev=0.01)
     geo.box('block_roof', (HW - 0.05 - FRONT_X - 0.06, HD - 0.05 - BLOCK_Y, 0.12), ((FRONT_X + 0.06 + HW - 0.05) / 2, (BLOCK_Y + HD - 0.05) / 2, blk_h), col=col,
             material=geo.pbr('roof_felt', dusk('#3a3b40', (0.7, 0.62, 0.95)), rough=0.9), bev=0.01)
-    geo.box('passage_floor', (ARCH[1] - ARCH[0], HD - 0.1 - BLOCK_Y, 0.03), (sum(ARCH) / 2, (BLOCK_Y + HD - 0.1) / 2, 0), col=col,
+    geo.box('lobby_floor', (HW - 0.05 - wall_t - ARCH[1], back - wall_t - LOBBY_Y, 0.03), ((ARCH[1] + HW - 0.05 - wall_t) / 2, (LOBBY_Y + back - wall_t) / 2, 0), col=col,
+            material=geo.textured('passage_tiles', 'terrazzo_tiles', tint='#5e5852', rough=0.6, scale=0.4), bev=0.004)
+    geo.box('passage_floor', (ARCH[1] - ARCH[0], back - wall_t - BLOCK_Y, 0.03), (sum(ARCH) / 2, (BLOCK_Y + back - wall_t) / 2, 0), col=col,
             material=geo.textured('passage_tiles', 'terrazzo_tiles', tint='#5e5852', rough=0.6, scale=0.4), bev=0.004)
     # Its two windows are lit: four panes each, in a dark frame with a sill.
     wx, panes = (ARCH[1] + HW) / 2, []
@@ -273,7 +282,7 @@ def build(col):
     geo.box('fit_mirror', (0.02, 0.6, 1.6), (LEFT_X + 0.05, 0.7, 0.3), col=col, material=geo.pbr('mirror_w', '#a8b6bd', rough=0.06, metal=1.0), bev=0.003)
     geo.box('fit_mirror_frame', (0.03, 0.66, 1.66), (LEFT_X + 0.04, 0.7, 0.27), col=col, material=R.walnut('frame'), bev=0.006)
     # Against the side wall between the mirror and the first booth, clear of every booth's way in.
-    geo.cyl('pouf', 0.24, 0.42, (-5.12, 1.38, 0), col=col, material=geo.textured('boucle', 'wool_boucle', tint='#cfc3b4', rough=0.95, scale=0.3), verts=28, bev=0.04)
+    geo.cyl('pouf', 0.24, 0.42, (-5.12, 1.38, 0), col=col, material=geo.textured('boucle', 'knitted_fleece', tint='#cfc3b4', rough=0.95, scale=1.3), verts=28, bev=0.04)
 
     # ------------------------------------------------------------ the denim wall
     dw_w, dw_x = 2.0, -1.2
@@ -318,7 +327,7 @@ def build(col):
         for i in range(4):
             for k in range(4 - (i % 2)):
                 o = R.folded_tee(f'{name}_tee_{i}_{k}', R.TEES[(i * 2 + k + len(name)) % len(R.TEES)],
-                                 (tx - 0.4 + i * 0.27, ty + (0.1 if i % 2 else -0.1), 0.72 + k * 0.03), rnd.range(-5, 5) + rot)
+                                 (tx - 0.4 + i * 0.27, ty + (0.1 if i % 2 else -0.1), 0.72 + k * 0.0305), rnd.range(-5, 5) + rot)
                 C.move_to(o, col)
     # A planter closes the gap between the second table and the shopfront
     # (too narrow to walk: nobody should try).
@@ -361,7 +370,7 @@ def build(col):
     geo.retire(pl)
 
     # ------------------------------------------------------------ back of house
-    part = geo.textured('partition', 'white_plaster_02', tint=dusk('#ddd5c8', (0.50, 0.42, 0.62)), rough=0.85, scale=0.7, strength=0.5)
+    part = geo.textured('partition', 'plastered_wall_03', tint=dusk('#ddd5c8', (0.50, 0.42, 0.62)), rough=0.85, scale=0.45, strength=0.8)
     cap = R.walnut('cap')
     ox0, ox1 = OFFICE_X
     # The office: a glass front with a door, a partition to the stock room.
@@ -380,8 +389,7 @@ def build(col):
     dk = R.desk('desk', w=1.0, d=0.5)
     geo.place(dk, ((ox0 + ox1) / 2, 2.3, 0))
     C.move_to(dk, col)
-    scr = R.monitor_screen('dashboard_screen', 0.56, 0.33)
-    geo.place(scr, ((ox0 + ox1) / 2, 2.3 + 0.08 - 0.0175 - 0.003, 0.74 + 0.14 + 0.025))  # a box's origin is its base centre
+    scr = R.monitor_screen('dashboard_screen', ((ox0 + ox1) / 2, 2.3, 0))
     C.move_to(scr, col)
     # The staff and stock room: its front partition with the staff door, the
     # badge reader beside the door, lockers, racking, and the service door out.
@@ -497,7 +505,7 @@ def build(col):
         spots[f'{name}_back'] = {'at': (x, y + 0.45) if rot == 0 else (x - 0.45, y), 'rail': name, 'side': 1}
     # Where people come and go: out of sight, through the next building and the alley.
     portals = {
-        'arcade': {'at': (sum(ARCH) / 2, BLOCK_Y + 1.15), 'r': 0.5},
+        'arcade': {'at': ((ARCH[1] + HW - 0.15) / 2, (LOBBY_Y + HD - 0.15) / 2), 'r': 0.3},
         'alley': {'at': (1.0, BACK_Y + 0.46), 'r': 0.35},
     }
     zones = {
@@ -512,42 +520,48 @@ def build(col):
                       'mount': 'wall' if role in ('perimeter', 'staff_only') else 'dome'} for role, (pos, look) in cams.items()}
     paths = {'street': [(4.2, FRONT_Y + 0.4), (4.2, BLOCK_Y - 0.4)]}
 
-    staff = {'top': '#1d1d22', 'bottom': '#26262b', 'badge': '#8b5cf6', 'trim': '#1d1d22'}
+    # The shop's people wear its waistcoat; the customers, what they like.
+    staff = {'top': '#4a3f73', 'trim': '#efe9de', 'bottom': '#2b2c36', 'shoes': '#3d281b', 'belt': '#3a261a', 'accent': '#c9a14a'}
+    A, B_, D_ = C.MAT['skin_a'], C.MAT['skin_b'], C.MAT['skin_c']
+
+    def who(body, hair, role, at, face, clip, phase, outfit, **more):
+        return {'body': body, 'hair': hair, 'role': role, 'outfit': outfit, 'clip': clip, 'at': at, 'face': face, 'phase': phase, **more}
+
+    def sp(k):
+        return spots[k]['at'], spots[k]['face']
+
     cast = [
-        {'body': 'body_a', 'hair': 'crop', 'role': 'cashier', 'outfit': {**staff, 'skin': C.MAT['skin_b'], 'hair': '#1a1512'},
-         'clip': 'type', 'at': spots['cashier']['at'], 'face': spots['cashier']['face'], 'phase': 0.2},
-        {'body': 'body_c', 'hair': 'bun', 'role': 'staff', 'outfit': {**staff, 'skin': C.MAT['skin_a'], 'hair': '#3b2a20'},
-         'clip': 'fold', 'at': spots['fold']['at'], 'face': spots['fold']['face'], 'phase': 0.4},
-        {'body': 'body_b', 'hair': 'short', 'role': 'stock', 'carry': ['box'], 'outfit': {**staff, 'skin': C.MAT['skin_c'], 'hair': '#141111', 'accent': '#b58a5c'},
-         'clip': 'carry', 'at': (2.25, 1.85), 'face': face_to((0, 0), (0, -1)), 'phase': 0.1},
-        {'body': 'body_a', 'hair': 'crop', 'role': 'staff', 'wear': ['glasses'], 'outfit': {**staff, 'skin': C.MAT['skin_c'], 'hair': '#241c16'},
-         'clip': 'point', 'at': spots['denim_3']['at'], 'face': spots['denim_3']['face'], 'phase': 0.3},
-        {'body': 'body_b', 'hair': 'quiff', 'role': 'manager', 'outfit': {'top': '#2f3a4a', 'bottom': '#1f2126', 'skin': C.MAT['skin_a'], 'hair': '#2a2320', 'badge': '#8b5cf6'},
-         'clip': 'point', 'at': spots['office']['at'], 'face': spots['office']['face'], 'phase': 0.5},
-        {'body': 'body_b', 'hair': 'curly', 'role': 'shopper', 'carry': ['card'], 'outfit': {'top': '#3f6f5d', 'bottom': '#2b2d33', 'skin': C.MAT['skin_c'], 'hair': '#1c1612', 'accent': '#2f6fe0'},
-         'clip': 'pay', 'at': spots['pay']['at'], 'face': spots['pay']['face'], 'phase': 0.3},
-        {'body': 'body_a', 'hair': 'long', 'role': 'shopper', 'carry': ['bag'], 'outfit': {'top': '#c9b79c', 'bottom': '#3a3530', 'skin': C.MAT['skin_a'], 'hair': '#5a3a22', 'accent': '#c8553d'},
-         'clip': 'queue', 'at': spots['queue_0']['at'], 'face': spots['queue_0']['face'], 'phase': 0.5},
-        {'body': 'body_c', 'hair': 'ponytail', 'role': 'shopper', 'outfit': {'top': '#e9e4da', 'bottom': '#4c5d78', 'skin': C.MAT['skin_b'], 'hair': '#231a14'},
-         'clip': 'browse', 'at': spots['rail_b_back']['at'], 'face': face_to(spots['rail_b_back']['at'], rails['rail_b'][:2]), 'phase': 0.3},
-        {'body': 'body_a', 'hair': 'quiff', 'role': 'shopper', 'wear': ['glasses'], 'outfit': {'top': '#7a1f2b', 'bottom': '#1f2126', 'skin': C.MAT['skin_a'], 'hair': '#2a2320'},
-         'clip': 'walk', 'at': (FRONT_X - 0.9, door_mid + 0.3), 'face': face_to((0, 0), (-1, 0)), 'phase': 0.0},
-        {'body': 'body_b', 'hair': 'short', 'role': 'shopper', 'party': 1, 'outfit': {'top': '#6f7f94', 'bottom': '#2d3340', 'skin': C.MAT['skin_b'], 'hair': '#241c16'},
-         'clip': 'idle', 'at': (-0.75, -2.35), 'face': face_to((-0.75, -2.35), (-0.75, -1.6)), 'phase': 0.1},
-        {'body': 'body_c', 'hair': 'bob', 'role': 'shopper', 'party': 1, 'carry': ['bag'], 'outfit': {'top': '#d8b4a0', 'bottom': '#3a3530', 'skin': C.MAT['skin_b'], 'hair': '#3b2a20', 'accent': '#e9e4da'},
-         'clip': 'point', 'at': (-0.05, -2.6), 'face': face_to((-0.05, -2.6), (-0.75, -1.6)), 'phase': 0.2},
-        {'body': 'body_c', 'hair': 'quiff', 'role': 'shopper', 'party': 1, 'scale': 0.82, 'outfit': {'top': '#f59e0b', 'bottom': '#2d3340', 'skin': C.MAT['skin_b'], 'hair': '#241c16'},
-         'clip': 'phone', 'carry': ['phone'], 'at': (-0.55, -3.0), 'face': face_to((-0.55, -3.0), (-0.75, -1.6)), 'phase': 0.3},
-        {'body': 'body_a', 'hair': 'bob', 'role': 'shopper', 'scale': 0.97, 'outfit': {'top': '#8a5a44', 'bottom': '#23262d', 'skin': C.MAT['skin_c'], 'hair': '#141111'},
-         'clip': 'tryon', 'at': spots['fit_1']['at'], 'face': spots['fit_1']['face'], 'phase': 0.4},
-        {'body': 'body_c', 'hair': 'long', 'role': 'shopper', 'outfit': {'top': '#3f4b3a', 'bottom': '#c9b79c', 'skin': C.MAT['skin_a'], 'hair': '#1a1512'},
-         'clip': 'browse', 'at': spots['denim']['at'], 'face': spots['denim']['face'], 'phase': 0.6},
-        {'body': 'body_b', 'hair': 'crop', 'role': 'shopper', 'outfit': {'top': '#4c5d78', 'bottom': '#2b2d33', 'skin': C.MAT['skin_b'], 'hair': '#141111'},
-         'clip': 'point', 'at': spots['mannequins']['at'], 'face': spots['mannequins']['face'], 'phase': 0.2},
-        {'body': 'body_a', 'hair': 'ponytail', 'role': 'passer', 'carry': ['bag'], 'outfit': {'top': '#b89452', 'bottom': '#3a3530', 'skin': C.MAT['skin_c'], 'hair': '#231a14'},
-         'clip': 'walk', 'at': (4.2, -0.2), 'face': face_to((0, 0), (0, -1)), 'phase': 0.5},
-        {'body': 'body_b', 'hair': 'short', 'role': 'passer', 'outfit': {'top': '#5e6b5c', 'bottom': '#23262d', 'skin': C.MAT['skin_a'], 'hair': '#3b2a20'},
-         'clip': 'walk', 'at': (4.35, 1.4), 'face': face_to((0, 0), (0, 1)), 'phase': 0.1},
+        who('body_d', 'crop', 'cashier', *sp('cashier'), 'type', 0.2, {**staff, 'skin': B_, 'hair': '#1a1512'}),
+        who('body_d', 'bun', 'staff', *sp('fold'), 'fold', 0.4, {**staff, 'skin': A, 'hair': '#4a2f1e', 'eyes': '#4a6a8a'}),
+        who('body_d', 'short', 'stock', (2.25, 1.85), face_to((0, 0), (0, -1)), 'carry', 0.1, {**staff, 'skin': D_, 'hair': '#141111', 'accent': '#b58a5c'}, carry=['box']),
+        who('body_d', 'quiff', 'staff', *sp('denim_3'), 'point', 0.3, {**staff, 'skin': D_, 'hair': '#241c16'}, wear=['glasses']),
+        who('body_d', 'short', 'manager', *sp('office'), 'point', 0.5,
+            {'top': '#2b4a5e', 'trim': '#f3efe6', 'bottom': '#33353d', 'shoes': '#4a2a1c', 'belt': '#4a2e1e', 'accent': '#c9a14a', 'skin': A, 'hair': '#3a2a20'}),
+        who('body_b', 'curly', 'shopper', *sp('pay'), 'pay', 0.3,
+            {'top': '#3f7f6d', 'bottom': '#33435e', 'shoes': '#e4e0d6', 'skin': D_, 'hair': '#1c1612', 'accent': '#2f6fe0'}, carry=['card']),
+        who('body_a', 'long', 'shopper', *sp('queue_0'), 'queue', 0.5,
+            {'top': '#cdbb9e', 'second': '#a8553f', 'pattern': 'band', 'bottom': '#4a4038', 'shoes': '#ece6da', 'skin': A, 'hair': '#6a4327', 'eyes': '#3f6b4a', 'accent': '#c8553d'}, carry=['bag']),
+        who('body_c', 'ponytail', 'shopper', spots['rail_b_back']['at'], face_to(spots['rail_b_back']['at'], rails['rail_b'][:2]), 'browse', 0.3,
+            {'top': '#f1ece0', 'second': '#31486b', 'pattern': 'stripes', 'bottom': '#54708f', 'shoes': '#d9654e', 'skin': B_, 'hair': '#3a2418', 'accent': '#c9a14a'}),
+        who('body_b', 'quiff', 'shopper', (FRONT_X - 0.9, door_mid + 0.3), face_to((0, 0), (-1, 0)), 'walk', 0.0,
+            {'top': '#9a2f3c', 'bottom': '#2f3a4e', 'shoes': '#e4e0d6', 'skin': A, 'hair': '#4a2f1e', 'eyes': '#4a6a8a'}, wear=['glasses']),
+        # A family: two parents and a child.
+        who('body_a', 'short', 'shopper', (-0.75, -2.35), face_to((-0.75, -2.35), (-0.75, -1.6)), 'idle', 0.1,
+            {'top': '#5d7592', 'second': '#e6dccb', 'pattern': 'band', 'bottom': '#b79a72', 'shoes': '#5a3a26', 'skin': B_, 'hair': '#241c16'}, party=1),
+        who('body_a', 'bob', 'shopper', (-0.05, -2.6), face_to((-0.05, -2.6), (-0.75, -1.6)), 'point', 0.2,
+            {'top': '#d99a86', 'bottom': '#39465c', 'shoes': '#ece6da', 'skin': B_, 'hair': '#3b2a20', 'accent': '#e9e4da'}, party=1, carry=['bag']),
+        who('body_c', 'quiff', 'shopper', (-0.55, -3.0), face_to((-0.55, -3.0), (-0.75, -1.6)), 'phone', 0.3,
+            {'top': '#f2b23c', 'second': '#f4ecdc', 'pattern': 'stripes', 'bottom': '#4b6a8c', 'shoes': '#c9503e', 'skin': B_, 'hair': '#2e2019', 'accent': '#f4ecdc'}, party=1, scale=0.82, carry=['phone']),
+        who('body_a', 'bob', 'shopper', *sp('fit_1'), 'tryon', 0.4,
+            {'top': '#b0714f', 'bottom': '#2c3550', 'shoes': '#ece6da', 'skin': D_, 'hair': '#141111'}, scale=0.97),
+        who('body_c', 'long', 'shopper', *sp('denim'), 'browse', 0.6,
+            {'top': '#e9e0cf', 'bottom': '#5f7350', 'shoes': '#a5713d', 'skin': A, 'hair': '#2a1c16', 'accent': '#c9a14a'}),
+        who('body_b', 'crop', 'shopper', *sp('mannequins'), 'point', 0.2,
+            {'top': '#4c6a94', 'bottom': '#8c7a5e', 'shoes': '#f0ece2', 'skin': B_, 'hair': '#141111'}),
+        who('body_a', 'ponytail', 'passer', (4.2, -0.2), face_to((0, 0), (0, -1)), 'walk', 0.5,
+            {'top': '#c2974a', 'bottom': '#39465c', 'shoes': '#ece6da', 'skin': D_, 'hair': '#231a14', 'accent': '#7a8f78'}, carry=['bag']),
+        who('body_b', 'short', 'passer', (4.35, 1.4), face_to((0, 0), (0, 1)), 'walk', 0.1,
+            {'top': '#6f7f6a', 'bottom': '#2f3542', 'shoes': '#d9dde2', 'skin': A, 'hair': '#7a4a2a'}),
     ]
 
     return {'plinth': base, 'anchors': {}, 'paths': paths, 'cast': cast,

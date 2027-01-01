@@ -3,7 +3,8 @@
  * build/assets/textures/<id>/ (git-ignored), and record what was fetched
  * (URL, licence, real-world size) in build/assets/manifest.json for the
  * Blender scenes to read:
- *   - Poly Haven textures: the diffuse JPG, checked against its md5;
+ *   - Poly Haven textures: the diffuse JPG, the normal map (OpenGL) and the
+ *     roughness, each checked against its md5;
  *   - ambientCG materials: the ZIP, checked against the size the API gives,
  *     from which only the listed maps are kept (by their own base names, so
  *     nothing in the archive chooses where a file goes); the manifest keeps
@@ -37,25 +38,34 @@ for (const [id, use] of Object.entries(cfg.textures)) {
     console.warn(`skip ${id}: no ${cfg.res} diffuse jpg`);
     continue;
   }
-  const path = resolve(OUT, 'textures', id, `${id}_diff_${cfg.res}.jpg`);
-  let buf = existsSync(path) && !force ? await readFile(path) : null;
-  const md5 = (b) => createHash('md5').update(b).digest('hex');
-  if (!buf || md5(buf) !== f.md5) {
-    const r = await fetch(f.url, { headers: UA });
-    if (!r.ok) throw new Error(`${f.url}: ${r.status}`);
-    buf = Buffer.from(await r.arrayBuffer());
-    if (md5(buf) !== f.md5) throw new Error(`${id}: md5 mismatch`);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, buf);
-    console.log(`fetched ${id} (${(buf.length / 1024).toFixed(0)} KB)`);
-  } else console.log(`cached  ${id}`);
+  const kept = {};
+  for (const [map, what] of [['Diffuse', 'diff'], ['nor_gl', 'nor_gl'], ['Rough', 'rough']]) {
+    const m = files[map]?.[cfg.res]?.jpg;
+    if (!m) continue;
+    const name = `${id}_${what}_${cfg.res}.jpg`;
+    const path = resolve(OUT, 'textures', id, name);
+    let buf = existsSync(path) && !force ? await readFile(path) : null;
+    const md5 = (b) => createHash('md5').update(b).digest('hex');
+    if (!buf || md5(buf) !== m.md5) {
+      const r = await fetch(m.url, { headers: UA });
+      if (!r.ok) throw new Error(`${m.url}: ${r.status}`);
+      buf = Buffer.from(await r.arrayBuffer());
+      if (md5(buf) !== m.md5) throw new Error(`${name}: md5 mismatch`);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, buf);
+      console.log(`fetched ${name} (${(buf.length / 1024).toFixed(0)} KB)`);
+    }
+    kept[what] = `textures/${id}/${name}`;
+  }
   manifest.textures[id] = {
     use,
     name: info.name,
     authors: Object.keys(info.authors ?? {}),
     // Real-world size of one tile of the texture, in metres.
     size: (info.dimensions ?? [1000, 1000]).map((mm) => +(mm / 1000).toFixed(4)),
-    file: `textures/${id}/${id}_diff_${cfg.res}.jpg`,
+    file: kept.diff,
+    ...(kept.nor_gl ? { normal: kept.nor_gl } : {}),
+    ...(kept.rough ? { rough: kept.rough } : {}),
     url: f.url,
     page: `https://polyhaven.com/a/${id}`,
   };

@@ -167,7 +167,7 @@ window.qa = {
 
   /**
    * Spheres over a figure's animated skeleton, sized from the body's skin
-   * (scripts/blender/kit/people.py RADII, at its width and scale): what two
+   * (scripts/blender/folk/clothes.py, at its scale): what two
    * figures would visibly push through if they overlapped.
    */
   bodySpheres(a) {
@@ -179,7 +179,7 @@ window.qa = {
     const f = a.fig;
     if (!f.__joints) {
       const sk = f.mesh.skeleton;
-      // Body width from the collision radius (bodyRadius: 0.265 x width x scale).
+      // Body width from the collision radius (bodyRadius: 0.265 x scale).
       const k = a.radius / 0.265;
       f.__joints = JOINTS.map(([n, r]) => ({ bone: sk.getBoneByName(n), r: r * k })).filter((j) => j.bone);
       f.__head = { bone: sk.getBoneByName('head'), r: 0.19 * (f.root.scale.x || 1), up: 0.17 };

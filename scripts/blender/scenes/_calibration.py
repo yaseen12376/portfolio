@@ -125,7 +125,7 @@ def build(col):
     paths = {'loop': [(-0.2, -0.75), (0.95, -0.75), (1.05, -0.2), (0.3, -0.35), (-0.25, -0.2), (-0.2, -0.75)]}
     cast = [
         {'body': 'body_a', 'hair': 'quiff', 'carry': ['bag'],
-         'outfit': {'top': '#6f7f94', 'bottom': '#2d3340', 'skin': C.MAT['skin_b'], 'hair': '#221c19', 'accent': '#c8553d'},
+         'outfit': {'top': '#6f7f94', 'bottom': '#2d3340', 'second': '#e6dccb', 'pattern': 'band', 'skin': C.MAT['skin_b'], 'hair': '#221c19', 'accent': '#c8553d'},
          'clip': 'walk', 'path': 'loop', 'along': 0.0, 'phase': 0.0},
         {'body': 'body_c', 'hair': 'bun', 'scale': 0.96,
          'outfit': {'top': '#c9b79c', 'bottom': '#3a3530', 'skin': C.MAT['skin_a'], 'hair': '#5a3a22'},

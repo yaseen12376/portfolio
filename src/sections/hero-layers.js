@@ -639,7 +639,7 @@ export function initHeroLayers({ tier, reduced }) {
     }
     words?.place(there);
     const { look = null, clip = null } = !looker || reduced || opening ? {} : at(there, now_, ms, away);
-    const key = `${look ? `${look.x.toFixed(4)} ${look.y.toFixed(4)} ${look.lid}` : ''} ${clip ? `${clip.f} ${clip.mix.toFixed(2)}` : ''}`;
+    const key = `${look ? `${look.x.toFixed(4)} ${look.y.toFixed(4)} ${look.hand.x.toFixed(4)} ${look.hand.y.toFixed(4)} ${look.lid}` : ''} ${clip ? `${clip.f} ${clip.mix.toFixed(2)}` : ''}`;
     const looked = him.seen;
     if (!fresh && key === drawn && !looked) return;
     drawn = looked ? '' : key; // (after a detector's look, once more without)

@@ -71,7 +71,6 @@ const MODE_NAME = { face: 'Face', ppe: 'PPE', fall: 'Fall', fire: 'Fire', ppe_fa
 const COMBINED = new Set(['ppe_fall', 'all']);
 const MODEL_OF = { face: 'face', ppe: 'ppe', fall: 'fall', fire: 'fire', ppe_fall: 'ppe', all: 'ppe' };
 const TOOLS = ['hammer', 'broom', 'torch', 'box', 'clipboard'];
-const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
 
 /** The part of the deck under his hands, metres: his picture lies over the canvas there. */
 const DECK = { x: -4.4, z: -3.3, halfW: 1.75, halfD: 0.85, height: 3.4 };
@@ -182,21 +181,18 @@ export async function create(ctx) {
       if (o) o.visible = t === tool;
     }
     a.tool = tool;
-    a.walkClip = tool === 'box' ? 'carry' : 'walk';
+    a.walkClip = tool === 'box' ? 'carry' : tool === 'broom' ? 'walk_pole' : 'walk';
+    a.restClip = tool === 'broom' ? 'stand_pole' : null;
+    a.waveClip = tool === 'broom' ? 'wave_pole' : null;
   };
-  // PPE, as worn: the hard hat and mask are pieces on the head, the vest is
-  // the body's hi-vis regions (off: the shirt's colour shows through).
+  // PPE, as worn: the hard hat and mask are pieces on the head, the vest a shell over the body.
   function setPPE(p, item, on) {
     p.ppe[item] = on;
     if (item === 'hat' || item === 'mask') {
       const o = piece(p.fig, item);
       if (o) o.visible = on;
     } else if (item === 'vest') {
-      const pal = p.fig.material?.userData.palette;
-      if (!pal) return;
-      p.vestColors ??= [pal[REGIONS.indexOf('vest')].clone(), pal[REGIONS.indexOf('strip')].clone()];
-      pal[REGIONS.indexOf('vest')].copy(on ? p.vestColors[0] : pal[REGIONS.indexOf('top')]);
-      pal[REGIONS.indexOf('strip')].copy(on ? p.vestColors[1] : pal[REGIONS.indexOf('top')]);
+      if (p.fig.vest) p.fig.vest.visible = on;
     }
   }
   const newStarterName = 'Rahul';

@@ -19,16 +19,13 @@ import { footprint, NavGrid } from '../sim/grid.js';
 export const FIGURE_RADIUS = 0.24;
 
 /**
- * A figure's half-width, arms included, for keeping people apart: the
- * shoulder joint plus its skin (kit/people.py: 0.162 + 0.074, the hanging
- * wrist reaches 0.265) for the standard body, scaled by each body's width
- * (VARIANTS there), plus a vest's shell. Two people this far apart don't touch.
+ * A figure's half-width, arms included, for keeping people apart: the hanging
+ * wrist reaches 0.265 (kit/people.py), plus a vest's shell. Two people this
+ * far apart don't touch.
  */
 const BODY_HALF = 0.265;
-const BODY_WIDTH = { body_a: 1.0, body_b: 1.12, body_c: 0.92 };
 export function bodyRadius(entry) {
-  const [body, extra] = String(entry.body ?? 'body_a').split('+');
-  return (BODY_HALF * (BODY_WIDTH[body] ?? 1) + (extra === 'vest' ? 0.012 : 0)) * (entry.scale ?? 1);
+  return (BODY_HALF + (String(entry.body ?? '').endsWith('+vest') ? 0.012 : 0)) * (entry.scale ?? 1);
 }
 
 /** `overhead`: pieces with a footprint that nobody walks around. */

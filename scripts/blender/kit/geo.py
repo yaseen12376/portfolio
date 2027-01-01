@@ -245,6 +245,56 @@ def sphere(name, r, loc=(0, 0, 0), scale=(1, 1, 1), col=None, material=None, seg
     return _finish(o, name, col, material, role, True, extras)
 
 
+def tub(name, floor, rim, t, col=None, material=None, role='set', **extras):
+    """An open box with real walls, `t` thick: a skip, a tray, a planter.
+    `floor` and `rim` are its outside corners (four each, the same way round).
+    (Walls without a thickness are seen from one side only: the page culls a
+    face's back, and one looks straight through the near wall's inside.)"""
+    cx, cy = (sum(p[i] for p in rim) / 4 for i in (0, 1))
+    def inward(ring, dz):
+        out = []
+        for x, y, z in ring:
+            out.append((x - math.copysign(t, x - cx), y - math.copysign(t, y - cy), z + dz))
+        return out
+    rings = [list(floor), list(rim), inward(rim, 0), inward(floor, t)]
+    verts = [p for r in rings for p in r]
+    faces = [(3, 2, 1, 0), (12, 13, 14, 15)]
+    for k in range(3):
+        faces += [(k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i) for i in range(4)]
+    return mesh(name, verts, faces, col, material, role=role, **extras)
+
+
+def loft(name, rings, col=None, material=None, role='set', caps=(True, True), **extras):
+    """A skin over rings of points, the same number in each, smooth: cloth, a
+    torso. `caps`: whether its first and its last ring are closed."""
+    n = len(rings[0])
+    faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(rings) - 1) for i in range(n)]
+    if caps[0]:
+        faces.append(tuple(range(n - 1, -1, -1)))
+    if caps[1]:
+        faces.append(tuple((len(rings) - 1) * n + i for i in range(n)))
+    return mesh(name, [p for r in rings for p in r], faces, col, material, smooth=True, role=role, **extras)
+
+
+def heap(name, half, height, col=None, material=None, n=(22, 14), role='set', **extras):
+    """Loose stuff filling a box: a sheet over x, y in [-1, 1] at
+    `height(u, v)`, as wide at each height as `half(z)` says the box is."""
+    nx, ny = n
+    verts = []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            u, v = 2 * i / nx - 1, 2 * j / ny - 1
+            z = height(u, v)
+            hx, hy = half(z)
+            verts.append((u * hx, v * hy, z))
+    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
+    o = mesh(name, verts, faces, col, material, smooth=True, role=role, **extras)
+    me = o.data
+    if sum(p.normal.z for p in me.polygons) < 0:
+        me.flip_normals()
+    return o
+
+
 def mesh(name, verts, faces, col=None, material=None, smooth=False, role='set', **extras):
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in verts], [], [tuple(f) for f in faces])

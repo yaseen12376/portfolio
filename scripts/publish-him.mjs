@@ -72,7 +72,7 @@ const SECTIONS = {
       Object.entries({ him: him[opening], set: set[0], front: front[0] }).forEach(([k, f]) => copy(f, `hero/${size}still/${k}.webp`));
     }
     for (const k of ['him', 'set', 'front']) row(pictures(`hero/tiny/${k}`, 'f', { first: opening + 1 }), `hero/tiny/${k}`);
-    for (const k of Object.keys(look.places)) copy(`hero/look/flow_${k}.webp`, `hero/look/flow_${k}.webp`);
+    for (const [k, p] of Object.entries(look.places)) for (const f of p.arm ? ['flow', 'arm'] : ['flow']) copy(`hero/look/${f}_${k}.webp`, `hero/look/${f}_${k}.webp`);
     for (const f of ['seen_end.webp', 'poster.webp']) copy(`hero/${f}`, `hero/${f}`);
     // The room fills its picture; he and what is in front of him are mostly nothing, and that is not worth sending to the graphics card.
     // How its layers go from one step to the next (scripts/hero_between.py).

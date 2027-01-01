@@ -9,7 +9,9 @@ the room and him, so each pass is a picture of its own:
   front   what stands between him and us, on nothing
 
   blender -b --factory-startup --python hero_set.py -- <act>_wear <out dir> [--pass set,him,front] [--frames 1,60 | --range 1-180] [--res 1600x900]
-          [--samples 64] [--skip 1]
+          [--samples 64] [--skip 1] [--part arm | rest]
+
+--part draws his right forearm and hand alone, or him without them (forearm.py says where they begin). What is left out still shades the rest.
 
 The act's scene may say, per frame: lights (left, right, him, near: 0..1), blur (1: a wide open lens), watch (the near camera is there),
 turn (the room turned about him instead of our camera going round: for single poses, which are drawn from in front).
@@ -139,6 +141,29 @@ class Room:
                 e.inputs['Strength'].default_value = s * (0.035 + 0.965 * x)
 
 
+class Part:
+    """His right forearm and hand ('arm'), or all but them ('rest'): the other is not seen, but it is there for the light."""
+    def __init__(self, path, which):
+        self.arm = which == 'arm'; assert which in ('arm', 'rest'), which; T = np.load(os.path.join(path, 'forearm.npz')); self.split = [n for n in T.files if n not in ('handR', 'cuff1')]; self.whole = {'handR', 'cuff1'}; h = np.load(os.path.join(path, 'handR.npy'), mmap_mode='r')[0]
+        for o in bpy.data.objects:
+            if o.name.split('.')[0] == 'nail' and np.sqrt(((h - np.array(o.matrix_world @ (sum((Vector(c) for c in o.bound_box), Vector()) / 8))) ** 2).sum(1)).min() < 0.02:
+                self.whole.add(o.name)
+        for n in self.split:
+            o = bpy.data.objects[n]; t = T[n]; k = len(o.data.points) // len(t) if o.type == 'CURVES' else len(o.data.vertices) // len(t); a = o.data.attributes.new('forearm', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.repeat(t, k).astype(np.float32)); assert len(a.data) == k * len(t), n
+            for s in o.material_slots:
+                s.material = self.cut(s.material)
+        print('PART', which, sorted(self.whole), self.split, flush=True)
+
+    def cut(self, m):
+        m = m.copy(); nt = m.node_tree; out = next(x for x in nt.nodes if x.type == 'OUTPUT_MATERIAL' and x.is_active_output); was = out.inputs['Surface'].links[0].from_socket; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'forearm'; r = nt.nodes.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'; nt.links.new(at.outputs['Fac'], r.inputs['Value'])
+        for k, v in zip(('From Min', 'From Max', 'To Min', 'To Max'), (0.10, 0.18, 1.0, 0.0) if self.arm else (0.20, 0.24, 0.0, 1.0)):      # (both are there in between)
+            r.inputs[k].default_value = v
+        lp = nt.nodes.new('ShaderNodeLightPath'); x = nt.nodes.new('ShaderNodeMath'); x.operation = 'MULTIPLY'; nt.links.new(lp.outputs['Is Camera Ray'], x.inputs[0]); nt.links.new(r.outputs[0], x.inputs[1]); mix, clear = nt.nodes.new('ShaderNodeMixShader'), nt.nodes.new('ShaderNodeBsdfTransparent'); nt.links.new(x.outputs[0], mix.inputs[0]); nt.links.new(was, mix.inputs[1]); nt.links.new(clear.outputs[0], mix.inputs[2]); nt.links.new(mix.outputs[0], out.inputs['Surface']); return m
+
+    def seen(self, o):
+        return o.name in self.split or (o.name in self.whole) == self.arm
+
+
 def main():
     t0 = time.time(); act = RA.Act(os.path.abspath(A[0])); out = os.path.abspath(A[1]); sc = bpy.context.scene; s = act.sc; F = act.info['frames']; bpy.data.objects['sweep'].hide_render = True; passes = arg('--pass', 'set,him,front').split(','); frames = [int(x) for x in arg('--frames', '').split(',') if x] or list(range(*(lambda a, b: (a, b + 1))(*map(int, arg('--range', f'1-{F}').split('-')))))
     if passes == ['set']:      # the room is walnut, and he is lit by the bare hall, as everywhere (hall.py): so the two are drawn apart
@@ -154,20 +179,23 @@ def main():
         c = L.link(o.copy()); c.data = o.data.copy(); c.data.energy *= 0.16; c.light_linking.receiver_collection = base; c.visible_camera = False; weak.append(c); act.lamps.append((c, m)); o.light_linking.receiver_collection = on
     if '--border' in A:      # only this part of the picture (left, top, right, bottom: 0..1)
         x0, y0, x1, y1 = map(float, arg('--border', '').split(',')); r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1 - y1, 1 - y0
+    part = None
     print(f'LOADED {time.time() - t0:.1f}s', flush=True)
     for f in frames:
         act.at(f - 1); L3 = s['lights'][f - 1] if 'lights' in s else still; room.light(*L3); 'turn' in s and room.aim(float(s['turn'][f - 1])); blur = float(s['blur'][f - 1]) if 'blur' in s else 1.0; act.cam.data.lens = float(np.ravel(s['lens'])[min(f - 1, np.size(s['lens']) - 1)]); hd = Vector(np.asarray(s['head'][f - 1], float).tolist()) if 'head' in s else Vector((*np.asarray(s['root'][f - 1][:2], float).tolist(), float(s['floor']) + 0.95)); cam.dof.focus_distance = max((act.cam.matrix_world.translation - hd).length, 0.2)
+        if '--part' in A and part is None:
+            part = Part(os.path.abspath(A[0]), arg('--part', '')); sc.cycles.transparent_max_bounces = 256      # (the wool's loose fibres lie many deep along his outline)
         for p in passes:
             path = os.path.join(out, p, f'f_{f:04d}.png')
             if '--skip' in A and os.path.exists(path):
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True); t1 = time.time(); r.film_transparent = p != 'set'; r.image_settings.color_mode = 'RGBA' if p != 'set' else 'RGB'; cam.dof.aperture_fstop = 22.0 if p == 'him' else 0.26 / max(blur, 0.02) * (1.0 if p == 'set' else 4.0 if blur > 0.3 else 1.6)
             for o in his:
-                o.visible_camera = p == 'him'; o.hide_render = p == 'front'
+                o.visible_camera = p == 'him' and (part is None or part.seen(o)); o.hide_render = p == 'front'
             for o in weak:
                 o.hide_render = p != 'him'
             for o in room.set:
-                o.hide_render = p == 'front' or (p == 'him' and o.name.split('.')[0] not in ('plinth', 'lip', 'shaft')); o.visible_camera = p == ('him' if o.name.split('.')[0] in ('plinth', 'lip') else 'set')
+                o.hide_render = p == 'front' or (p == 'him' and o.name.split('.')[0] not in ('plinth', 'lip', 'shaft')); o.visible_camera = p == ('him' if o.name.split('.')[0] in ('plinth', 'lip') else 'set') and not (part and part.arm)
             for o in room.front:
                 o.hide_render = p == 'him' or (o in room.watch and 'watch' in s and not s['watch'][f - 1]); o.visible_camera = p == 'front'
             for o, _ in lamps:

@@ -1,5 +1,5 @@
 {
-  "about": "Third-party assets the Blender scenes use. All CC0 1.0 (public domain), from Poly Haven (textures) and ambientCG (materials); no attribution required. scripts/fetch-assets.mjs downloads them into build/assets/ (git-ignored); the scenes bake them, and the page draws the set's photo tiles as 512 px copies normalised to their average (public/3d/_shared/tiles/).",
+  "about": "Third-party assets the Blender scenes use. All CC0 1.0 (public domain), from Poly Haven (textures) and ambientCG (materials); no attribution required. scripts/fetch-assets.mjs downloads them into build/assets/ (git-ignored); the scenes bake them, and the page draws the set's photo tiles as 512 px copies normalised to their average (public/3d/_shared/tiles/), with their relief (each scene's relief.webp) and the finishes of its plain surfaces (finishes.json, scripts/lib/finish.mjs).",
   "source": "https://polyhaven.com",
   "license": "CC0 1.0",
   "res": "1k",
@@ -26,7 +26,11 @@
     "plywood": "site: formwork, hoarding, pallets",
     "corrugated_iron": "site: the cabins, the hoarding",
     "rusty_metal_02": "site: rebar, steel, the skip",
-    "concrete_wall_008": "site: the building frame"
+    "concrete_wall_008": "site: the building frame",
+    "plastered_wall_03": "walls: soft lime plaster",
+    "concrete_pavement": "streets: sawn paving slabs",
+    "box_profile_metal_sheet": "site: the cabins' pressed steel walls",
+    "knitted_fleece": "retail: the fitting rooms' stools"
   },
   "ambientcg": {
     "source": "https://ambientcg.com",
@@ -74,7 +78,8 @@
         "maps": [
           "Color",
           "Roughness",
-          "Displacement"
+          "Displacement",
+          "NormalGL"
         ]
       },
       "Metal009": {
@@ -83,7 +88,8 @@
         "maps": [
           "Color",
           "Roughness",
-          "Displacement"
+          "Displacement",
+          "NormalGL"
         ]
       },
       "PaintedWood007A": {
@@ -191,9 +197,110 @@
         "maps": [
           "Color",
           "Roughness",
-          "Displacement"
+          "Displacement",
+          "NormalGL"
+        ]
+      },
+      "PaintedMetal002": {
+        "use": "finish: enamel (machines, lockers, doors)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Metal037": {
+        "use": "finish: galvanised steel (scaffolding)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Plastic012A": {
+        "use": "finish: moulded plastic",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Rubber004": {
+        "use": "finish: rubber (tyres, belts)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Paper005": {
+        "use": "finish: kraft paper (bags of cement, shopping bags)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Fabric036": {
+        "use": "finish: linen (curtains, screens)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Fabric031": {
+        "use": "finish: knitted cotton (tees on the rails)",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Wood049": {
+        "use": "finish: sawn timber",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Concrete024": {
+        "use": "finish: concrete block, render",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Leather028": {
+        "use": "finish: leather and book cloth",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
+        ]
+      },
+      "Clay002": {
+        "use": "finish: terracotta",
+        "res": "1K-JPG",
+        "maps": [
+          "Color",
+          "Roughness",
+          "NormalGL"
         ]
       }
     }
-  }
+  },
+  "relief": "Every texture above also brings its normal map and its roughness: how its surface stands out and shines on the page."
 }

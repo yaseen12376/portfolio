@@ -4,7 +4,7 @@
 
 Per place the grid comes four times: eyes open, then in steps to shut (for those only the eyes are drawn again).
 
-At the first frame his hand is on his beard, so the hand goes with the chin and the head turns little; the eyes do the rest."""
+At the first frame his hand is on his beard: the head turns little there, the eyes do the rest, and the hand follows the chin some of the way."""
 import json
 import os
 import sys
@@ -16,6 +16,7 @@ import expressions as X
 from stage import *
 
 GX, GY = 9, 5
+WITH = 0.6      # how much of the chin's way the hand goes
 LIDS = (0.0, 0.36, 0.72, 1.0)      # eyes open, two thirds, one third, shut: each a full grid
 AT = dict(top=dict(frame=60, yaw=9.0, up=5.0, eyes=17.0, eyeu=9.0), end=dict(frame=239, yaw=21.0, up=9.0, eyes=13.0, eyeu=7.0))
 
@@ -34,11 +35,10 @@ def main():
     cam = d['cam'][f]; to = unit((cam - p0[:, h]) * [1, 1, 0]); right = np.cross(np.tile([0, 0, 1.0], (len(f), 1)), to)
     spin = lambda w: rot(np.tile([0, 0, 1.0], (len(f), 1)), np.radians(turned[:, 0] * w)) @ rot(right, np.radians(-turned[:, 1] * w))
     R[:, h] = spin(1.0) @ R0[:, h]; R[:, n] = spin(0.5) @ R0[:, n]; p = rig.fk(R, root)
-    # the hand on his beard goes with the chin
-    m = f == AT['top']['frame']; i = IX['hand.R']; D_ = R[:, h] @ np.swapaxes(R0[:, h], 1, 2); goal = p[:, h] + np.einsum('fij,fj->fi', D_, p0[:, i] - p0[:, h]); Q = R.copy(); pp = p.copy(); pole = unit(p0[:, IX['loarm.R']] - (p0[:, IX['uparm.R']] + p0[:, i]) / 2); rig.limb(Q, pp, 'R', 'arm', goal, pole, D_ @ R0[:, i])
-    for b in ('uparm.R', 'loarm.R', 'hand.R'):
-        R[m, IX[b]] = Q[m, IX[b]]
-    p = rig.fk(R, root); print('hand from its place on the beard: %.4f' % np.abs(p[m, i] - goal[m]).max())
+    # the hand on his beard goes with the chin, part of the way: his elbow rests, the forearm swings a little about it (the page draws it as a picture of its own: pack_arm.py)
+    m = f == AT['top']['frame']; i, e_ = IX['hand.R'], IX['loarm.R']; D_ = R[:, h] @ np.swapaxes(R0[:, h], 1, 2); full = p[:, h] + np.einsum('fij,fj->fi', D_, p0[:, i] - p0[:, h]); goal = p0[:, i] + WITH * (full - p0[:, i]); a_, b_ = unit(p0[:, i] - p0[:, e_]), unit(goal - p0[:, e_]); ax = np.cross(a_, b_); by = np.linalg.norm(ax, axis=1); swing = rot(ax / np.maximum(by, 1e-9)[:, None], np.arcsin(np.clip(by, 0, 1)))
+    R[m, e_] = (swing @ R0[:, e_])[m]; R[m, i] = (spin(WITH) @ R0[:, i])[m]
+    p = rig.fk(R, root); print('his chin moves %.1f mm at most, his hand %.1f' % (1000 * np.linalg.norm(full - p0[:, i], axis=1)[m].max(), 1000 * np.linalg.norm(p[:, i] - p0[:, i], axis=1)[m].max()))
     # eyes: the head turned, and a little further
     hd = p[:, h] + [0, 0, 0.10]; g0 = d['cam'][f] - hd; far = np.linalg.norm(g0, axis=1)[:, None]; e = rot(np.tile([0, 0, 1.0], (len(f), 1)), np.radians(turned[:, 0] + eyes[:, 0])) @ rot(right, np.radians(-(turned[:, 1] + eyes[:, 1]))); o['gaze'] = hd + np.einsum('fij,fj->fi', e, g0 / far) * far; o['joints'] = p; o['head'] = hd
     o['face'][:, X.CI['lid']] += np.clip((turned[:, 1] * 0 + eyes[:, 1]) / 28, -1, 0.6); lids = np.tile(np.repeat(LIDS, G), len(AT)); o['face'][:, X.CI['blinkL']] = lids; o['face'][:, X.CI['blinkR']] = lids

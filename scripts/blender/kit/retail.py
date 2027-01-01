@@ -47,34 +47,86 @@ JEANS = ['#3b4a63', '#2c3548', '#4c5d78', '#232a38', '#5a6b86']
 TEES = ['#e9e4da', '#c9b79c', '#a35d4f', '#6f7f94', '#3f4b3a', '#d8b4a0', '#8a8f7a']
 
 
+def _folded(name, size, layers, material, loc, rot):
+    """A garment folded flat: soft edges, a top that rises a little where the
+    cloth is doubled, and along its front the folds it was laid in (`layers`
+    of them, a crease between each two)."""
+    w, d, t = size
+    section = []                       # (y, z) round it, from the back's foot over the top to the front
+    for k in range(5):
+        a = math.pi * (0.5 - k / 4)
+        section.append((d / 2 - 0.35 * t + 0.35 * t * math.cos(a), t / 2 - t / 2 * math.sin(a)))
+    section.append((0.0, t * 1.05))
+    edge = []
+    for i in range(layers):            # the folds, top one first: each bulges, and sets back a hair from the one above
+        z1, z0 = t * (layers - i) / layers, t * (layers - i - 1) / layers
+        y = -d / 2 + 0.002 * i
+        edge += [(y + 0.012, z1 - 0.0006), (y, (z0 + z1) / 2 + 0.15 * (z1 - z0)), (y + 0.001, (z0 + z1) / 2 - 0.2 * (z1 - z0))]
+    section += edge + [(-d / 2 + 0.012, 0.0)]
+    wob = (loc[0] * 37.0 + loc[1] * 53.0 + loc[2] * 91.0)
+    rings = []
+    for u in (-1.0, -0.94, -0.4, 0.25, 0.93, 1.0):
+        end = abs(u) == 1.0
+        k = 0.45 if end else 1.0
+        rings.append([(u * w / 2, y * (0.965 if end else 1), t * 0.5 + (z - t * 0.5) * k + (0.0022 * math.sin(wob + 5 * u + 20 * y) if z > t * 0.9 and not end else 0)) for y, z in section])
+    o = geo.loft(f'{name}_folded', rings, material=material)
+    return geo.place(o, loc, (0, 0, rot))
+
+
 def folded_jeans(name='jeans', color='#3b4a63', loc=(0, 0, 0), rot=0.0):
     """A pair of jeans folded in three, in real denim, part of the baked set."""
-    denim = geo.textured(f'denim_{color}', 'denim_fabric_04', tint=color, rough=0.95, scale=0.5)
-    slab = geo.box(f'{name}_slab', (0.3, 0.22, 0.042), loc, rot=(0, 0, rot), material=denim, bev=0.015)
-    return slab
+    return _folded(name, (0.3, 0.22, 0.043), 3, geo.textured(f'denim_{color}', 'denim_fabric_04', tint=color, rough=0.95, scale=0.5), loc, rot)
 
 
 def folded_tee(name='tee', color='#e9e4da', loc=(0, 0, 0), rot=0.0):
     """A folded tee in jersey, part of the baked set."""
-    cloth = geo.textured(f'jersey_{color}', 'cotton_jersey', tint=color, rough=0.95, scale=0.4)
-    return geo.box(f'{name}_fold', (0.28, 0.22, 0.028), loc, rot=(0, 0, rot), material=cloth, bev=0.011)
+    return _folded(name, (0.28, 0.22, 0.031), 2, geo.textured(f'jersey_{color}', 'cotton_jersey', tint=color, rough=0.95, scale=0.4), loc, rot)
 
 
 def shirt(name='shirt', color='#e9e4da', long=False):
-    """A shirt on a hanger, lit live (it hangs on a rail people move): flat
-    colour, softly bevelled silhouette with thickness, and a wire hanger.
-    Origin at the hanger hook's top."""
-    poly = [(x * 0.62, y * (0.62 if not long else 0.72)) for x, y in props.TEE]
-    body = geo.extrude(f'{name}_cloth', poly, 0.028, 0, material=geo.pbr(f'cloth_{color}', color, rough=0.92), bev=0.009)
-    body.rotation_euler = (math.radians(90), 0, 0)
-    C.apply_transform(body)
-    top = max(v.co.z for v in body.data.vertices)
-    body.location = (0, 0.014, -top - 0.03)
-    C.apply_transform(body, loc=True)
+    """A tee on a hanger, lit live (it hangs on a rail people move): cloth
+    that falls from the hanger's slope in soft folds, open at the neck, with
+    sleeves, and a wire hanger. Origin at the hanger hook's top."""
+    cloth = geo.pbr(f'cloth_{color}', color, rough=0.92)
+    fall = 0.72 / 0.62 if long else 1.0
+    n = 18
+
+    def ring(z, hw, hy, folds=0.0, dip=0.0):
+        pts = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c, s = math.cos(a), math.sin(a)
+            x = hw * math.copysign(abs(c) ** 0.75, c)
+            wave = folds * math.cos(5 * a + 0.8) * (0.35 + 0.65 * abs(s))
+            pts.append((x, (hy + wave) * math.copysign(abs(s) ** 0.8, s), z - dip * abs(c) ** 1.5 + 0.35 * wave * abs(c)))
+        return pts
+    body = geo.loft(f'{name}_cloth', [
+        ring(-0.066, 0.034, 0.014),                       # down inside the neck
+        ring(-0.040, 0.046, 0.019, 0, 0.004),
+        ring(-0.047, 0.060, 0.021, 0, 0.006),
+        ring(-0.064, 0.124, 0.019, 0, 0.022),             # the shoulders, along the hanger
+        ring(-0.130, 0.128, 0.027, 0.003),
+        ring(-0.230 * fall, 0.122, 0.027, 0.007),
+        ring(-0.352 * fall, 0.130, 0.027, 0.011),
+        ring(-0.372 * fall, 0.131, 0.029, 0.011),         # the hem, turned
+        ring(-0.366 * fall, 0.124, 0.023, 0.010),
+    ], material=cloth, caps=(True, True))
+    parts = [body]
+    for sx in (-1, 1):
+        rings = []
+        for k, (x, z, r, hy) in enumerate(((0.100, -0.108, 0.036, 0.017), (0.150, -0.118, 0.041, 0.021), (0.196, -0.158, 0.043, 0.022), (0.203, -0.165, 0.043, 0.024), (0.199, -0.161, 0.036, 0.017))):
+            lean = math.radians((20, 30, 38, 38, 38)[k])                  # (the way the sleeve runs, below level)
+            ca, sa = math.cos(lean), math.sin(lean)
+            loop = []
+            for i in range(10):
+                a = 2 * math.pi * i / 10
+                u, v = r * math.cos(a), hy * math.sin(a)
+                loop.append((sx * (x + u * sa), v, z + u * ca))
+            rings.append(loop if sx > 0 else loop[::-1])
+        parts.append(geo.loft(f'{name}_sleeve_{sx}', rings, material=cloth, caps=(False, True)))
     wire = geo.mat('chrome', rough=0.2)
-    hook = geo.tube(f'{name}_hook', [(0, 0, -0.03), (0, 0, 0.0), (0.02, 0, 0.018), (0.035, 0, 0.0)], 0.0035, material=wire)
-    bar = geo.tube(f'{name}_bar', [(-0.17, 0, -0.08), (0, 0, -0.03), (0.17, 0, -0.08)], 0.0045, material=wire)
-    return _join([body, hook, bar], name, role='prop')
+    parts.append(geo.tube(f'{name}_hook', [(0, 0, -0.05), (0, 0, 0.0), (0.02, 0, 0.018), (0.035, 0, 0.0)], 0.0035, material=wire))
+    return _join(parts, name, role='prop')
 
 
 # ---------------------------------------------------------------- fixtures
@@ -124,10 +176,16 @@ def mannequin(name='mannequin', pose=0.0, top='#a35d4f', bottom='#2d3340'):
         a = math.radians(90 + i * 120 + pose * 20)
         parts.append(geo.tube(f'{name}_leg{i}', [(0.2 * math.cos(a), 0.2 * math.sin(a), 0.0), (0.0, 0.0, 0.62)], 0.014, material=wood))
     parts.append(geo.tube(f'{name}_pole', [(0, 0, 0.6), (0, 0, 0.9)], 0.012, material=brass))
-    form = geo.sphere(f'{name}_form', 0.2, (0, 0, 1.12), (0.92, 0.6, 1.3), material=geo.textured(f'mtop_{top}', 'rough_linen', tint=top, rough=0.9, scale=0.3), seg=28)
-    hips = geo.sphere(f'{name}_hips', 0.16, (0, 0, 0.9), (1.05, 0.68, 0.55), material=geo.textured(f'mbot_{bottom}', 'denim_fabric_04', tint=bottom, rough=0.9, scale=0.4), seg=24)
-    neck = geo.cyl(f'{name}_neck', 0.045, 0.1, (0, 0, 1.36), material=geo.pbr('form_linen', '#e8e1d4', rough=0.8), verts=16, bev=0.01)
-    knob = geo.sphere(f'{name}_knob', 0.03, (0, 0, 1.48), material=brass, seg=12)
+    def round_(z, rx, ry, back=0.0):
+        return [(rx * math.cos(2 * math.pi * i / 26), ry * math.sin(2 * math.pi * i / 26) + back, z) for i in range(26)]
+    linen = geo.textured(f'mtop_{top}', 'rough_linen', tint=top, rough=0.9, scale=0.3)
+    # A tailor's form: hips, waist, chest, sloped shoulders, a turned cap for a neck.
+    form = geo.loft(f'{name}_form', [round_(0.985, 0.140, 0.098), round_(0.978, 0.150, 0.108), round_(0.995, 0.152, 0.110), round_(1.05, 0.142, 0.100), round_(1.13, 0.158, 0.112, -0.006),
+                                     round_(1.20, 0.176, 0.118, -0.010), round_(1.27, 0.176, 0.104, -0.004), round_(1.315, 0.150, 0.082), round_(1.345, 0.098, 0.062), round_(1.362, 0.058, 0.050)], material=linen)
+    hips = geo.loft(f'{name}_hips', [round_(0.80, 0.060, 0.048), round_(0.795, 0.128, 0.096), round_(0.815, 0.146, 0.110), round_(0.88, 0.158, 0.120), round_(0.95, 0.150, 0.110), round_(1.0, 0.138, 0.096)],
+                    material=geo.textured(f'mbot_{bottom}', 'denim_fabric_04', tint=bottom, rough=0.9, scale=0.4))
+    neck = geo.loft(f'{name}_neck', [round_(1.350, 0.052, 0.046), round_(1.385, 0.043, 0.040), round_(1.415, 0.046, 0.043), round_(1.425, 0.040, 0.037)], material=geo.pbr('form_linen', '#e8e1d4', rough=0.8))
+    knob = geo.sphere(f'{name}_knob', 0.022, (0, 0, 1.445), material=brass, seg=12)
     return _join(parts + [form, hips, neck, knob], name)
 
 
@@ -185,7 +243,7 @@ def fitting_room(name='fitting', w=0.8, d=0.9, h=1.95, curtain='#6b5a4c'):
     cur = geo.extrude(f'{name}_curtain', pts + [(p[0], p[1] + 0.012) for p in reversed(pts)], h - 0.12, 0.08,
                       material=geo.textured(f'curtain_{curtain}', 'rough_linen', tint=curtain, rough=0.95, scale=0.3), bev=0, caps='none')
     parts.append(cur)
-    parts.append(geo.cyl(f'{name}_stool', 0.14, 0.42, (w / 2 - 0.2, d / 2 - 0.22, 0), material=geo.textured('boucle', 'wool_boucle', tint='#cfc3b4', rough=0.95, scale=0.3), verts=24, bev=0.02))
+    parts.append(geo.cyl(f'{name}_stool', 0.14, 0.42, (w / 2 - 0.2, d / 2 - 0.22, 0), material=geo.textured('boucle', 'knitted_fleece', tint='#cfc3b4', rough=0.95, scale=1.3), verts=24, bev=0.02))
     parts.append(geo.box(f'{name}_mirror', (0.5, 0.012, 1.1), (0, d / 2 - 0.03, 0.55), material=geo.pbr('mirror_s', '#a8b6bd', rough=0.08, metal=1.0), bev=0.002))
     return _join(parts, name)
 
@@ -266,6 +324,9 @@ def carton(name='carton', s=(0.34, 0.26, 0.22)):
     return _join([body, tape], name, role='prop')
 
 
+MONITOR, BEZEL = (0.62, 0.38), 0.02
+
+
 def desk(name='desk', w=1.0, d=0.55, h=0.74):
     """The back-office desk, stood at: a monitor (the page draws the live
     dashboard on its screen) and a keyboard."""
@@ -274,14 +335,19 @@ def desk(name='desk', w=1.0, d=0.55, h=0.74):
         parts.append(geo.box(f'{name}_panel', (0.03, d - 0.04, h - 0.035), (sx * (w / 2 - 0.03), 0, 0), material=steel(), bev=0.004))
     parts.append(geo.box(f'{name}_stand', (0.12, 0.1, 0.02), (0, 0.08, h), material=steel(), bev=0.004))
     parts.append(geo.box(f'{name}_neck', (0.03, 0.03, 0.2), (0, 0.1, h + 0.02), material=steel(), bev=0.004))
-    parts.append(geo.box(f'{name}_monitor', (0.62, 0.035, 0.38), (0, 0.08, h + 0.14), material=steel(), bev=0.01))
+    parts.append(geo.box(f'{name}_monitor', (MONITOR[0], 0.035, MONITOR[1]), (0, 0.08, h + 0.14), material=steel(), bev=0.01))
     parts.append(geo.box(f'{name}_keyboard', (0.36, 0.12, 0.018), (0, -0.1, h), material=geo.pbr('kbd', '#2a2b30', rough=0.6), bev=0.004))
     return _join(parts, name)
 
 
-def monitor_screen(name='screen', w=0.58, h=0.34):
-    """The monitor's glass, a separate 'dyn' plane the page paints live."""
-    return geo.box(name, (w, 0.004, h), (0, 0, 0), material=geo.pbr('dash_screen', '#0b0d12', emit='#1b1f2a', emit_strength=1.0), bev=0, role='dyn')
+def monitor_screen(name, desk_at):
+    """The glass of the monitor on the desk at `desk_at`, a separate 'dyn'
+    plane the page paints live: the same narrow frame shows all round it."""
+    w, h = MONITOR[0] - 2 * BEZEL, MONITOR[1] - 2 * BEZEL
+    o = geo.box(name, (w, 0.004, h), (0, 0, 0), material=geo.pbr('dash_screen', '#0b0d12', emit='#1b1f2a', emit_strength=1.0), bev=0, role='dyn')
+    x, y, z = desk_at
+    geo.place(o, (x, y + 0.08 - 0.0175 - 0.003, z + 0.74 + 0.14 + BEZEL + h / 2))  # (a box turns and moves about its middle)
+    return o
 
 
 # ---------------------------------------------------------------- the street
@@ -357,7 +423,7 @@ def booth(name='booth', w=1.0, d=1.1, h=2.05, curtain='#6b5a4c'):
         parts.append(geo.box(f'{name}_side', (0.045, d, h), (sx * w / 2, 0, 0.05), material=wood, bev=0.006))
     parts.append(geo.box(f'{name}_back', (w + 0.045, 0.045, h), (0, d / 2, 0.05), material=wood, bev=0.006))
     parts.append(geo.box(f'{name}_head', (w + 0.045, 0.06, 0.12), (0, -d / 2 + 0.03, h - 0.07), material=wood, bev=0.006))
-    parts.append(geo.cyl(f'{name}_stool', 0.14, 0.42, (w / 2 - 0.22, d / 2 - 0.25, 0), material=geo.textured('boucle', 'wool_boucle', tint='#cfc3b4', rough=0.95, scale=0.3), verts=24, bev=0.02))
+    parts.append(geo.cyl(f'{name}_stool', 0.14, 0.42, (w / 2 - 0.22, d / 2 - 0.25, 0), material=geo.textured('boucle', 'knitted_fleece', tint='#cfc3b4', rough=0.95, scale=1.3), verts=24, bev=0.02))
     parts.append(geo.box(f'{name}_mirror', (0.5, 0.012, 1.15), (-0.1, d / 2 - 0.035, 0.55), material=geo.pbr('mirror_s', '#a8b6bd', rough=0.08, metal=1.0), bev=0.002))
     parts.append(geo.cyl(f'{name}_hook', 0.012, 0.06, (w / 2 - 0.05, d / 2 - 0.3, 1.7), rot=(0, 90, 0), material=geo.mat('brass', rough=0.3, metal=1.0), verts=10, bev=0))
     b = geo.parts_to(parts, name)

@@ -3,7 +3,10 @@
   python flow.py <hero_look.npz> [--test <dir of the drawn cells>]      writes <hero_look>_flow.npz
 
 Per cell and pixel of its crop: where the point of him that is seen there goes when he looks one cell further right, and one further down
-(in parts of the crop's width). Drawn from the model itself on the processor, so it knows the glasses, the eyes and the hand from the rest."""
+(in parts of the crop's width). Drawn from the model itself on the processor, so it knows the glasses, the eyes and the hand from the rest.
+
+Where his forearm is a picture of its own (forearm.py), the maps are of him without it, and one more layer says how the forearm goes: with the
+look all the way to the right, and all the way down."""
 import json
 import os
 import sys
@@ -16,7 +19,7 @@ import preview as V
 import quick as Q
 from stage import *
 
-ACROSS = 64      # the maps' own width; they are smooth, the pictures carry the detail
+ACROSS = 96      # the maps' own width; they are smooth, the pictures carry the detail
 
 
 def spread(F, m):
@@ -30,6 +33,12 @@ def spread(F, m):
     return g
 
 
+def forearm(rig, look, pts):
+    """Which triangles, as they come in maps(), are his right forearm and hand: surely, and not at all."""
+    from forearm import along
+    T = along(rig, look); t = np.concatenate([(lambda x, q: np.concatenate([x[q[:, [0, 1, 2]]].max(1), x[q[:, [0, 2, 3]]].max(1)]))(T.get(n, np.full(pts[n].shape[1], -9.0)), look.parts[n]['q']) for n in pts]); return t > 0.10, t < 0.22
+
+
 def maps(path):
     d = dict(np.load(path)); d['cloth'] = dict(np.load(path[:-4] + '_cloth.npz')); L = json.load(open(path[:-4] + '.json')); GX, GY = L['gx'], L['gy']; G = GX * GY; rig = Rig(); look = Look(rig); face = V.X.Face(); out = {}
     for name, pl in L['places'].items():
@@ -38,8 +47,15 @@ def maps(path):
         for n, v in pts.items():
             q = look.parts[n]['q']; e = v.astype(float) - eye; z = e @ fw; P.append(np.stack([((0.5 + lens / 24 * 9 / 16 * (e @ rx) / z) - b[0]) / wide, ((0.5 - lens / 24 * (e @ up) / z) - b[1]) * 9 / 16 / wide, 1 / z], -1)); T.append(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]) + n0); n0 += v.shape[1]
         P, T = np.concatenate(P, 1).reshape(GY, GX, -1, 3), np.concatenate(T).astype(np.int64); D = np.stack([np.gradient(P[..., :2], axis=1), np.gradient(P[..., :2], axis=0)], -2); o = np.zeros((G, H, W, 4), np.float32); s = 3
+        arm = os.path.exists(path[:-4] + '_wear/forearm.npz') and np.abs(np.diff(pts['handR'][:G:GY + 4], axis=0)).max() > 1e-4
+        if arm:
+            on, off = forearm(rig, look, pts); TA, T = T[on], T[off]
         for c in range(G):
             j, i = divmod(c, GX); p = P[j, i] * [W * s, W * s, 1] - [0.5, 0.5, 0]; a = D[j, i].reshape(-1, 4).astype(np.float32); A1, zb = Q.draw(p, np.zeros((1, 3)), a[:, :3], T, W * s, H * s, 16); A2, _ = Q.draw(p, np.zeros((1, 3)), a[:, [3, 3, 3]], T, W * s, H * s, 16); m = (zb > 0).astype(np.float32); F = np.dstack([A1, A2[..., :1]]); k = cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA); F = cv2.resize(F * m[..., None], (W, H), interpolation=cv2.INTER_AREA) / np.maximum(k, 1e-3)[..., None]; o[c] = spread(F, k > 0.02)
+        if arm:      # a look anywhere moves it by x times the first and y times the second
+            used = np.unique(TA); q = P[:, :, used, :2]; x, y = (v.ravel() for v in np.meshgrid(np.linspace(-1, 1, GX), np.linspace(-1, 1, GY))); M = np.stack([x, y], 1); d_ = (q - q[GY // 2, GX // 2]).reshape(G, -1); k = np.linalg.lstsq(M, d_, rcond=None)[0]; off_ = np.abs(d_ - M @ k).max() * wide * 1920; D2 = np.zeros((P.shape[2], 4), np.float32); D2[used] = k.reshape(2, -1, 2).transpose(1, 0, 2).reshape(-1, 4)
+            p = P[GY // 2, GX // 2] * [W * s, W * s, 1] - [0.5, 0.5, 0]; A1, zb = Q.draw(p, np.zeros((1, 3)), D2[:, :3], TA, W * s, H * s, 16); A2, _ = Q.draw(p, np.zeros((1, 3)), D2[:, [3, 3, 3]], TA, W * s, H * s, 16); m = (zb > 0).astype(np.float32); k = cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA); F = cv2.resize(np.dstack([A1, A2[..., :1]]) * m[..., None], (W, H), interpolation=cv2.INTER_AREA) / np.maximum(k, 1e-3)[..., None]
+            F = spread(F, k > 0.5); F = cv2.GaussianBlur(F, (0, 0), W / 40); o = np.concatenate([o, F[None].astype(np.float32)]); print('his forearm goes by up to %.1f px at 1920, and a picture of it moved so is off by %.2f at most' % (np.abs(D2).max() * wide * 1920, off_))
         out[name] = o; print(name, 'maps', o.shape, 'one cell moves him by up to %.1f %% of the crop, %.1f px at 1920' % (100 * np.abs(o).max(), np.abs(o).max() * wide * 1920))
     return out, L
 
@@ -53,7 +69,7 @@ def warp(im, F, dx, dy):
 
 
 if __name__ == '__main__':
-    path = sys.argv[1]; M, L = maps(path); np.savez_compressed(path[:-4] + '_flow.npz', **M)
+    path = sys.argv[1]; M, L = maps(path); np.savez_compressed(path[:-4] + '_flow.npz', **M)  # (a layer a cell, and one for the forearm where it is apart)
     if '--test' in sys.argv:
         from PIL import Image
         src = sys.argv[sys.argv.index('--test') + 1]; GX = L['gx']; rows = []

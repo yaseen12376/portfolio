@@ -278,8 +278,7 @@ def build(col):
     dk = R.desk('office_desk', w=1.2, d=0.55)
     geo.place(dk, (ox + 0.55, oy + 0.55, 0.12))
     C.move_to(dk, col)
-    scr = R.monitor_screen('dashboard_screen', 0.62, 0.36)
-    geo.place(scr, (ox + 0.55, oy + 0.55 + 0.08 - 0.0175 - 0.003, 0.12 + 0.74 + 0.14 + 0.025))
+    scr = R.monitor_screen('dashboard_screen', (ox + 0.55, oy + 0.55, 0.12))
     C.move_to(scr, col)
     pt = props.table('plan_table', w=1.0, d=0.6, h=0.9)
     geo.place(pt, (ox - 0.85, oy + 0.35, 0.12))
@@ -373,12 +372,12 @@ def build(col):
     cameras = {role: {'pos': pos, 'look': look, 'fov': 74, 'mount': 'wall'} for role, (pos, look) in cams.items()}
     paths = {}
 
-    def worker(body, hair, top, skin, hair_c, vest, at, face, clip, phase, carry=(), scale=None, name=None, wear=('hat', 'mask')):
-        e = {'body': f'{body}+vest', 'hair': hair, 'role': 'worker', 'wear': list(wear), 'carry': list(carry),
-             'outfit': {'top': top, 'bottom': '#2e3238', 'skin': skin, 'hair': hair_c, 'vest': vest, 'strip': '#e8e8e0', 'accent': '#f2c230'},
+    OR, YE = '#f2681c', '#d8dc2a'            # the two vests
+
+    def worker(hair, top, skin, hair_c, vest, at, face, clip, phase, carry=(), name=None, wear=('hat', 'mask'), bottom='#6d6149', shoes='#a5713d'):
+        e = {'body': 'body_w+vest', 'hair': hair, 'role': 'worker', 'wear': list(wear), 'carry': list(carry),
+             'outfit': {'top': top, 'bottom': bottom, 'shoes': shoes, 'sole': '#2a2725', 'belt': '#4a2e1e', 'skin': skin, 'hair': hair_c, 'vest': vest, 'strip': '#dfe3e6', 'accent': '#f2bf22'},
              'clip': clip, 'at': at, 'face': face, 'phase': phase}
-        if scale:
-            e['scale'] = scale
         if name:
             e['name'] = name
         return e
@@ -389,27 +388,28 @@ def build(col):
     def fc(k):
         return spots[k]['face']
 
+    NAVY, GREY, SAND = '#3b4658', '#5a5f66', '#8a7654'
     cast = [
         # The guard in the hut, and the supervisor in the office.
-        {'body': 'body_b', 'hair': 'short', 'role': 'guard', 'fixed': True, 'wear': ['cap'], 'name': 'Suresh',
-         'outfit': {'top': '#2b3a55', 'bottom': '#1f2126', 'skin': C.MAT['skin_c'], 'hair': '#141111', 'accent': '#2b3a55'},
+        {'body': 'body_d', 'hair': 'crop', 'role': 'guard', 'fixed': True, 'wear': ['cap'], 'name': 'Suresh',
+         'outfit': {'top': '#2b3a55', 'trim': '#a9bdd6', 'bottom': '#232a38', 'shoes': '#1d1b1c', 'belt': '#1d1b1c', 'skin': C.MAT['skin_c'], 'hair': '#141111', 'accent': '#2b3a55'},
          'clip': 'idle', 'at': at('guard'), 'face': fc('guard'), 'phase': 0.3},
-        {'body': 'body_a+vest', 'hair': 'crop', 'role': 'supervisor', 'wear': ['hat', 'mask'], 'carry': ['clipboard'], 'name': 'Priya',
-         'outfit': {'top': '#f2f0ea', 'bottom': '#2e3238', 'skin': C.MAT['skin_b'], 'hair': '#1a1512', 'vest': '#f2c230', 'strip': '#e8e8e0', 'accent': '#f2f0ea'},
+        {'body': 'body_w+vest', 'hair': 'lowtail', 'role': 'supervisor', 'wear': ['hat', 'mask'], 'carry': ['clipboard'], 'name': 'Priya',
+         'outfit': {'top': '#e9e5da', 'bottom': NAVY, 'shoes': '#8a5a34', 'sole': '#2a2725', 'belt': '#4a2e1e', 'skin': C.MAT['skin_b'], 'hair': '#1a1512', 'vest': YE, 'strip': '#dfe3e6', 'accent': '#f2f0ea'},
          'clip': 'type', 'at': at('desk'), 'face': fc('desk'), 'phase': 0.2},
         # Workers, one to a district.
-        worker('body_b', 'short', '#4d5a6b', C.MAT['skin_c'], '#141111', '#ff7a1a', at('rebar_0'), fc('rebar_0'), 'hammer', 0.1, carry=('hammer',), name='Ravi'),
-        worker('body_a', 'crop', '#6b4a3a', C.MAT['skin_b'], '#241c16', '#f2c230', at('form_a'), fc('form_a'), 'hammer', 0.5, carry=('hammer',), name='Arun'),
-        worker('body_c', 'ponytail', '#3f4b3a', C.MAT['skin_a'], '#3b2a20', '#ff7a1a', at('blockwork'), fc('blockwork'), 'fold', 0.3, name='Meena'),
-        worker('body_b', 'crop', '#5e6b5c', C.MAT['skin_c'], '#1c1612', '#f2c230', at('mortar'), fc('mortar'), 'sweep', 0.6, carry=('broom',), name='Karthik'),
-        worker('body_a', 'short', '#2f3a4a', C.MAT['skin_a'], '#2a2320', '#ff7a1a', at('weld'), fc('weld'), 'weld', 0.2, carry=('torch',), name='Vijay'),
-        worker('body_c', 'bun', '#8a5a44', C.MAT['skin_b'], '#241c16', '#f2c230', at('yard_blocks'), fc('yard_blocks'), 'carry', 0.4, carry=('box',), name='Divya'),
-        worker('body_b', 'quiff', '#4c5d78', C.MAT['skin_c'], '#141111', '#ff7a1a', at('mixer'), fc('mixer'), 'idle', 0.7, name='Mani'),
+        worker('crop', '#56657a', C.MAT['skin_c'], '#141111', OR, at('rebar_0'), fc('rebar_0'), 'hammer', 0.1, carry=('hammer',), name='Ravi'),
+        worker('crop', '#7a4f3c', C.MAT['skin_b'], '#241c16', YE, at('form_a'), fc('form_a'), 'hammer', 0.5, carry=('hammer',), name='Arun', bottom=NAVY),
+        worker('lowtail', '#4c5f45', C.MAT['skin_a'], '#4a2f1e', OR, at('blockwork'), fc('blockwork'), 'fold', 0.3, name='Meena', bottom=SAND),
+        worker('crop', '#66705f', C.MAT['skin_c'], '#1c1612', YE, at('mortar'), fc('mortar'), 'sweep', 0.6, carry=('broom',), name='Karthik', bottom=GREY),
+        worker('crop', '#37475c', C.MAT['skin_a'], '#3a2a20', OR, at('weld'), fc('weld'), 'weld', 0.2, carry=('torch',), name='Vijay'),
+        worker('lowtail', '#9a6248', C.MAT['skin_b'], '#241c16', YE, at('yard_blocks'), fc('yard_blocks'), 'carry', 0.4, carry=('box',), name='Divya', bottom=NAVY),
+        worker('crop', '#56698a', C.MAT['skin_c'], '#141111', OR, at('mixer'), fc('mixer'), 'idle', 0.7, name='Mani', bottom=SAND),
         # A new starter walking in from the road: not enrolled yet.
-        worker('body_a', 'curly', '#7a1f2b', C.MAT['skin_b'], '#1a1512', '#f2c230', (HW - 1.3, gm + 0.35), face_to((0, 0), (-1, 0)), 'walk', 0.0, name='new starter'),
+        worker('crop', '#8c2f3c', C.MAT['skin_b'], '#1a1512', YE, (HW - 1.3, gm + 0.35), face_to((0, 0), (-1, 0)), 'walk', 0.0, name='new starter', bottom=NAVY),
         # On the scaffold and on the next bay's boards: posed, working.
-        worker('body_b', 'short', '#4d5a6b', C.MAT['skin_a'], '#241c16', '#ff7a1a', at('scaffold_1'), fc('scaffold_1'), 'hammer', 0.35, carry=('hammer',), name='Anil'),
-        worker('body_c', 'crop', '#3f4b3a', C.MAT['skin_c'], '#141111', '#f2c230', at('scaffold_2'), fc('scaffold_2'), 'idle', 0.55, name='Lakshmi'),
+        worker('crop', '#56657a', C.MAT['skin_a'], '#5a3a26', OR, at('scaffold_1'), fc('scaffold_1'), 'hammer', 0.35, carry=('hammer',), name='Anil', bottom=GREY),
+        worker('lowtail', '#4c5f45', C.MAT['skin_c'], '#141111', YE, at('scaffold_2'), fc('scaffold_2'), 'idle', 0.55, name='Lakshmi'),
     ]
     # One stands on the scaffold's first lift, one on the boards of the next bay (heights for the page).
     cast[-2]['role'] = 'scaffolder'

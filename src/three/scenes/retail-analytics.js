@@ -20,7 +20,7 @@ import { HeatMap, Trails, Zone } from '../overlays/floor.js';
 import { Rings } from '../overlays/rings.js';
 import { GLOW, OVERLAY_LAYER } from '../overlays/lines.js';
 import { breathe } from '../pace.js';
-import { resolveOutfit } from '../people.js';
+import { REGIONS, resolveOutfit } from '../cast-material.js';
 import { Director, crowdScore } from '../sim/director.js';
 import { partyKit } from '../sim/party.js';
 import { Districts } from '../sim/spread.js';
@@ -77,9 +77,11 @@ const ROLE_LABEL = {
 };
 
 const OUTFITS = [
-  { top: '#3f6f5d', bottom: '#2b2d33' }, { top: '#c9b79c', bottom: '#3a3530' }, { top: '#6f7f94', bottom: '#2d3340' },
-  { top: '#a35d4f', bottom: '#23262d' }, { top: '#e9e4da', bottom: '#4c5d78' }, { top: '#8a5a44', bottom: '#2e3238' },
-  { top: '#d8b4a0', bottom: '#33383f' }, { top: '#4d5a6b', bottom: '#3a3530' }, { top: '#7a1f2b', bottom: '#1f2126' },
+  { top: '#3f7f6d', bottom: '#33435e', shoes: '#e4e0d6', second: '#f1ece0' }, { top: '#cdbb9e', bottom: '#4a4038', shoes: '#ece6da', second: '#a8553f' },
+  { top: '#5d7592', bottom: '#b79a72', shoes: '#5a3a26', second: '#e6dccb' }, { top: '#b0614f', bottom: '#39465c', shoes: '#ece6da', second: '#f1ece0' },
+  { top: '#f1ece0', bottom: '#54708f', shoes: '#d9654e', second: '#31486b' }, { top: '#d7a13b', bottom: '#3c4250', shoes: '#e4e0d6', second: '#f4ecdc' },
+  { top: '#d99a86', bottom: '#3f4a60', shoes: '#ece6da', second: '#f4ecdc' }, { top: '#4c6a94', bottom: '#8c7a5e', shoes: '#f0ece2', second: '#e6dccb' },
+  { top: '#9a2f3c', bottom: '#2f3a4e', shoes: '#e4e0d6', second: '#e6dccb' },
 ];
 const SKINS = ['#e2b79a', '#b98463', '#7d543b', '#d9a98b'];
 const HAIRS = ['#221c19', '#3b2a20', '#5a3a22', '#141111', '#6b4a2e'];
@@ -404,9 +406,8 @@ export async function create(ctx) {
     const o = OUTFITS[Math.floor(rand() * OUTFITS.length)];
     const palette = a.material.userData.palette;
     const full = resolveOutfit({ ...o, skin: SKINS[Math.floor(rand() * SKINS.length)], hair: HAIRS[Math.floor(rand() * HAIRS.length)] });
-    // Region order as in people.js REGIONS.
-    const order = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
-    order.forEach((r, i) => palette[i].set(full[r]));
+    REGIONS.forEach((r, i) => palette[i].set(full[r]));
+    a.material.userData.cast.uSecond.value.set(full.second);
     a.track = store.nextId++;
     a.midVisit = false;
     living.carry(a, 'garment', false);

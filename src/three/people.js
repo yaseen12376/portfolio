@@ -2,10 +2,7 @@
  * The cast: one shared rig and its bodies (public/3d/_shared/people.glb, built
  * by scripts/blender/people_build.py), cloned per figure.
  *
- *  - Colour: every vertex carries a region code (sixteen: eyes, whites, skin,
- *    top, trousers, shoes, soles, hair, mouth, accent, trim, vest, strip,
- *    badge, lens, belt) in COLOR_0.r; each figure's material maps it through
- *    its own palette. Any outfit, one shader.
+ *  - Colour, cloth, skin and hair: one shader for any outfit (cast-material.js).
  *  - Pieces: hair, hats, glasses and what people carry are rigid meshes
  *    parented to a bone of the figure's own skeleton (bag in the hand, hard
  *    hat on the head). A hi-vis vest is a skinned overlay on the body.
@@ -20,36 +17,22 @@ import {
   AnimationMixer,
   BufferAttribute,
   CanvasTexture,
-  Color,
   LoopOnce,
   LoopRepeat,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
+  Vector2,
   Vector3,
 } from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 import { asset } from '../core/asset.js';
+import { castMaterial, makeSway, weaves } from './cast-material.js';
 import { fetchJSON, loadModel } from './stage.js';
-
-const REGIONS = ['eyes', 'white', 'skin', 'top', 'bottom', 'shoes', 'sole', 'hair', 'mouth', 'accent', 'trim', 'vest', 'strip', 'badge', 'lens', 'belt'];
-// The same defaults and fallbacks as people.py resolve_outfit(): stills and live agree.
-const DEFAULT = {
-  eyes: '#2a1c14', white: '#f3efe8', skin: '#e2b79a', top: '#6f7f94', bottom: '#2d3340', shoes: '#1b1b1e', sole: '#d9d4cb',
-  hair: '#221c19', mouth: '#7a3b36', accent: '#f59e0b', lens: '#15171b', belt: '#2e2622',
-};
-export function resolveOutfit(outfit = {}) {
-  const o = { ...DEFAULT, ...outfit };
-  o.trim ??= o.top;
-  o.badge ??= o.top;
-  o.vest ??= o.top;
-  o.strip ??= o.vest;
-  return o;
-}
+import { loadTexture } from './textures.js';
 
 /**
  * Which bones move a vertex, as floats: Direct3D takes no plain bytes for a
@@ -63,13 +46,31 @@ function floatBones(geometry) {
   geometry.setAttribute('skinIndex', new BufferAttribute(f, 4));
 }
 
+/** How a mesh's own y (packed into whole numbers in the file) becomes a height on the figure at rest. */
+function heights(mesh) {
+  const { position } = mesh.geometry.attributes;
+  let lo = 0;
+  let hi = 0;
+  for (let i = 1; i < position.count; i++) {
+    if (position.getY(i) < position.getY(lo)) lo = i;
+    if (position.getY(i) > position.getY(hi)) hi = i;
+  }
+  const at = (i) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i)).applyMatrix4(mesh.matrixWorld).y;
+  const k = (at(hi) - at(lo)) / (position.getY(hi) - position.getY(lo));
+  return new Vector2(k, at(lo) - k * position.getY(lo));
+}
+
 let shared = null;
 
 export async function loadPeople(base = '/3d/_shared/') {
   if (shared) return shared;
   shared = (async () => {
     const meta = await fetchJSON(asset(`${base}people.json`));
-    const gltf = await loadModel(`${base}people.glb?v=${meta.hash ?? '0'}`);
+    const url = (name) => `${base}${name}?v=${meta.hash ?? '0'}`;
+    const [gltf, normal, shade] = await Promise.all([loadModel(url('people.glb')), loadTexture(url('people-normal.webp')), loadTexture(url('people-shade.webp'))]);
+    normal.anisotropy = shade.anisotropy = 4;
+    const cloth = { normal, shade, weave: weaves(), metres: meta.metres };
+    gltf.scene.updateMatrixWorld(true);
     const clips = new Map(gltf.animations.map((c) => [c.name, c]));
     // Arms held in, hands together in front (the queueing pose's arms
     // alone, the narrowest of the clips: 20 cm to the side where the walk
@@ -83,34 +84,15 @@ export async function loadPeople(base = '/3d/_shared/') {
     // The rigid pieces (hair, hats, what people carry), by name.
     const pieces = new Map();
     gltf.scene.traverse((o) => {
-      if (o.isSkinnedMesh) floatBones(o.geometry);
+      if (o.isSkinnedMesh) {
+        floatBones(o.geometry);
+        o.geometry.userData.rest = heights(o);
+      }
       if (o.isMesh && !o.isSkinnedMesh && meta.attachments?.[o.name]) pieces.set(o.name, o);
     });
-    return { gltf, clips, meta, pieces };
+    return { gltf, clips, meta, pieces, cloth };
   })();
   return shared;
-}
-
-/** A figure's material: region code -> palette colour, one program for all. */
-function paletteMaterial(outfit) {
-  const o = resolveOutfit(outfit);
-  const palette = REGIONS.map((r) => new Color(o[r]));
-  const m = new MeshStandardMaterial({ roughness: 0.46, metalness: 0 });
-  m.userData.palette = palette;
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uPalette = { value: palette };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 color;\nvarying float vRegion;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRegion = color.r;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uPalette[16];\nvarying float vRegion;')
-      .replace(
-        'vec4 diffuseColor = vec4( diffuse, opacity );',
-        'vec4 diffuseColor = vec4( uPalette[ int( clamp( floor( vRegion * 16.0 ), 0.0, 15.0 ) ) ], opacity );'
-      );
-  };
-  m.customProgramCacheKey = () => 'diorama-figure-palette';
-  return m;
 }
 
 let blobTex = null;
@@ -176,9 +158,9 @@ const boneName = (n) => n.replace(/[[\].:/]/g, '').replace(/\s/g, '_');
  */
 export function makeFigure(people, entry, paths) {
   const root = cloneSkinned(people.gltf.scene);
-  const material = paletteMaterial(entry.outfit ?? {});
-  material.userData.fades = true; // (setFade() below; made ready for by prepare.js)
   const [bodyName, extra] = String(entry.body).split('+');
+  const material = castMaterial(people.cloth, entry.outfit, root.getObjectByName(bodyName)?.geometry.userData.rest ?? new Vector2(1, 0));
+  material.userData.fades = true; // (setFade() below; made ready for by prepare.js)
   const vestName = extra === 'vest' ? `vest_${bodyName.split('_')[1]}` : null;
   const rigid = people.meta.attachments ?? {};
   let mesh = null;
@@ -220,6 +202,20 @@ export function makeFigure(people, entry, paths) {
   }
   if (entry.scale) root.scale.setScalar(entry.scale);
 
+  // A hand closes round what it holds: what it holds comes and goes (the scenes show and hide it).
+  const { uHands, uSway, uSwayHair } = material.userData.cast;
+  const holds = ['L', 'R'].map((s) => (mesh.skeleton.getBoneByName(boneName(`hand.${s}`))?.children ?? []).filter((o) => o.isMesh && people.meta.gripped?.includes(o.name)));
+  const vest = vestName ? root.getObjectByName(vestName) : null;
+  const hands = () => {
+    uHands.value[5] = vest?.visible ? 0 : 1; // the cloth under a vest is drawn without it
+    holds.forEach((things, i) => {
+      const shut = things.some((o) => o.visible) ? 1 : 0;
+      uHands.value[1 + 2 * i] = 1 - shut;
+      uHands.value[2 + 2 * i] = shut;
+    });
+  };
+  hands();
+
   const shadow = blob();
   root.add(shadow);
 
@@ -241,6 +237,10 @@ export function makeFigure(people, entry, paths) {
   const twistQ = new Quaternion();
   let twistYaw = 0;
   let twistWant = 0;
+
+  const hips = mesh.skeleton.getBoneByName('hips');
+  const swayCloth = makeSway(uSway.value);
+  const swayHair = makeSway(uSwayHair.value, { hertz: 1.7, damp: 0.14, most: 0.09 });
 
   const mixer = new AnimationMixer(root);
   const actions = new Map();
@@ -292,6 +292,7 @@ export function makeFigure(people, entry, paths) {
     mesh,
     material,
     contact: shadow,
+    vest,
     get along() {
       return along;
     },
@@ -374,6 +375,10 @@ export function makeFigure(people, entry, paths) {
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         root.rotation.y += dy * Math.min(1, dt * 8); // turn corners, don't snap
       }
+      hands();
+      // (From where the last picture had them: the bones move on when the next is drawn.)
+      if (hips) swayCloth(hips, dt);
+      if (head) swayHair(head, dt);
     },
     /** Seconds left in a one-shot clip (0 once it has finished, or for a loop). */
     get remaining() {
