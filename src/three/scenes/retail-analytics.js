@@ -1116,7 +1116,6 @@ export async function create(ctx) {
     living.carry(a, 'garment', false);
     living.carry(a, 'bag', true);
     store.sales++;
-    store.hold = null;
     // Conversion per party counts parties the line saw arrive (not people
     // already inside when the page opened), once per party.
     const visit = (a.party ? a.leader : a)?.visit;
@@ -1128,6 +1127,8 @@ export async function create(ctx) {
     const till = zones.till;
     const around = people.filter((p) => counted(p) && p.role === 'shopper' && (till?.contains(p.pos.x, p.pos.y) || p === a));
     const n = Math.max(1, around.length);
+    // (A sale that was already under way when more were asked for isn't the one they're asked for.)
+    if (n >= (store.hold?.n ?? 0)) store.hold = null;
     const conf = MATCH[n] ?? (n >= 4 ? MATCH[4] : null);
     store.lastMatch = { who: a, others: around.filter((p) => p !== a), n, conf, t: 0, id: a.track };
     event(`sale · ${n === 1 ? 'one customer' : `${n} customers`} at the till · ${conf != null ? `${conf}%` : '46 to 24%'}`);
@@ -1844,7 +1845,8 @@ export async function create(ctx) {
         const ended = mannequins.every((m) => m.ended);
         this.act('ignore');
         run(1);
-        const quiet = !detections.some((d) => /static|still/.test(d.tag));
+        // (A mannequin's tags. Someone behind a curtain is "still held", which is another matter.)
+        const quiet = !detections.some((d) => /static object|· still \d/.test(d.tag));
         this.act('ignore');
         return [
           ['everyone in view is tracked', people.filter((p) => p.visible).length >= 6, `${people.filter((p) => p.visible).length} tracked`],
@@ -2294,7 +2296,9 @@ export async function create(ctx) {
     }
   }
 
-  const tillCount = () => people.filter((p) => counted(p) && p.role === 'shopper' && zones.till?.contains(p.pos.x, p.pos.y)).length;
+  /** In line to pay, or with someone who is (not just on their way past). */
+  const buying = (q) => QUEUE.includes(q.claim) || (q.party && q !== q.leader && QUEUE.includes(q.leader.claim));
+  const tillCount = () => people.filter((p) => counted(p) && p.role === 'shopper' && buying(p) && zones.till?.contains(p.pos.x, p.pos.y)).length;
 
   /** A customer who can be sent somewhere now (not at the till, not trying something on, not already on an errand). */
   // (An errand of the store's own rhythm, the door or the window, gives way
@@ -2324,7 +2328,10 @@ export async function create(ctx) {
   /** Someone stops in the doorway, on the phone, shifting about across the line. */
   function lingerInDoorway() {
     const mid = { x: (line.a[0] + line.b[0]) / 2, z: (line.a[1] + line.b[1]) / 2 };
-    const p = director.cast(people, (q) => castable(q) && Math.hypot(q.pos.x - mid.x, q.pos.y - mid.z) < 6, mid);
+    // (Not somebody who has just left: they'd have to come back in, against whoever is coming out after them.)
+    const near6 = (q) => castable(q) && Math.hypot(q.pos.x - mid.x, q.pos.y - mid.z) < 6;
+    const away = (q) => ['exiting', 'leave'].includes(q.st.phase) && !insideStore(q);
+    const p = director.cast(people, (q) => near6(q) && !away(q), mid) ?? director.cast(people, near6, mid);
     if (!p) return false;
     hire(director.redirect(p, (q) => {
       const t = [];
@@ -2407,8 +2414,9 @@ export async function create(ctx) {
   function sendToTill(n) {
     store.hold = n > 1 ? { n, until: store.clock + 30 * 6 } : null; // 30 s (in store time)
     // The shoppers nearest the queue head for the till until n are there
-    // (through the director, so nobody is sent twice).
-    const there = () => people.filter((p) => p.role === 'shopper' && p.visible && ['queued', 'paying', 'checkout', 'paid'].includes(p.st.phase));
+    // (through the director, so nobody is sent twice). Whoever has paid is as
+    // good as gone, and whoever tries something on first isn't there yet.
+    const there = () => people.filter((p) => p.role === 'shopper' && p.visible && (['queued', 'paying'].includes(p.st.phase) || (p.st.phase === 'checkout' && !p.st.tasks.length)));
     let need = n - there().length;
     while (need > 0) {
       // Anyone free inside; or a family, who arrive at the counter together

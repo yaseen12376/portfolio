@@ -1778,7 +1778,7 @@ export async function create(ctx) {
         this.act('gpu');
         const slow = submit(toolIndex('life'), null);
         runUntil(run, () => slow.log.some((l) => l.step === 'llm' && l.status === 'start'), 170);
-        const slowFor = slow.hold;
+        const slowFor = slow.writing; // (all of it: what is left of it depends on when one looks)
         this.act('gpu');
         return [
           ['unplugged, an answer still arrives (everything is local)', ok && req.trust === 100],

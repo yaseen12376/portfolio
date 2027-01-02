@@ -59,6 +59,7 @@ const FADE = 0.6; // seconds to fade in or out at a portal
 const NUDGE = 0.012; // the most the overlap resolver moves anyone per pass, m
 const TUCK = 0.2; // arms start coming in when a fixture is this close to their reach, m
 const CONTACT = 0.06; // closer than touching plus this, a walker stops pressing into someone standing
+const PASS = 0.01; // and what a route leaves over that
 // Arms swing a few centimetres past the shoulders: two bodies never come
 // closer than this, so hands don't pass through each other.
 export const GAP = 0.05;
@@ -70,6 +71,7 @@ const OPENING = 2; // people a frame who get their first route (a few ms each): 
 const ROOM_WALK = 0.16; // passing another walker
 const ROOM_POST = 0.18; // passing someone standing
 const ROOM_KIN = 0.1; // walking with one's own party
+const OUT_FIRST = 3.5; // m round a portal: while someone there can't get out to it, nobody comes in
 const LOOK_AHEAD = 1.0; // m before a narrow place that a walker asks to go through
 const FLOW_AHEAD = 4; // m of another walker's route that counts against going the other way
 const FLOW_W = 0.9; // extra cost per metre, walking straight against someone's route
@@ -219,6 +221,10 @@ export class Crowd {
     // Not while someone is in the portal's mouth (on their way out, or just
     // arrived): stepping out into them is a collision. Their own party may follow close.
     if (this.agents.some((b) => b !== a && b.visible && !(a.party && b.party === a.party) && Math.hypot(b.pos.x - p.x, b.pos.y - p.z) < p.r + 0.75)) return false;
+    // Nor while someone can't get out to it: out first, then in, or those coming
+    // fill the way those going need. (The rest of a party that is in already comes.)
+    const mine = a.party && this.agents.some((b) => b !== a && b.visible && b.party === a.party);
+    if (!mine && this.agents.some((b) => b.visible && b.task?.exit && this.portal(b.task.exit) === p && (b.retry > 0 || b.stuck.tries > 1) && Math.hypot(b.pos.x - p.x, b.pos.y - p.z) < OUT_FIRST)) return false;
     const at = this.grid.nearestFree(p.x, p.z, this.crowdCells(a, false, false));
     if (!at || Math.hypot(at[0] - p.x, at[1] - p.z) > p.r * 0.85) return false;
     a.pos.set(at[0], at[1]);
@@ -328,9 +334,12 @@ export class Crowd {
 
   /**
    * Cells near other figures (only those standing still, with `standing`), so
-   * a route can go round them.
+   * a route can go round them. `pass`: as far from someone standing as a
+   * walker keeps (CONTACT), measured from where they are, not from their cell:
+   * a route any closer is one nobody walks to the end. (Not round someone `a`
+   * is that close to already, or is going to stand that close to.)
    */
-  crowdCells(a, standing = false, routing = true) {
+  crowdCells(a, standing = false, routing = true, pass = false) {
     const g = this.grid;
     // A stamp per call marks the cells (cheaper than a Set of thousands).
     this.hard ??= new Uint32Array(g.n);
@@ -345,14 +354,18 @@ export class Crowd {
       // standing still is in the way like anyone else.
       if (routing && a.party && b.party === a.party && !b.still) continue;
       const R = a.radius + b.extent;
-      const r = Math.ceil(R / g.cell);
+      const r = Math.ceil(R / g.cell) + (pass ? 2 : 0);
       const rr = (R / g.cell) * (R / g.cell);
       const i0 = g.ci(b.pos.x);
       const j0 = g.cj(b.pos.y);
+      const keep = pass && b.still ? R + CONTACT + PASS : 0;
+      const [gx, gz] = a.task?.go ?? [a.pos.x, a.pos.y];
+      const exact = keep && Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y) > keep + g.cell && Math.hypot(gx - b.pos.x, gz - b.pos.y) > keep + g.cell;
       for (let dj = -r; dj <= r; dj++) {
         for (let di = -r; di <= r; di++) {
-          if (di * di + dj * dj > rr) continue;
-          if (g.inside(i0 + di, j0 + dj)) out.add((j0 + dj) * g.w + i0 + di);
+          if (!g.inside(i0 + di, j0 + dj)) continue;
+          if (di * di + dj * dj > rr && !(exact && Math.hypot(g.cx(i0 + di) - b.pos.x, g.cz(j0 + dj) - b.pos.y) < keep)) continue;
+          out.add((j0 + dj) * g.w + i0 + di);
         }
       }
     }
@@ -465,9 +478,11 @@ export class Crowd {
     const to = a.task.go;
     const from = [a.pos.x, a.pos.y];
     const cost = this.routeCost(a);
-    // Stuck: round everyone, even the rest of one's own party. Where people
-    // standing close the only way through, go anyway: they will make way.
-    a.path = this.grid.path(from, to, this.crowdCells(a, !avoidCrowd, !avoidCrowd), { cost }) ?? this.grid.path(from, to, null, { cost });
+    // Stuck: round everyone, even the rest of one's own party. With room to
+    // pass whoever stands there, if any way has it. Where people standing
+    // close the only way through, go anyway: they will make way.
+    const round = (pass) => this.grid.path(from, to, this.crowdCells(a, !avoidCrowd, !avoidCrowd, pass), { cost });
+    a.path = round(true) ?? round(false) ?? this.grid.path(from, to, null, { cost });
     // A place to go through is not swapped for a free one near it, as a place to
     // stop at is (that may lie on the near side of the door): they'll have moved on.
     const end = a.task.via && a.path?.at(-1);
@@ -722,6 +737,17 @@ export class Crowd {
       if (t.exit && a.retry > 0) {
         a.retry -= dt;
         a.vel.set(0, 0);
+        // Waiting to get out where someone is coming in: nobody would get
+        // through that door again. A step aside, and out after them.
+        const held = this.heldUpBy(a);
+        a.inWay = held ? (a.inWay ?? 0) + dt : 0;
+        if (a.inWay > 1) {
+          a.inWay = 0;
+          if (this.makeWay(a, held)) {
+            this.stats.makeWay++;
+            this.note('makeWay', held, a);
+          }
+        }
         continue;
       }
 
@@ -894,8 +920,9 @@ export class Crowd {
               a.stuck.remain = Infinity;
               continue;
             }
-            // One of their own, standing in the way: they make room.
-            if (other && a.party && other.party === a.party && !other.task?.go && this.makeWay(other, a)) {
+            // One of their own, standing in the way: they make room. (Or meaning
+            // to walk, and standing: a child keeping by whoever they're with.)
+            if (other && a.party && other.party === a.party && (!other.task?.go || other.vel.length() < 0.08) && this.makeWay(other, a)) {
               this.stats.makeWay++;
               this.note('makeWay', a, other);
               a.stuck.t = 0;

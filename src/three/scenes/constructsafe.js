@@ -462,8 +462,30 @@ export async function create(ctx) {
     return act(rand() < 0.3 ? 'type' : 'idle', 4 + rand() * 3, s?.face);
   }
 
+  /** The supervisor sets out to `w` with what they are missing. */
+  function sendTo(w) {
+    w.ppeFix.sent = true;
+    w.ppeFix.sentAt = site.clock;
+    // They're told she's on her way: they keep at what they're doing till she's there.
+    if (w.task?.act) w.task.secs = Math.max(w.task.secs, w.timer + 30);
+    supervisor.st.fixing = { who: w, item: w.ppeFix.item };
+  }
+
   function supervisorBrain(a) {
     const st = a.st;
+    // Still on a hand-over, and asked what next: she never got there (somebody
+    // in the way; brain() has dropped the rest of it). At it again at once, if
+    // they're still at work; a third time lost, a moment later.
+    if (st.onFix && !st.fixing) {
+      const w = st.onFix.who;
+      st.onFix = null;
+      if (w.ppeFix) {
+        w.ppeFix.sent = false;
+        w.ppeFix.lost = (w.ppeFix.lost ?? 0) + 1;
+        if (w.ppeFix.lost % 3 === 0) w.ppeFix.due = site.clock + 4;
+        else if (w.visible && w.task?.act) sendTo(w);
+      }
+    }
     // A PPE problem first: to the worker, a word, and the missing item handed over.
     const fix = st.fixing;
     if (fix) {
@@ -557,13 +579,12 @@ export async function create(ctx) {
     when: () => supervisor && !supervisor.st.fixing && !(supervisor.st.onFix && site.clock < supervisor.st.onFix.until),
     run: () => {
       // To someone standing at work (a moving target is caught at their next job).
-      const w = people.find((p) => p.role === 'worker' && p.visible && p.task?.act && p.ppeFix && (!p.ppeFix.sent || site.clock > p.ppeFix.sentAt + 90) && site.clock > p.ppeFix.due);
+      // (Whoever has gone without the longest.)
+      const w = people
+        .filter((p) => p.role === 'worker' && p.visible && p.task?.act && p.ppeFix && (!p.ppeFix.sent || site.clock > p.ppeFix.sentAt + 90) && site.clock > p.ppeFix.due)
+        .sort((p, q) => p.ppeFix.due - q.ppeFix.due)[0];
       if (!w) return null;
-      w.ppeFix.sent = true;
-      w.ppeFix.sentAt = site.clock;
-      // They're told she's on her way: they keep at what they're doing till she's there.
-      if (w.task?.act) w.task.secs = Math.max(w.task.secs, w.timer + 30);
-      supervisor.st.fixing = { who: w, item: w.ppeFix.item };
+      sendTo(w);
       return director.redirect(supervisor, () => {});
     },
   });
