@@ -18,7 +18,8 @@ ORDER = list(TABLE['finishes'])
 # By the material's name (its colour and Blender's .001 left off), first match.
 NAMES = [(re.compile(p), f) for p, f in (
     # The brass and the walnut of the bases are as they are.
-    (r'base_|plate_brass|chrome|mirror|glass|lens|lit_|led|neon|screen$|_screen|glow', 'none'),
+    (r'plate_brass', 'plate'),
+    (r'base_|chrome|mirror|glass|lens|lit_|led|neon|screen$|_screen|glow', 'none'),
     (r'van_white|van_stripe|van_plate|clock_face|acrylic|hat_|cooler|dome', 'lacquer'),
     (r'skip_|plant_yellow|plant_steel|tower_yellow|barrow|mixer|ext_stand|fire_', 'worn'),
     (r'locker|service_grey|rack_|hut_trim|cabin_trim|works_navy|trim_navy|cabinet|plate_#|kick_|pillar|archive_door|hoarding_\w*_band|belt_stripe|router', 'enamel'),
@@ -61,6 +62,26 @@ def of(m):
     return ORDER.index('lacquer' if rough < 0.3 else 'plastic' if rough < 0.62 else 'matt')
 
 
+GLOW = TABLE['finishes']['lit']['glow']
+LIT = ORDER.index('lit')
+
+
+def lit(b):
+    """What a surface that lights itself carries for a colour: its own light,
+    as the square root of its share of GLOW (the eye tells faint ones apart
+    better, and so do eight bits), which the page shows as it is whatever
+    light lies on it. None for one that gives no more than its paint does by
+    the light it is in."""
+    k = float(b.inputs['Emission Strength'].default_value)
+    own = [float(v) * k for v in b.inputs['Emission Color'].default_value[:3]]
+    paint = b.inputs['Base Color'].default_value
+    bright = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    if k <= 0 or bright(own) < 2 * bright(paint):
+        return None
+    top = max(1.0, max(own) / GLOW)
+    return [(v / top / GLOW) ** 0.5 for v in own]
+
+
 def grain(me):
     """Per face, the axis of the longest edge of the piece it belongs to (a
     board's length), in three.js axes."""
@@ -94,7 +115,8 @@ def grain(me):
 
 
 def alpha(finish, axis):
-    return 1.0 if not finish else 1 - 4 * (3 * finish + axis) / 255
+    # (What is lit has no grain, and as the last of them no room for one.)
+    return 1.0 if not finish else 1 - 4 * (3 * finish + (0 if finish == LIT else axis)) / 255
 
 
 def mark(me, layer):

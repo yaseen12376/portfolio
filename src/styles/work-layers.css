@@ -121,11 +121,11 @@
 /* (as easy to hit as any other button, however low the plate is) */
 .tour.is-plates .tour-btn::before { content: ''; position: absolute; inset: min(0px, calc((100% - 44px) / 2)) 0; }
 /* The lamp is on the plate whose chapter runs; the others wait in the half-light. */
-.tour.is-plates .tour-step::before { content: ''; position: absolute; inset: 0; border-radius: calc(2px * var(--k)); background: rgb(42 22 10); opacity: 0.4; transition: opacity 0.5s var(--ease); }
+.tour.is-plates .tour-step::before { content: ''; position: absolute; inset: 0; border-radius: calc(2px * var(--k)); background: rgb(42 22 10); opacity: 0.18; transition: opacity 0.5s var(--ease), background-color 0.5s var(--ease); }
 .tour.is-plates .tour-step::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: calc(2px * var(--k)); box-shadow: 0 0 calc(26px * var(--k)) calc(2px * var(--k)) rgb(255 206 138 / 0.5); opacity: 0; transition: opacity 0.6s var(--ease); }
-.tour.is-plates .tour-step.is-on::before { opacity: 0; }
+.tour.is-plates .tour-step.is-on::before { background: rgb(255 224 172); opacity: 0.45; }
 .tour.is-plates .tour-step.is-on::after { opacity: 1; }
-.tour.is-plates .tour-step:not(.is-on):hover::before { opacity: 0.14; }
+.tour.is-plates .tour-step:not(.is-on):hover::before { opacity: 0.04; }
 .tour.is-plates :is(.tour-n, .tour-t) { position: relative; color: #1b1005; white-space: nowrap; }
 .tour.is-plates .tour-n { font-size: max(9.5px, calc(10.5px * var(--k))); opacity: 0.74; }
 .tour.is-plates .tour-t { font-size: max(11.5px, calc(14px * var(--k))); font-weight: 560; line-height: 1; }

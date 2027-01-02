@@ -103,6 +103,22 @@ const LIGHTS_BEGIN = (() => {
   return src.slice(0, k) + keep + src.slice(k + RE_CALL.length);
 })();
 
+/**
+ * The three lights that everything lit live has, of all Blender's (strongest
+ * first). The strongest stays as it is: it casts the shadows. Of the next two,
+ * a row of ceiling spots is one light, and its place goes to the strongest
+ * that shines another way: else whatever stands upright (glass, a pole, a
+ * trouser leg) has no light at all but the panorama's.
+ */
+function liveLights(all) {
+  const [key, ...rest] = all;
+  const alike = (a, b) => a.color === b.color && a.glossy === b.glossy && a.dir.reduce((n, v, i) => n + v * b.dir[i], 0) > 0.999;
+  const [a, b] = rest;
+  if (!b || !alike(a, b)) return all.slice(0, 3);
+  const other = rest.find((l) => !alike(l, a) && !alike(l, key));
+  return [key, { ...a, power: a.power + b.power }, ...(other ? [other] : [])];
+}
+
 /** What the panorama of the hall is stored in parts of (kit/hall_light.py): its lamp is well over white. */
 const HALL = 6;
 
@@ -378,6 +394,8 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
       // Lit live (scene.environment below): metals keep their reflections;
       // everything else gets the panorama's ambient light as well as the key.
       if (hallRT && src.name === 'base_brass') Object.assign(src, { envMap: hallRT.texture, envMapIntensity: HALL });
+      // (And what its panes mirror: they look out on the hall, not into the shop.)
+      if (hallRT && !pc && glassy) Object.assign(src, { envMap: hallRT.texture, envMapIntensity: HALL });
       return src;
     };
     o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
@@ -402,7 +420,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   // Blender's own lights, for everything lit live: direction, colour and the
   // irradiance each delivers mid-scene (bake_scene.py live_lights()). Up to
   // three; the panorama above supplies the bounce light between them.
-  const specs = (data.lights?.length ? data.lights : [data.key ?? { dir: [0, -1, 0], color: '#ffffff', power: 2.2 }]).slice(0, 3);
+  const specs = liveLights(data.lights?.length ? data.lights : [data.key ?? { dir: [0, -1, 0], color: '#ffffff', power: 2.2 }]);
   const lights = specs.map((l) => {
     const light = new DirectionalLight(new Color(l.color ?? '#ffffff'), l.power ?? 1);
     light.name = l.name ?? '';
@@ -414,7 +432,7 @@ export async function loadStage(renderer, base, { small = false, signal, shadows
   });
   const key = lights[0];
   if (finishPack) {
-    const finish = makeFinish(fin, { pack: finishPack, relief: reliefPack, env: envMap, envScale, lights, gleams: !small });
+    const finish = makeFinish(fin, { pack: finishPack, relief: reliefPack, env: envMap, envScale, hall: hallRT ? { map: hallRT.texture, scale: HALL } : undefined, lights, gleams: !small });
     for (const [name, m] of tiled) if (data.materials[name].relief) finish.set(m, data.materials[name].relief);
     if (flatMat) finish.set(flatMat);
     root.traverse((o) => o.isMesh && [o.material].flat().forEach((m) => m !== flatMat && finish.live(m)));

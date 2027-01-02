@@ -484,7 +484,10 @@ def merge_tiled(s, out):
             rough[i] = b.inputs['Roughness'].default_value
         else:
             base = list(b.inputs['Base Color'].default_value[:3]) if b is not None else [0.8, 0.8, 0.8]
-            route[i] = ('flat', flat, base)
+            own = FINISH.lit(b) if b is not None else None
+            if own:      # (a lamp, a lit sign: its light goes with it)
+                finishes[i] = FINISH.LIT
+            route[i] = ('flat', flat, own or base)
     order = [flat] + [g for g, _ in groups.values()] + live
     at = {m.name: j for j, m in enumerate(order)}
     rgba = np.ones((len(me.loops), 4), np.float32)
@@ -541,7 +544,48 @@ def occluder_boxes(objs):
     return out
 
 
-def stage_light(S, out, samples, size):
+def old_places(me, out):
+    """Each face's place on the light already baked, from the last light
+    stage's set.blend (unwrapped again, the same mesh packs another way every
+    time). Only for the very same mesh: the same points, and between them the
+    same faces, which Blender does not always number alike."""
+    def no(why):
+        raise SystemExit(f'the set has changed since its light was baked ({why}): run the light stage')
+
+    def points(m):
+        co = np.empty(len(m.vertices) * 3, np.float32)
+        m.vertices.foreach_get('co', co)
+        return co
+    with bpy.data.libraries.load(os.path.join(out, 'set.blend'), link=True) as (src, dst):
+        dst.objects = [n for n in src.objects if n == 'set_all']
+    if not dst.objects or not dst.objects[0]:
+        no('there is none')
+    old = dst.objects[0].data
+    if len(old.vertices) != len(me.vertices) or len(old.polygons) != len(me.polygons):
+        no(f'{len(old.vertices)} points and {len(old.polygons)} faces, now {len(me.vertices)} and {len(me.polygons)}')
+    if np.abs(points(old) - points(me)).max() > 1e-5:
+        no('its points have moved')
+    uv, at = old.uv_layers['bake'].data, {}
+    for p in old.polygons:
+        at.setdefault(tuple(sorted(p.vertices)), []).append({v: tuple(uv[k].uv) for v, k in zip(p.vertices, p.loop_indices)})
+    buf = np.empty(len(me.loops) * 2, np.float32)
+    for p in me.polygons:
+        same = at.get(tuple(sorted(p.vertices)))
+        if not same:
+            no('a face is another')
+        here = same.pop(0)
+        for v, k in zip(p.vertices, p.loop_indices):
+            buf[2 * k: 2 * k + 2] = here[v]
+    me.uv_layers['bake'].data.foreach_set('uv', buf)
+    # (Linked, so that it goes again with all it brought: its materials have
+    # the names the new ones need, and Blender will not save over a file in use.)
+    for lib in list(bpy.data.libraries):
+        bpy.data.libraries.remove(lib)
+
+
+def stage_light(S, out, samples, size, keep=False):
+    """keep: only the surfaces again, over the light already baked (a change to
+    what they are finished in, kit/finish.py, moves no light)."""
     sc, data, key = assemble(S, figures=False)
     check_protos()
     data['bounds'] = scene_bounds()
@@ -601,17 +645,20 @@ def stage_light(S, out, samples, size):
     bake_uv = me.uv_layers.new(name='bake')  # TEXCOORD_1: the lightmap
     me.uv_layers.active = bake_uv
     C.select([s])
-    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.object.mode_set(mode='EDIT')      # (even to keep the unwrap it has: going in and out numbers the mesh anew)
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.003, area_weight=0.0,
-                             correct_aspect=True, scale_to_bounds=False)
-    if S.META.get('uv_scale'):
-        # A large surface that needs little light detail (a piece's pad)
-        # gives the rest more of the lightmap.
-        from pieces import live
-        live.uv_scale(s, S.META['uv_scale'])
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    if not keep:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.003, area_weight=0.0,
+                                 correct_aspect=True, scale_to_bounds=False)
+        if S.META.get('uv_scale'):
+            # A large surface that needs little light detail (a piece's pad)
+            # gives the rest more of the lightmap.
+            from pieces import live
+            live.uv_scale(s, S.META['uv_scale'])
+        bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
     bpy.ops.object.mode_set(mode='OBJECT')
+    if keep:
+        old_places(me, out)
     atlas = 0 if tiled else int(S.META.get('atlas', 0))
     if atlas:
         # Surface colour, photo textures and all, on the same UVs as the light:
@@ -624,14 +671,15 @@ def stage_light(S, out, samples, size):
         save_png(srgb(pixels(col)[..., :3]), os.path.join(out, 'albedo.png'))
         data['albedo'] = atlas
         print('BAKED albedo', atlas)
-    img = bpy.data.images.new('lightmap', size, size, alpha=False, float_buffer=True)
-    bake_into([s], img)
-    raw = pixels(img)[..., :3]
-    np.save(os.path.join(out, 'light.npy'), raw.astype(np.float16))
-    if not atlas:      # (with the colours on the same places, a neighbour's would come along)
-        light_the_missed(s, raw)
-    save_png(smooth_islands(raw), os.path.join(out, 'lightmap.png'))
-    print('BAKED light', size, 'faces', len(me.polygons), 'max %.2f mean %.2f' % (raw.max(), raw.mean()))
+    if not keep:
+        img = bpy.data.images.new('lightmap', size, size, alpha=False, float_buffer=True)
+        bake_into([s], img)
+        raw = pixels(img)[..., :3]
+        np.save(os.path.join(out, 'light.npy'), raw.astype(np.float16))
+        if not atlas:      # (with the colours on the same places, a neighbour's would come along)
+            light_the_missed(s, raw)
+        save_png(smooth_islands(raw), os.path.join(out, 'lightmap.png'))
+        print('BAKED light', size, 'faces', len(me.polygons), 'max %.2f mean %.2f' % (raw.max(), raw.mean()))
     if S.META.get('piece'):
         bake_gloss(sc, s, size, samples, out, data)
     if tiled:
@@ -1098,6 +1146,8 @@ if __name__ == '__main__':
     samples = int(a.get('samples', 256))
     if stage == 'light':
         stage_light(S, out, samples, int(a.get('size', S.META.get('lightmap', 2048))))
+    elif stage == 'surfaces':
+        stage_light(S, out, samples, int(a.get('size', S.META.get('lightmap', 2048))), keep=True)
     elif stage == 'env':
         stage_env(S, out, samples)
     elif stage == 'export':

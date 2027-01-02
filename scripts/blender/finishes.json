@@ -1,5 +1,5 @@
 {
-  "about": "What the models' surfaces are finished in, as the page shows it (src/three/finish.js). `finishes`: plain colours, in this order, which is the number a surface carries (kit/finish.py says which material has which). scan: a CC0 material in assets.json whose relief and tone it has; size: metres to one repeat of it (larger than life: this is a model, seen from across a table); relief and tone: how much of either shows; rough; shine: of the full reflection a varnished surface gives. `tiles`: the photo textures, whose own relief goes with the photo; their roughness is the material's. Changing a number here needs no new light: node scripts/build-3d.mjs <id> --stages pack --force.",
+  "about": "What the models' surfaces are finished in, as the page shows it (src/three/finish.js). `finishes`: plain colours, in this order, which is the number a surface carries (kit/finish.py says which material has which). scan: a CC0 material in assets.json whose relief and tone it has; size: metres to one repeat of it (larger than life: this is a model, seen from across a table); relief and tone: how much of either shows; rough; shine: of the full reflection a varnished surface gives. metal: how much of it mirrors the hall in its own colour instead of being lit by it, as the render's material has it; glow: it gives its own light, up to this much, whatever light lies on it. There is room for these and no more (a number has to fit in an alpha: at most 22). `tiles`: the photo textures, whose own relief goes with the photo; their roughness is the material's. Changing a number here needs no new light: node scripts/build-3d.mjs <id> --stages pack --force.",
   "px": 192,
   "finishes": {
     "none": {},
@@ -146,6 +146,14 @@
       "tone": 0.25,
       "rough": 0.36,
       "shine": 0.9
+    },
+    "plate": {
+      "rough": 0.5,
+      "shine": 1,
+      "metal": 0.45
+    },
+    "lit": {
+      "glow": 4
     }
   },
   "tiles": {

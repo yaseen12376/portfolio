@@ -13,6 +13,10 @@
  *  - A photo texture brings its own relief, on the photo's coordinates, and
  *    its material's roughness in that same alpha.
  *
+ * A surface that is part metal (the plates) gives that part of its colour to
+ * what it mirrors of the hall, and one that lights itself (a lit sign, a lamp)
+ * shows its own light, whatever light lies on it.
+ *
  * The relief bends the light that lies on a surface (as the key light would
  * find it) and what the surface mirrors: the scene's own panorama, and the
  * shine of its lights where the baked light says they reach.
@@ -20,7 +24,7 @@
  * What is lit live (metal, moving things) takes the same relief and tone into
  * three's own physical shading.
  */
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, ShaderChunk, UnsignedByteType, Vector3, Color } from 'three';
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, ShaderChunk, UnsignedByteType, Vector2, Vector3, Color } from 'three';
 
 import { breathe } from './pace.js';
 
@@ -127,16 +131,21 @@ vec3 finPlain( out vec3 look ) {
 const BAKED_PARS = /* glsl */ `
 uniform sampler2D finEnv;
 uniform float finEnvScale;
+#ifndef FIN_PHOTO
+uniform sampler2D finHall;	// the hall the model stands in, as its plates mirror it
+uniform float finHallScale;
+uniform vec2 finOwn[ FIN_COUNT ];	// metal, glow
+#endif
 uniform vec3 finSun;
 uniform vec3 finLightDir[ FIN_LIGHTS ];
 uniform vec3 finLightPower[ FIN_LIGHTS ];
-float finGleam( vec3 n, vec3 v, vec3 l, float rough ) {
+vec3 finGleam( vec3 n, vec3 v, vec3 l, float rough, vec3 f0 ) {
 	float a = rough * rough, a2 = a * a;
 	vec3 h = normalize( l + v );
 	float nl = saturate( dot( n, l ) ), nv = saturate( dot( n, v ) ) + 1e-4, nh = saturate( dot( n, h ) );
 	float d = nh * nh * ( a2 - 1.0 ) + 1.0;
 	float gv = nl * sqrt( a2 + ( 1.0 - a2 ) * nv * nv ), gl = nv * sqrt( a2 + ( 1.0 - a2 ) * nl * nl );
-	return nl * a2 / ( PI * d * d ) * 0.5 / max( gv + gl, 1e-4 ) * ( 0.04 + 0.96 * pow( 1.0 - saturate( dot( v, h ) ), 5.0 ) );
+	return nl * a2 / ( PI * d * d ) * 0.5 / max( gv + gl, 1e-4 ) * ( f0 + ( 1.0 - f0 ) * pow( 1.0 - saturate( dot( v, h ) ), 5.0 ) );
 }
 `;
 const BAKED = /* glsl */ `
@@ -144,6 +153,8 @@ const BAKED = /* glsl */ `
 	vec3 finG = normalize( vFinN ), finN = finG;
 	vec3 finV = normalize( cameraPosition - vFinW );
 	vec3 look;
+	vec3 finF0 = vec3( 0.04 );
+	vec2 own = vec2( 0.0 );	// metal, glow
 	#ifdef FIN_PHOTO
 	{
 		vec3 t = texture( finPack, vec3( vMapUv, finPhoto.x ) ).rgb * 2.0 - 1.0;
@@ -158,14 +169,22 @@ const BAKED = /* glsl */ `
 	}
 	#else
 	finN = normalize( finG + finPlain( look ) );
+	own = finOwn[ min( int( floor( ( 1.0 - vColor.a ) * 63.75 + 0.5 ) / 3.0 ), FIN_COUNT - 1 ) ];
+	finF0 = mix( finF0, diffuseColor.rgb, own.x );
 	#endif
 	vec3 finE = lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI;
 	float finL = dot( finE, vec3( 0.2126, 0.7152, 0.0722 ) );
-	outgoingLight *= ( 1.0 + look.x ) * clamp( 1.0 + 1.1 * ( dot( finN, finSun ) - dot( finG, finSun ) ), 0.35, 1.8 );
+	outgoingLight *= ( 1.0 - own.x ) * ( 1.0 + look.x ) * clamp( 1.0 + 1.1 * ( dot( finN, finSun ) - dot( finG, finSun ) ), 0.35, 1.8 );
 	if ( look.z > 0.0 ) {
 		float nv = saturate( dot( finN, finV ) );
-		float f = 0.04 + ( max( 1.0 - look.y, 0.04 ) - 0.04 ) * pow( 1.0 - nv, 5.0 );
-		vec3 shine = textureCubeUV( finEnv, reflect( - finV, finN ), look.y ).rgb * finEnvScale * f * smoothstep( 0.0, 0.55, finL );
+		vec3 f = finF0 + ( max( vec3( 1.0 - look.y ), finF0 ) - finF0 ) * pow( 1.0 - nv, 5.0 );
+		vec3 seen;
+		#ifndef FIN_PHOTO
+		if ( own.x > 0.0 ) seen = textureCubeUV( finHall, reflect( - finV, finN ), look.y ).rgb * finHallScale;
+		else
+		#endif
+		seen = textureCubeUV( finEnv, reflect( - finV, finN ), look.y ).rgb * finEnvScale;
+		vec3 shine = seen * f * smoothstep( 0.0, 0.55, finL );
 		#ifdef FIN_GLEAMS
 		// On a matt surface a lamp's highlight is spread too thin to see: it is not worked out there.
 		float gleam = 1.0 - smoothstep( 0.66, 0.78, look.y );
@@ -176,12 +195,16 @@ const BAKED = /* glsl */ `
 				// (A light shines on it as far as the baked light says it gets there.)
 				float due = dot( finLightPower[ i ], vec3( 0.2126, 0.7152, 0.0722 ) ) * saturate( dot( finG, finLightDir[ i ] ) ) * RECIPROCAL_PI;
 				float here = gleam * smoothstep( 0.35, 1.0, finL / max( due, 1e-3 ) );
-				if ( here > 0.0 ) shine += finLightPower[ i ] * finGleam( finN, finV, finLightDir[ i ], rough ) * here;
+				if ( here > 0.0 ) shine += finLightPower[ i ] * finGleam( finN, finV, finLightDir[ i ], rough, finF0 ) * here;
 			}
 		}
 		#endif
+		// (Brushed metal never flashes. The plates' upper edge, thinner than a pixel, did, and looked dotted.)
+		if ( own.x > 0.0 ) shine = min( shine, finF0 * 0.35 );
 		outgoingLight += shine * look.z;
 	}
+	// What gives its own light: that, as its colour carries it (kit/finish.py lit()).
+	if ( own.y > 0.0 ) outgoingLight = diffuseColor.rgb * diffuseColor.rgb * own.y;
 }
 `;
 
@@ -200,9 +223,10 @@ ${ShaderChunk.cube_uv_reflection_fragment}
  * The finishes of one model.
  * @param {object} spec   scene.json `finish`
  * @param {{ pack: DataArrayTexture, relief?: DataArrayTexture, env: import('three').Texture, envScale: number,
- *   lights: import('three').DirectionalLight[], gleams?: boolean }} o
+ *   hall?: { map: import('three').Texture, scale: number }, lights: import('three').DirectionalLight[], gleams?: boolean }} o
+ *   hall: what its plates mirror, the hall it stands in (without one, its own panorama)
  */
-export function makeFinish(spec, { pack, relief, env, envScale, lights, gleams = true }) {
+export function makeFinish(spec, { pack, relief, env, envScale, hall = { map: env, scale: envScale }, lights, gleams = true }) {
   const list = spec.list;
   const shared = {
     finMap: { value: list.map(([row, size, lean]) => new Vector3(row, 1 / size, lean)) },
@@ -214,6 +238,9 @@ export function makeFinish(spec, { pack, relief, env, envScale, lights, gleams =
   const baked = {
     finEnv: { value: env },
     finEnvScale: { value: envScale },
+    finHall: { value: hall.map },
+    finHallScale: { value: hall.scale },
+    finOwn: { value: list.map(([, , , , , , metal = 0, glow = 0]) => new Vector2(metal, glow)) },
     finSun: { value: sun },
     finLightDir: { value: dirs },
     finLightPower: { value: lights.map((l) => (l.userData.glossy === false ? new Color(0, 0, 0) : l.color.clone().multiplyScalar(l.intensity))) },

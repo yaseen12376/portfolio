@@ -1,6 +1,6 @@
 {
  "id": "constructsafe",
- "hash": "05e3b98c4d46f609",
+ "hash": "c4c4af1a84b76360",
  "triangles": 88713,
  "drawCalls": 70,
  "nodes": 18,
@@ -13,13 +13,13 @@
   "env.webp": 20294,
   "lightmap-small.webp": 510718,
   "lightmap.webp": 960004,
-  "manifest.json": 601,
+  "manifest.json": 647,
   "poster-960.webp": 50126,
   "poster-sq.webp": 108008,
   "poster-wide.webp": 136556,
   "poster.webp": 137426,
   "relief.webp": 150130,
-  "scene.glb": 1466080,
+  "scene.glb": 1466252,
   "scene.json": 20392,
   "stage-sq.webp": 137796,
   "stage.webp": 192338

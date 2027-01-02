@@ -3,6 +3,7 @@
  *
  *   node scripts/build-3d.mjs [ids...] [--stages light,env,export,still] [--force] [--samples N]
  *   node scripts/build-3d.mjs <id> --stages nav --force   (the floor plan and spots only)
+ *   node scripts/build-3d.mjs <id> --stages surfaces,export --force  (what its surfaces are finished in, over the light it has)
  *   node scripts/build-3d.mjs <id> --stages pack --force  (no Blender: what it made, packed again)
  *   node scripts/build-3d.mjs people          # the shared cast (people.glb)
  *
@@ -187,6 +188,7 @@ async function buildScene(id) {
     return JSON.parse(await readFile(join(dst, 'manifest.json'), 'utf8'));
   }
   console.log(`${id}: building (${hash})`);
+  if (stages.includes('surfaces')) await runStage(id, 'surfaces');
   for (const s of STAGES) if (stages.includes(s)) await runStage(id, s);
   // The floor plan alone (after a layout or nav fix), without baking light again.
   if (stages.includes('nav')) await runStage(id, 'nav');

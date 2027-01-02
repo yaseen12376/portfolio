@@ -89,8 +89,8 @@ export async function finishPack(ROOT) {
       file: `/3d/_shared/${file}`,
       px: spec.px,
       rows: scans.length,
-      // [row (-1: smooth), metres to a repeat, relief, tone, roughness, shine], by the number a surface carries.
-      list: Object.values(spec.finishes).map((f) => [f.scan ? scans.indexOf(f.scan) : -1, f.size ?? 1, f.relief ?? 0, f.tone ?? 0, f.rough ?? 1, f.shine ?? 0]),
+      // [row (-1: smooth), metres to a repeat, relief, tone, roughness, shine, metal, glow], by the number a surface carries.
+      list: Object.values(spec.finishes).map((f) => [f.scan ? scans.indexOf(f.scan) : -1, f.size ?? 1, f.relief ?? 0, f.tone ?? 0, f.rough ?? 1, f.shine ?? 0, f.metal ?? 0, f.glow ?? 0]),
     },
   };
 }
