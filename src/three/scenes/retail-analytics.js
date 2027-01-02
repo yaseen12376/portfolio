@@ -407,7 +407,22 @@ export async function create(ctx) {
   }
 
   // ---------------------------------------------------------------- routines
+  // The lane in, just past the door; while someone lingers in it, the lane out.
+  let inDoorway = null;
+  const wayIn = () => (inDoorway?.visible && onJob(inDoorway, 'linger') && spot('out_in')) || (spot('in_in') ?? spot('door_in'));
+  // Standing about: on the phone if they have it out (else it's a bag, or nothing, they hold up to their face).
+  const standing = (a) => (a.fig.root.getObjectByName('phone')?.visible ? 'phone' : 'idle');
   const QUEUE = ['pay', 'queue_0', 'queue_1', 'queue_2', 'queue_3'].filter((q) => data.spots?.[q]);
+  // A place in the line is free once whoever had it has walked off, too (with a
+  // family there to gather, they take a moment, and need the way out).
+  const vacant = (q, a) => b.crowd.free(q, a) && !people.some((p) => p !== a && p.visible && near(p, spot(q), 0.35));
+  // Up to it; if that last walk ended short of it (someone stood there), a moment's
+  // wait first: standing, they can be asked to make way.
+  const upTo = (a, q) => {
+    const short = director.time - (a.st.upAt ?? -1) < 0.3;
+    a.st.upAt = director.time;
+    return short ? act('idle', 0.8, null, { claim: q }) : go(spot(q), { claim: q });
+  };
   const FIT = ['fit_0', 'fit_1', 'fit_2'].filter((q) => data.spots?.[q]);
 
   function newVisitor(a) {
@@ -580,13 +595,13 @@ export async function create(ctx) {
           st.buy = true;
           st.fit = false;
         }
-        return go(spot('in_in') ?? spot('door_in'), { via: true });
+        return go(wayIn(), { via: true });
       case 'linger': {
         // Standing about by the window display, long past browsing: what the
         // loitering rule is for. Then back to the visit.
         st.phase = 'browse';
         const s = spot('mannequins');
-        st.tasks.push(act(rand() < 0.5 ? 'phone' : 'idle', 26 + rand() * 6, s.face, { at: s }));
+        st.tasks.push(act(rand() < 0.5 ? standing(a) : 'idle', 26 + rand() * 6, s.face, { at: s }));
         return go(s);
       }
       case 'browse': {
@@ -641,7 +656,8 @@ export async function create(ctx) {
         // Join the end of the line, then move up one place at a time.
         let k = QUEUE.findIndex((q) => a.claim === q);
         if (k < 0) {
-          const taken = QUEUE.map((q) => !b.crowd.free(q, a));
+          // (Whoever only walks past the end of the line doesn't make it a full one.)
+          const taken = QUEUE.map((q, i) => !(i ? b.crowd.free(q, a) : vacant(q, a)));
           k = taken.lastIndexOf(true) + 1;
           if (k >= QUEUE.length) {
             st.phase = 'leave';
@@ -654,7 +670,7 @@ export async function create(ctx) {
         }
         if (k === 0) {
           // At the till (really there): pay, the cashier scans, the sale is matched.
-          if (!near(a, spot('pay'), 0.3)) return go(spot('pay'), { claim: 'pay' });
+          if (!near(a, spot('pay'), 0.3)) return upTo(a, 'pay');
           // "2 together", "4 queuing": the next sale waits (a while) until that
           // many people are at the counter, so the match shows what a busy
           // counter does to its confidence.
@@ -685,11 +701,11 @@ export async function create(ctx) {
           // The receipt, a word, and away.
           return act('idle', 1.2, spot('pay').face, { claim: 'pay' });
         }
-        if (b.crowd.free(QUEUE[k - 1], a)) {
+        if (vacant(QUEUE[k - 1], a)) {
           const s = spot(QUEUE[k - 1]);
           return go(s, { claim: QUEUE[k - 1] });
         }
-        if (!near(a, spot(QUEUE[k]), 0.3)) return go(spot(QUEUE[k]), { claim: QUEUE[k] });
+        if (!near(a, spot(QUEUE[k]), 0.3)) return upTo(a, QUEUE[k]);
         return act('queue', 0.8, spot(QUEUE[k]).face, { claim: QUEUE[k] });
       }
       case 'paid':
@@ -711,7 +727,7 @@ export async function create(ctx) {
             st.stoodAside = true;
             return go(w);
           }
-          return act(rand() < 0.5 ? 'idle' : 'phone', 1.5 + rand(), null);
+          return act(rand() < 0.5 ? 'idle' : standing(a), 1.5 + rand(), null);
         }
         if (!store.afterHours) store.nextExit = director.time + (a.party ? 8 : 5);
         // Out through the door, then along the street into a portal, where
@@ -1903,10 +1919,12 @@ export async function create(ctx) {
         placeHandles();
         const kept = store.entries === before.in && store.exits === before.out;
         run(40);
+        const after = { in: store.entries, out: store.exits };
         return [
           ['crossings count entries and exits', before.in > 0 && before.out > 0, `${before.in} in, ${before.out} out in 60 s`],
           ['moving the line keeps the counts', kept, `${before.in}/${before.out}`],
-          ['the moved line keeps counting', store.entries > before.in, `${store.entries} in after`],
+          // (Either way: with the store full, for a while people only leave.)
+          ['the moved line keeps counting', after.in + after.out > before.in + before.out, `${after.in} in, ${after.out} out after`],
           ['no one is counted in twice without leaving', store.entries - store.exits <= people.filter((p) => p.role === 'shopper').length + 1, `${store.entries - store.exits} inside`],
           ...(() => {
             const real = store.entries + store.exits;
@@ -2325,25 +2343,58 @@ export async function create(ctx) {
     if (castable(p) && !director.busy(p)) hire(director.redirect(p, (q) => q.st.tasks.push(act('point', 2.6, at))), 'point', 4);
   }
 
-  /** Someone stops in the doorway, on the phone, shifting about across the line. */
+  const gone = (q) => ['exiting', 'leave'].includes(q.st.phase) && !insideStore(q);
+
+  /** `p` goes to stand in the doorway (the line's middle is `mid`), and shifts about across the line. */
+  function toDoorway(p, mid) {
+    // Half a step either side of the line, again and again: inside the
+    // counter's dead band, across the naive one's line every time. To one
+    // side, in the lane in: from the middle of the door nobody gets past,
+    // and they'd be asked out of the way instead of lingering. (By the
+    // other door post the camera doesn't see them.)
+    const [ex, ez] = [line.b[0] - line.a[0], line.b[1] - line.a[1]];
+    const len = Math.hypot(ex, ez) || 1;
+    const lane = spot('in_in') ?? mid;
+    const side = (lane.x - mid.x) * ex + (lane.z - mid.z) * ez < 0 ? -1 : 1;
+    const at = (along, off) => [mid.x + (ex / len) * along - (ez / len) * off, mid.z + (ez / len) * along + (ex / len) * off];
+    let along = side * 0.3;
+    while (Math.abs(along) > 0.05 && ![0.07, -0.07].every((off) => b.grid.free(...at(along, off)))) along -= side * 0.05;
+    hire(director.redirect(p, (q) => {
+      q.st.tasks.push({ go: at(along, 0.07) });
+      for (let k = 0; k < 10; k++) q.st.tasks.push(act(standing(q), 0.9 + rand() * 0.6), { go: at(along, k % 2 ? 0.07 : -0.07), step: true });
+    }), 'linger', 30);
+    // Whoever is on their way in goes round them.
+    const was = wayIn();
+    inDoorway = p;
+    const now = wayIn();
+    for (const q of people) {
+      if (!q.task?.via || q.task.go[0] !== was.x || q.task.go[1] !== was.z) continue;
+      q.task.go = [now.x, now.z];
+      q.path = null;
+    }
+  }
+
+  /** Somebody at the door already, while the one sent to linger there is held up on the way: they do it instead. */
+  function standIn() {
+    const p = inDoorway;
+    if (!p?.visible || !onJob(p, 'linger') || !p.task?.go || p.task.step) return;
+    const mid = { x: (line.a[0] + line.b[0]) / 2, z: (line.a[1] + line.b[1]) / 2 };
+    if (near(p, mid, 0.9)) return;
+    const q = director.cast(people, (o) => o !== p && castable(o) && !gone(o) && near(o, mid, 0.8), mid);
+    if (!q) return;
+    director.redirect(p);
+    p.jobUntil = 0;
+    toDoorway(q, mid);
+  }
+
+  /** Someone stops in the doorway, shifting about across the line. */
   function lingerInDoorway() {
     const mid = { x: (line.a[0] + line.b[0]) / 2, z: (line.a[1] + line.b[1]) / 2 };
     // (Not somebody who has just left: they'd have to come back in, against whoever is coming out after them.)
     const near6 = (q) => castable(q) && Math.hypot(q.pos.x - mid.x, q.pos.y - mid.z) < 6;
-    const away = (q) => ['exiting', 'leave'].includes(q.st.phase) && !insideStore(q);
-    const p = director.cast(people, (q) => near6(q) && !away(q), mid) ?? director.cast(people, near6, mid);
+    const p = director.cast(people, (q) => near6(q) && !gone(q), mid) ?? director.cast(people, near6, mid);
     if (!p) return false;
-    hire(director.redirect(p, (q) => {
-      const t = [];
-      // Half a step either side of the line, again and again: inside the
-      // counter's dead band, across the naive one's line every time.
-      for (let k = 0; k < 5; k++) {
-        for (const off of [0.07, -0.07]) {
-          t.push({ go: [mid.x + off, mid.z + (k % 2 ? 0.12 : -0.12)] }, act('phone', 0.9 + rand() * 0.6, [mid.x - 2, mid.z]));
-        }
-      }
-      q.st.tasks.push(...t);
-    }), 'linger', 30);
+    toDoorway(p, mid);
     event('someone lingers in the doorway');
     return true;
   }
@@ -2656,6 +2707,7 @@ export async function create(ctx) {
       moveParts(dt);
       living.update(dt, { clock: store.clock, people: people.concat(intruder) });
       director.update(dt);
+      standIn();
       if (seedLegs.length) seedHeat();
       heat.update(dt);
       if (trails.mesh.visible) trails.update();

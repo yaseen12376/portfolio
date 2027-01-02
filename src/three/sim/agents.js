@@ -22,6 +22,7 @@
  * Tasks a routine can hand out (think(agent) returns the next one):
  *   { go: [x, z], face?: radians | [x, z], claim?: key }  walk there
  *   { go, via: true }                                     walk through there without stopping (a doorway lane)
+ *   { go, step: true }                                    a step to exactly there, or none: never to a free place near it
  *   { act: 'browse', secs, face?, claim? }                play a clip in place
  *   { wait: secs, face?, claim? }                         stand
  *   { call: (agent) => void }                             run code, move on at once
@@ -73,6 +74,7 @@ const ROOM_POST = 0.18; // passing someone standing
 const ROOM_KIN = 0.1; // walking with one's own party
 const OUT_FIRST = 3.5; // m round a portal: while someone there can't get out to it, nobody comes in
 const LOOK_AHEAD = 1.0; // m before a narrow place that a walker asks to go through
+const STEP = 0.5; // m: a step this short is taken straight, without a route
 const FLOW_AHEAD = 4; // m of another walker's route that counts against going the other way
 const FLOW_W = 0.9; // extra cost per metre, walking straight against someone's route
 const BERTH = 0.4; // m of room planned round people standing
@@ -475,18 +477,22 @@ export class Crowd {
    * also routes round everyone walking.
    */
   plan(a, avoidCrowd = false) {
-    const to = a.task.go;
+    const { go: to, step } = a.task;
     const from = [a.pos.x, a.pos.y];
-    const cost = this.routeCost(a);
+    const straight = step && Math.hypot(to[0] - from[0], to[1] - from[1]) < STEP && this.grid.los(from[0], from[1], to[0], to[1]);
+    const cost = straight ? null : this.routeCost(a);
     // Stuck: round everyone, even the rest of one's own party. With room to
     // pass whoever stands there, if any way has it. Where people standing
     // close the only way through, go anyway: they will make way.
     const round = (pass) => this.grid.path(from, to, this.crowdCells(a, !avoidCrowd, !avoidCrowd, pass), { cost });
-    a.path = round(true) ?? round(false) ?? this.grid.path(from, to, null, { cost });
+    a.path = straight ? [from, [...to]] : round(true) ?? round(false) ?? this.grid.path(from, to, null, { cost });
     // A place to go through is not swapped for a free one near it, as a place to
     // stop at is (that may lie on the near side of the door): they'll have moved on.
     const end = a.task.via && a.path?.at(-1);
     if (end && Math.hypot(end[0] - to[0], end[1] - to[1]) > 0.3) a.path = this.grid.path(from, to, null, { cost }) ?? a.path;
+    // Nor is a step: with someone there, they stay where they are.
+    const near = step && !straight && a.path?.at(-1);
+    if (near && Math.hypot(near[0] - to[0], near[1] - to[1]) > 0.15) a.path = null;
     a.wp = 1;
     a.pathVersion = this.grid.version;
     a.replanIn = REPLAN;
@@ -495,7 +501,7 @@ export class Crowd {
       a.cum = [0];
       for (let k = 1; k < a.path.length; k++) a.cum.push(a.cum[k - 1] + Math.hypot(a.path[k][0] - a.path[k - 1][0], a.path[k][1] - a.path[k - 1][1]));
       a.pathS = 0;
-      a.gates = narrows(this.grid, a.path, a.cum);
+      a.gates = straight ? [] : narrows(this.grid, a.path, a.cum);
       // Mid-way through a narrow place, it stays theirs.
       this.traffic.carry(a, a.gates);
     } else {
@@ -788,6 +794,7 @@ export class Crowd {
         if (a.replanIn <= 0 && !this.agents.some((b) => b !== a && b.visible && Math.abs(b.pos.x - a.pos.x) < 3 && Math.abs(b.pos.y - a.pos.y) < 3)) a.replanIn = REPLAN;
         // (Not while waiting a turn, or while going through a narrow place.)
         if (a.replanIn <= 0 && !a.detour && !a.waitGate && !a.gates.some((st) => st.held && !st.passed)) this.plan(a);
+        if (!a.path) continue; // (no way there any more: seen to next frame, as above)
         const last = a.path.length - 1;
         let target = a.path[Math.min(a.wp, last)];
         if (a.detour) {
@@ -816,8 +823,9 @@ export class Crowd {
         const final = !a.detour && a.wp >= last;
         // Nearly there, but the last few centimetres are someone's elbow room
         // (the next place in a queue, a spot beside someone at a rail): here is close enough.
-        const heldOff = final && dist < 0.25 && a.vel.lengthSq() < 0.01 && this.agents.some((b) => b !== a && b.visible && Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) < a.radius + b.extent + GAP + 0.03);
-        if (final && (dist < (t.via ? 0.3 : 0.06) || heldOff)) {
+        // (A step gets a moment to set off first.)
+        const heldOff = final && dist < 0.25 && a.vel.lengthSq() < 0.01 && (!t.step || a.timer > 0.8) && this.agents.some((b) => b !== a && b.visible && Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) < a.radius + b.extent + GAP + 0.03);
+        if (final && (dist < (t.via ? 0.3 : t.step ? 0.02 : 0.06) || heldOff)) {
           a.vel.set(0, 0);
           a.failures = 0;
           this.traffic.release(a);
@@ -839,7 +847,7 @@ export class Crowd {
         // Someone has stopped where this walk ends (after it was planned):
         // plan again, which routes to the nearest free place beside them.
         a.replanT = (a.replanT ?? 0) - dt;
-        if (a.replanT <= 0 && final) {
+        if (a.replanT <= 0 && final && !t.step) {
           const end = a.path[last];
           if (this.agents.some((b) => b !== a && b.visible && b.anchored && Math.hypot(b.pos.x - end[0], b.pos.y - end[1]) < a.radius + b.extent)) {
             a.replanT = 0.5;
