@@ -66,6 +66,9 @@ export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024, overhea
     return f;
   };
 
+  // Frames that keep coming late have taken the engine's quality down: people far away can do with fewer triangles.
+  const slow = () => ctx.slot.engine.quality > 0;
+
   const floor = new Plane(new Vector3(0, 1, 0), 0);
   const hit = new Vector3();
 
@@ -90,7 +93,7 @@ export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024, overhea
 
     /** A figure that walks a fixed path or stands (no simulation). */
     figure(entry) {
-      const f = grounded(makeFigure(people, entry, data.paths ?? {}));
+      const f = grounded(makeFigure(people, entry, data.paths ?? {}, slow));
       stage.scene.add(f.root);
       figures.push(f);
       return f;
@@ -103,7 +106,7 @@ export function base(ctx, { radius = FIGURE_RADIUS, lineCapacity = 1024, overhea
      */
     agent(entry, o) {
       const start = startOf(entry);
-      const f = grounded(makeFigure(people, { ...entry, path: undefined, at: start.at, face: start.face }, {}));
+      const f = grounded(makeFigure(people, { ...entry, path: undefined, at: start.at, face: start.face }, {}, slow));
       stage.scene.add(f.root);
       const k = entry.scale ?? 1; // a smaller person takes smaller steps
       const a = new Agent(f, { id: agents.length + 1, radius: bodyRadius(entry), ...o, speed: (o.speed ?? 0.67) * k });

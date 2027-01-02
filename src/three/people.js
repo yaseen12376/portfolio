@@ -6,6 +6,10 @@
  *  - Pieces: hair, hats, glasses and what people carry are rigid meshes
  *    parented to a bone of the figure's own skeleton (bag in the hand, hard
  *    hat on the head). A hi-vis vest is a skinned overlay on the body.
+ *  - Shapes: each mesh has simpler ones for when it is far away, between the
+ *    same points (scripts/lib/far.mjs). Only a machine that keeps missing
+ *    frames draws them (the engine has stepped its quality down), and only
+ *    where they lie within half a pixel of the whole one.
  *  - Motion: an AnimationMixer per figure, crossfading clips; walkers follow a
  *    polyline at the speed their stride covers, so feet don't slide.
  *  - Paths use the same arc-length parameter ('along', 0..1) as the Blender
@@ -26,6 +30,7 @@ import {
   Quaternion,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -58,6 +63,39 @@ function heights(mesh) {
   const at = (i) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i)).applyMatrix4(mesh.matrixWorld).y;
   const k = (at(hi) - at(lo)) / (position.getY(hi) - position.getY(lo));
   return new Vector2(k, at(lo) - k * position.getY(lo));
+}
+
+/** How far a simpler shape's surface may lie from the whole one's, in pixels. */
+const UNSEEN = 0.5;
+/** And once it is drawn, how much further before it is given up: someone at the very line would flicker. */
+const KEPT = 1.15;
+const view = new Vector4();
+
+/**
+ * While `slow()` says the machine falls behind, a mesh is drawn with as few triangles as do at its distance, and its
+ * shadow (4 mm a pixel, and soft) with the fewest. Anywhere else it is always the whole one.
+ */
+function byDistance(mesh, slow) {
+  const { geometry } = mesh;
+  const { shapes } = geometry.userData; // [first index, how many, metres from the whole one], the whole one first
+  if (!shapes) return;
+  const use = ([first, count]) => geometry.setDrawRange(first, count);
+  const whole = () => use(shapes[0]); // (between pictures: a click is tested against it)
+  const drawn = new WeakMap(); // which one each camera had last
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    if (!slow()) return;
+    const e = camera.matrixWorldInverse.elements;
+    const at = mesh.matrixWorld.elements;
+    const away = -(e[2] * at[12] + e[6] * at[13] + e[10] * at[14] + e[14]);
+    const metre = (renderer.getCurrentViewport(view).w / 2) * (camera.projectionMatrix.elements[5] / Math.max(0.1, away)); // (in pixels)
+    const last = drawn.get(camera) ?? 0;
+    const now = shapes.findLastIndex(([, , off], i) => off * metre <= UNSEEN * (i <= last ? KEPT : 1));
+    if (now !== last) drawn.set(camera, now);
+    use(shapes[now]);
+  };
+  mesh.onBeforeShadow = () => slow() && use(shapes.at(-1));
+  mesh.onAfterRender = mesh.onAfterShadow = whole;
+  whole();
 }
 
 let shared = null;
@@ -155,8 +193,9 @@ const boneName = (n) => n.replace(/[[\].:/]/g, '').replace(/\s/g, '_');
  * One figure from a scene.json cast entry:
  *   { body: 'body_a' | 'body_a+vest', hair?: 'quiff', wear?: ['hat', 'glasses'],
  *     carry?: ['bag'], outfit, clip, path?, along?, at?, face?, phase?, speed?, scale? }
+ * `slow()`: does the machine fall behind, now (byDistance above)?
  */
-export function makeFigure(people, entry, paths) {
+export function makeFigure(people, entry, paths, slow = () => false) {
   const root = cloneSkinned(people.gltf.scene);
   const [bodyName, extra] = String(entry.body).split('+');
   const material = castMaterial(people.cloth, entry.outfit, root.getObjectByName(bodyName)?.geometry.userData.rest ?? new Vector2(1, 0));
@@ -172,6 +211,7 @@ export function makeFigure(people, entry, paths) {
         o.material = material;
         o.frustumCulled = false; // bounds don't follow the pose
         o.castShadow = true;
+        byDistance(o, slow);
       } else drop.push(o);
     } else if (o.isMesh && rigid[o.name]) {
       drop.push(o); // re-added below, on its bone, if this figure has it
@@ -198,6 +238,7 @@ export function makeFigure(people, entry, paths) {
     new Matrix4().copy(bone.matrixWorld).invert().multiply(src.matrix).decompose(m.position, m.quaternion, m.scale);
     m.castShadow = false; // the body's shadow is enough; hair and pieces would double the pass
     m.name = name;
+    byDistance(m, slow);
     bone.add(m);
   }
   if (entry.scale) root.scale.setScalar(entry.scale);

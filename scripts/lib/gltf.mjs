@@ -115,8 +115,9 @@ function apart() {
  * @param {number} [o.webp]         re-encode the textures the GLB carries (a borrowed model's own maps,
  *                                  as Blender writes them: PNG) as WebP of this quality (EXT_texture_webp)
  * @param {number} [o.maxTexture]   and no side of them over this many pixels
+ * @param {Function[]} [o.last]     steps of its own, on the points and triangles as the file will have them
  */
-export async function optimise(src, dst, { animations = false, quantize = {}, simplify = 0, level = 'medium', webp = 0, maxTexture = 0 } = {}) {
+export async function optimise(src, dst, { animations = false, quantize = {}, simplify = 0, level = 'medium', webp = 0, maxTexture = 0, last = [] } = {}) {
   await MeshoptEncoder.ready;
   await MeshoptDecoder.ready;
   const doc = await io().read(src);
@@ -132,7 +133,7 @@ export async function optimise(src, dst, { animations = false, quantize = {}, si
   // (Alpha survives: a grass card's cut-out is its colour map's alpha.)
   if (webp) steps.push(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: webp, effort: 90, ...(maxTexture ? { resize: [maxTexture, maxTexture] } : {}) }));
   // 8-bit normals are invisible at diorama scale and halve their bytes.
-  steps.push(meshopt({ encoder: MeshoptEncoder, level, quantizeNormal: 8, ...quantize }));
+  steps.push(meshopt({ encoder: MeshoptEncoder, level, quantizeNormal: 8, ...quantize }), ...last);
   await doc.transform(...steps);
   await io().write(dst, doc);
   return doc;

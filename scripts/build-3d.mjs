@@ -34,6 +34,7 @@ import sharp from 'sharp';
 // Running Blender, hashing inputs and the glTF steps are shared with
 // scripts/build-pieces.mjs.
 import { blender, hashFiles } from './lib/blender.mjs';
+import { farShapes } from './lib/far.mjs';
 import { dropOldPacks, finishPack, reliefPack } from './lib/finish.mjs';
 import { optimise, stats, validate } from './lib/gltf.mjs';
 import { platePictures } from './lib/plate-names.mjs';
@@ -286,7 +287,7 @@ async function buildPeople() {
   const dst = join(PUBLIC, '_shared');
   await mkdir(dst, { recursive: true });
   // A figure is under 1.5 m: 12-bit positions are still 0.4 mm apart.
-  const doc = await optimise(join(BUILD, '_shared', 'people.glb'), join(dst, 'people.glb'), { animations: true, level: 'high', quantize: { quantizePosition: 12, quantizeTexcoord: 13 } });
+  const doc = await optimise(join(BUILD, '_shared', 'people.glb'), join(dst, 'people.glb'), { animations: true, level: 'high', quantize: { quantizePosition: 12, quantizeTexcoord: 13 }, last: [farShapes()] });
   const folk = join(BUILD, '_shared', 'folk');
   await sharp(join(folk, 'normal.png')).webp({ quality: 46, effort: 6, smartSubsample: true }).toFile(join(dst, 'people-normal.webp'));
   await sharp(join(folk, 'shade.png')).resize(1024, 1024).webp({ quality: 74, effort: 6 }).toFile(join(dst, 'people-shade.webp'));
