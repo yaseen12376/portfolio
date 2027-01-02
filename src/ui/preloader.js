@@ -35,17 +35,18 @@ async function calm() {
   });
 }
 
-export function initPreloader({ reduced }) {
+/** until: what has to be there before the page is shown (src/main.js). The curtain still goes by itself when it takes too long. */
+export function initPreloader({ reduced, until = Promise.resolve() }) {
   const el = document.querySelector('#preloader');
   if (!el) {
-    if (reduced) return { done: Promise.resolve() };
+    if (reduced) return { done: until };
     // From the top, on a reload halfway down as well. Told to GSAP, not to
     // the browser: at each refresh GSAP sets history.scrollRestoration back
     // to what it knows, and the page would jump back down once it's laid out.
     // (project-detail.js wants it this way for the whole visit.)
     ScrollTrigger.clearScrollMemory('manual');
     window.scrollTo(0, 0);
-    return { done: Promise.race([calm(), new Promise((r) => setTimeout(r, CALM_MS))]) };
+    return { done: until.then(() => Promise.race([calm(), new Promise((r) => setTimeout(r, CALM_MS))])) };
   }
 
   const counter = el.querySelector('#pre-count');
@@ -53,7 +54,7 @@ export function initPreloader({ reduced }) {
 
   if (reduced) {
     el.remove();
-    return { done: Promise.resolve() };
+    return { done: until };
   }
 
   stopScroll();
@@ -108,7 +109,7 @@ export function initPreloader({ reduced }) {
       const wait = Math.max(0, MIN_MS - elapsed);
       // (The browser's clock, not GSAP's: that one stands still through a long frame, and firstDraw's first is one.)
       setTimeout(async () => {
-        await Promise.race([drawn, new Promise((r) => setTimeout(r, DRAW_MS))]);
+        await Promise.all([until, Promise.race([drawn, new Promise((r) => setTimeout(r, DRAW_MS))])]);
         if (settled) return;
         settled = true;
         tick.kill();

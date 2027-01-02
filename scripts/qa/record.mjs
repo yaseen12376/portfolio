@@ -19,7 +19,7 @@ import { readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { workHref } from '../../src/data/addresses.js';
-import { projects } from '../../src/data/projects.js';
+import { projects } from '../../src/data/chapters.js';
 import { JAR, SOFTWARE_GL, args, ensureOut, launch, liveJarIds, onJar, watchConsole } from './lib.mjs';
 import { smoothFilm } from './smooth.mjs';
 

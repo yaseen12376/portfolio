@@ -71,7 +71,7 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { projects } from '../../src/data/projects.js';
+import { projects } from '../../src/data/chapters.js';
 import { JAR, ROOT, SOFTWARE_GL, args, caseOpen, gpuName, is3d, launch, liveJarIds, onJar, rgb, watchConsole } from './lib.mjs';
 
 const opts = args();

@@ -11,7 +11,7 @@
  */
 import { Vector3 } from 'three';
 
-import { projects } from '../data/projects.js';
+import { projects } from '../data/chapters.js';
 import { standOf } from '../sections/work-stands.js';
 import { getEngine } from './engine.js';
 import { OVERLAY_LAYER } from './overlays/lines.js';

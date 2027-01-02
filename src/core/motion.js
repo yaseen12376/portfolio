@@ -8,10 +8,9 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
-import { CustomEase } from 'gsap/CustomEase';
 import { isReducedMotion } from './motion-pref.js';
 
-gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
 // Mobile browsers fire resize on every URL-bar collapse. Without this the pin
 // spacers get recomputed mid-scroll and sections visibly jump.
@@ -25,21 +24,15 @@ ScrollTrigger.config({ ignoreMobileResize: true });
  * and overshoot. Most UI animation should sit at 100–500 ms (NN/g calls
  * 400 ms "very slow"), so the two fast tiers are where feedback lives.
  *
- * The same values are CSS custom properties in style.css (--dur-*, --ease-*),
- * so CSS transitions and GSAP agree.
+ * The same durations are CSS custom properties in style.css (--dur-*). The
+ * productive curves are only there (--ease-*): nothing of that kind is moved
+ * from here.
  */
-CustomEase.create('standard', '0.2, 0, 0, 1'); // in-place state changes
-CustomEase.create('enter', '0.05, 0.7, 0.1, 1'); // arrivals decelerate (M3 emphasized)
-CustomEase.create('exit', '0.3, 0, 0.8, 0.15'); // departures accelerate, and go quicker than arrivals
-
 export const EASE = {
   out: 'power3.out',
   in: 'power2.in',
   inOut: 'power3.inOut',
   expo: 'expo.out',
-  standard: 'standard',
-  enter: 'enter',
-  exit: 'exit',
 };
 
 export const DUR = {

@@ -4,6 +4,10 @@
  * Boot order matters: content is rendered from data before any ScrollTrigger is
  * created, so triggers measure real layout rather than empty containers.
  *
+ * This file is the page itself, and what it needs to be read. He, and all else
+ * that comes to live in it, is in a second one (rest.js), asked for at once and
+ * started as soon as it is there, before the curtain goes up.
+ *
  * All breakpoint and reduced-motion gating goes through gsap.matchMedia(),
  * which reverts every tween and trigger created inside its callback when the
  * query stops matching.
@@ -12,15 +16,23 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@fontsource-variable/big-shoulders-display';
 import './print.css';
+// (Every section's styles are the page's, whichever file its script is in: in this order, as they override each other.)
+import './styles/work-layers.css';
+import './styles/hero-layers.css';
+import './styles/about-layers.css';
+import './styles/hall-dawn.css';
+import './styles/shelf-layers.css';
+import './styles/toolkit-layers.css';
+import './styles/experience-layers.css';
+import './styles/stage-light.css';
+import './styles/contact-layers.css';
 
 import { gsap, ScrollTrigger, revealSectionHeadings } from './core/motion.js';
 import { detectTier, prefersReducedMotion } from './core/device.js';
 import { ahead } from './core/line.js';
-import { initSmoothScroll, setSmoothScroll, bindFocusScroll, getLenis } from './core/smooth-scroll.js';
+import { initSmoothScroll, setSmoothScroll, bindFocusScroll, getLenis, keepPlace } from './core/smooth-scroll.js';
 import { isReducedMotion, onMotionChange } from './core/motion-pref.js';
 import { initSignals, state as signals, on as onSignal, emit as emitSignal } from './core/signals.js';
-import { brain } from './character/brain.js';
-import { initExtras } from './character/extras.js';
 import { resetMode3d } from './three/gate.js';
 import { icons, brandIcons } from './core/util.js';
 
@@ -28,23 +40,17 @@ import { initNav } from './ui/nav.js';
 import { initPreloader } from './ui/preloader.js';
 import { initMagnetic } from './ui/magnetic.js';
 import { initMotionSwitch } from './ui/motion-switch.js';
-import { initTabFace } from './ui/tab-face.js';
-import { initPrint } from './ui/print.js';
-import { initConsoleHello } from './ui/console-hello.js';
 
-import { initHeroLayers, playHeroIntro, curtainUp } from './sections/hero-layers.js';
+import { playHeroIntro } from './sections/hero-intro.js';
 import { renderProjects, initProjects } from './sections/projects.js';
 import { renderAbout, initAbout } from './sections/about.js';
-import { initAboutLayers } from './sections/about-layers.js';
 import { renderSkills, initSkills } from './sections/skills.js';
-import { initShelfCameo } from './sections/shelf-cameo.js';
-import { initToolkitLayers } from './sections/toolkit-layers.js';
 import { renderExperience, initExperience } from './sections/experience.js';
-import { initExperienceLayers } from './sections/experience-layers.js';
 import { initContact } from './sections/contact.js';
-import { initContactLayers } from './sections/contact-layers.js';
-import { initCredits } from './sections/footer-credits.js';
-import { initProjectRouting } from './sections/project-detail.js';
+
+// (A page without it is still a page: nothing below waits for it in vain.)
+const LATE_MS = 5000; // how long the curtain and the hero's words wait for it
+const rest = import('./rest.js').catch((e) => void console.warn('[rest]', e));
 
 /** Static markup marks icon slots with data-icon / data-brand. */
 function hydrateIcons(root = document) {
@@ -104,20 +110,32 @@ function boot() {
   ahead(() => document.querySelectorAll('main img[loading="lazy"], #footer img[loading="lazy"]').forEach((i) => (i.loading = 'eager')));
 
   // 3. Chrome that isn't breakpoint-dependent.
-  const preloader = initPreloader({ reduced });
+  // (Most sections are longer with him in them: whoever is further down already stays where they are.)
+  const settled = rest.then((him) => keepPlace(() => settle(him))).catch((e) => console.error(e));
+  // (On a line that hangs, the words don't wait for him for ever.)
+  const until = Promise.race([settled, new Promise((r) => setTimeout(r, LATE_MS))]);
+  const preloader = initPreloader({ reduced, until });
   initNav();
   initMotionSwitch();
   initContact();
-  initContactLayers();
-  initAboutLayers();
-  initShelfCameo();
-  initToolkitLayers();
-  initExperienceLayers();
-  const { visit } = initExtras();
-  initCredits({ take: visit });
-  initTabFace();
-  initPrint();
-  initConsoleHello();
+
+  // The hero copy waits for the preloader curtain so the two don't play at
+  // once. Routing waits too: a deep link opened under the curtain would be
+  // measured against a page that hasn't been laid out yet.
+  preloader.done
+    .then(() => {
+      playHeroIntro({ reduced });
+      return rest;
+    })
+    .then((him) => {
+      him?.curtainUp();
+      him?.initProjectRouting();
+    });
+}
+
+/** The rest of it, in the page (him: rest.js, or nothing when it couldn't be fetched). */
+function settle(him) {
+  him?.moveIn();
 
   // 4. Breakpoint- and motion-gated systems.
   const mm = gsap.matchMedia();
@@ -141,10 +159,10 @@ function boot() {
       document.documentElement.dataset.tier = tier;
       const opts = { tier, desktop, reduced: reduce };
 
-      const hero = initHeroLayers({ tier, reduced: reduce });
+      const hero = him?.initHeroLayers({ tier, reduced: reduce });
       // Kept, not discarded: matchMedia reverts the triggers on a breakpoint
       // change, but only this cleanup releases what the triggers were driving.
-      const cleanupProjects = initProjects(opts);
+      const cleanupProjects = initProjects({ ...opts, cameo: him?.initWorkCameo });
       initAbout(opts);
       initSkills(opts);
       initExperience(opts);
@@ -159,15 +177,6 @@ function boot() {
     }
   );
 
-  // The hero copy waits for the preloader curtain so the two don't play at
-  // once. Routing waits too: a deep link opened under the curtain would be
-  // measured against a page that hasn't been laid out yet.
-  preloader.done.then(() => {
-    playHeroIntro({ reduced });
-    curtainUp();
-    initProjectRouting();
-  });
-
   // A new motion level applies on the spot: every gated system above is
   // reverted and re-run with it, and smooth scrolling follows.
   onMotionChange(() => {
@@ -179,9 +188,11 @@ function boot() {
 
   // Fonts change metrics, which changes every trigger's start/end.
   document.fonts?.ready.then(() => ScrollTrigger.refresh());
+  // (GSAP measures once more when the page has loaded. Where that has been, it is asked to.)
+  if (document.readyState === 'complete') ScrollTrigger.refresh();
 
   if (import.meta.env.DEV) {
-    window.__portfolio = { gsap, ScrollTrigger, getLenis, get lenis() { return getLenis(); }, signals, onSignal, emitSignal, brain };
+    window.__portfolio = { gsap, ScrollTrigger, getLenis, get lenis() { return getLenis(); }, signals, onSignal, emitSignal, brain: him?.brain };
   }
 }
 

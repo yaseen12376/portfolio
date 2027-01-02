@@ -90,6 +90,36 @@ export const startScroll = () => lenis?.start();
  */
 export const resizeScroll = () => lenis?.resize();
 
+/** What a place in the page is reckoned from: the smallest of these a third of the way down the screen. */
+const PLACES = 'main section[id], #work-stages > *, #footer';
+
+/**
+ * Change the page without moving what is on the screen: when `change` makes
+ * what is above it longer, the page is scrolled by as much. A browser does so
+ * itself, but not while the page is being scrolled, and not every browser;
+ * and Lenis, on its way to a place, would go on to where that used to be.
+ */
+export function keepPlace(change) {
+  const line = window.innerHeight / 3;
+  const at =
+    window.scrollY > 1 &&
+    [...document.querySelectorAll(PLACES)]
+      .filter((e) => ((r) => r.top <= line && r.bottom > line)(e.getBoundingClientRect()))
+      .sort((a, b) => a.offsetHeight - b.offsetHeight)[0];
+  const was = at && at.getBoundingClientRect().top;
+  const from = window.scrollY;
+  const toGo = lenis ? lenis.targetScroll - lenis.animatedScroll : 0;
+  change();
+  if (!at?.isConnected) return;
+  const top = window.scrollY + Math.round(at.getBoundingClientRect().top - was);
+  if (!lenis) return void window.scrollTo({ top, behavior: 'instant' });
+  // (Where the browser has seen to it, Lenis still has to be told.)
+  if (Math.abs(top - from) < 1) return;
+  lenis.resize();
+  lenis.scrollTo(top, { immediate: true, force: true });
+  if (Math.abs(toGo) > 1) lenis.scrollTo(top + toGo, { programmatic: false, lerp: lenis.options.lerp });
+}
+
 /**
  * Focus can land inside a pinned section that is currently off-screen, at which
  * point the browser's native scrollIntoView fights Lenis. Take it over.

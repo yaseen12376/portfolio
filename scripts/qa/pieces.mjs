@@ -27,7 +27,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
-import { projects } from '../../src/data/projects.js';
+import { projects } from '../../src/data/chapters.js';
 import { ROOT, args } from './lib.mjs';
 
 const opts = args();

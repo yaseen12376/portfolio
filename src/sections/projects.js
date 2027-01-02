@@ -23,7 +23,6 @@ import { asset } from '../core/asset.js';
 import { esc, icons } from '../core/util.js';
 import { attach3d, mode3d, sceneFor } from '../three/gate.js';
 import { initShelfJars } from './shelf-jars.js';
-import { initWorkCameo } from './work-cameo.js';
 import { initWorkLayers } from './work-layers.js';
 import { STAND, standOf } from './work-stands.js';
 
@@ -365,7 +364,8 @@ function bindTour(stage, slot, { signal, onHold }) {
 
 /* ────────────────────────── init ────────────────────────── */
 
-export function initProjects({ reduced, tier }) {
+/** cameo: who stands over a diorama (work-cameo.js initWorkCameo); null without him. */
+export function initProjects({ reduced, tier, cameo: standIn = null }) {
   const section = document.querySelector('#projects');
   if (!section) return;
 
@@ -407,7 +407,7 @@ export function initProjects({ reduced, tier }) {
     if (!media || !p) return;
     // He stands over this one (desktop), once it is live; and it stands in a room.
     const on = standOf(p.id);
-    const cameo = on ? initWorkCameo(stage, media, on, { soon: mode3d(tier) === 'auto' }) : null;
+    const cameo = on ? standIn?.(stage, media, on, { soon: mode3d(tier) === 'auto' }) ?? null : null;
     if (cameo) signal.addEventListener('abort', () => cameo.destroy(), { once: true });
     const room = on ? initWorkLayers(stage, media, on, { signal }) : null;
     const h = attach3d(media, p, {

@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 
-import { projects } from '../../src/data/projects.js';
+import { projects } from '../../src/data/chapters.js';
 
 export const ROOT = resolve(import.meta.dirname, '..', '..');
 export const OUT = resolve(ROOT, 'build', 'qa');
