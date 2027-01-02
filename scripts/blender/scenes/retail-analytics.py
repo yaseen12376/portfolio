@@ -512,7 +512,7 @@ def build(col):
         'entrance': [(FRONT_X - 1.0, DOOR[0] - 0.2), (FRONT_X - 0.06, DOOR[0] - 0.2), (FRONT_X - 0.06, DOOR[1] + 0.2), (FRONT_X - 1.0, DOOR[1] + 0.2)],
         'fitting': [(LEFT_X + 0.08, 0.95), (-2.15, 0.95), (-2.15, BACK_Y - 0.06), (LEFT_X + 0.08, BACK_Y - 0.06)],
         'denim': [(dw_x - 1.1, dy - 1.0), (dw_x + 1.1, dy - 1.0), (dw_x + 1.1, dy - 0.2), (dw_x - 1.1, dy - 0.2)],
-        'till': [(-4.2, FRONT_Y + 0.15), (-1.0, FRONT_Y + 0.15), (-1.0, ROPE_Y + 0.05), (-3.45, ROPE_Y + 0.05), (-3.45, -0.35), (-4.2, -0.35)],
+        'till': [(-4.2, FRONT_Y + 0.15), (-1.0, FRONT_Y + 0.15), (-1.0, ROPE_Y + 0.05), (-2.95, ROPE_Y + 0.05), (-2.95, -0.35), (-4.2, -0.35)],  # (room beside whoever pays, for their family)
         'window': [(1.8, FRONT_Y + 0.15), (FRONT_X - 0.06, FRONT_Y + 0.15), (FRONT_X - 0.06, -2.0), (1.8, -2.0)],
     }
     lines = {'entrance': [(FRONT_X - 0.35, DOOR[0] + 0.08), (FRONT_X - 0.35, DOOR[1] - 0.08)]}

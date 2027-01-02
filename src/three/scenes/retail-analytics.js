@@ -556,7 +556,7 @@ export async function create(ctx) {
     // only happens there: if the walk there failed, drop it and re-plan.
     while (st.tasks.length) {
       const t = st.tasks.shift();
-      if (t.at && !near(a, t.at, 0.45)) continue;
+      if (t.at && !near(a, t.at, t.within ?? 0.45)) continue;
       return t;
     }
     if (a.role === 'cashier') return cashier(a);
@@ -674,7 +674,7 @@ export async function create(ctx) {
           // "2 together", "4 queuing": the next sale waits (a while) until that
           // many people are at the counter, so the match shows what a busy
           // counter does to its confidence.
-          if (st.phase !== 'paid' && store.hold && store.hold.until > store.clock && tillCount() < store.hold.n) {
+          if (st.phase !== 'paid' && holding()) {
             return act('queue', 0.5, spot('pay').face, { claim: 'pay' });
           }
           if (st.phase !== 'paid' && !atRegister()) {
@@ -1145,6 +1145,8 @@ export async function create(ctx) {
     const n = Math.max(1, around.length);
     // (A sale that was already under way when more were asked for isn't the one they're asked for.)
     if (n >= (store.hold?.n ?? 0)) store.hold = null;
+    // (A family pays once: the others aren't walkouts.)
+    if (a.party) for (const p of around) if (p.leader === a.leader) p.paidThisVisit = true;
     const conf = MATCH[n] ?? (n >= 4 ? MATCH[4] : null);
     store.lastMatch = { who: a, others: around.filter((p) => p !== a), n, conf, t: 0, id: a.track };
     event(`sale · ${n === 1 ? 'one customer' : `${n} customers`} at the till · ${conf != null ? `${conf}%` : '46 to 24%'}`);
@@ -2180,7 +2182,11 @@ export async function create(ctx) {
       qa(run) {
         this.act('conceal');
         // The walk there, a look at the display, the concealment, then the 8 s after it.
-        for (let t = 0; t < 40 && !(clip.flagAt && !clip.recording); t++) run(1);
+        let acted = 0; // s seen doing it, before the alert
+        for (let t = 0; t < 40 && !(clip.flagAt && !clip.recording); t++) {
+          run(1);
+          if (!clip.flagAt && clip.who?.task?.act === 'conceal') acted++;
+        }
         const flagged = store.alerts.find((a) => a.kind === 'Concealment');
         const frames = clip.frames.length;
         this.act('hours');
@@ -2195,6 +2201,7 @@ export async function create(ctx) {
         run(1);
         return [
           ['during trading, concealment is flagged for review', !!flagged && flagged.state === 'awaiting review', flagged ? `${flagged.where}` : 'none'],
+          ['only what somebody did is flagged', !flagged || acted >= 4, `${acted} s of it before the alert`],
           ['its evidence clip is 5 s before and 8 s after, at 6 fps', frames >= (CLIP_BEFORE + CLIP_AFTER) * CLIP_FPS - 3, `${frames} frames`],
           ['after hours, an intrusion is raised', !!alertRaised],
           ['it waits for a person to review it', waiting],
@@ -2316,7 +2323,22 @@ export async function create(ctx) {
 
   /** In line to pay, or with someone who is (not just on their way past). */
   const buying = (q) => QUEUE.includes(q.claim) || (q.party && q !== q.leader && QUEUE.includes(q.leader.claim));
-  const tillCount = () => people.filter((p) => counted(p) && p.role === 'shopper' && buying(p) && zones.till?.contains(p.pos.x, p.pos.y)).length;
+  /** At the counter to stay: in the till area, and a family's others beside whoever leads them (not on their way round the rope). */
+  const atTill = (q) => {
+    if (!buying(q) || !zones.till?.contains(q.pos.x, q.pos.y)) return false;
+    const L = q.party && q !== q.leader ? q.leader : null;
+    return !L || (zones.till.contains(L.pos.x, L.pos.y) && Math.hypot(q.pos.x - L.pos.x, q.pos.y - L.pos.y) < 1 && q.vel.length() < 0.2);
+  };
+  const tillCount = () => people.filter((p) => counted(p) && p.role === 'shopper' && atTill(p)).length;
+  /** Somebody still on their way to the counter, or through the door for it. */
+  const tillComing = () =>
+    store.tillWanted > 0 ||
+    people.some((p) => p.role === 'shopper' && p.visible && !atTill(p) && (buying(p) || (p.st.buy && !p.st.fit && p.st.stops === 0 && ['browse', 'checkout'].includes(p.st.phase))));
+  /** Does the next sale wait for more people? Half a minute, and as long again while somebody is coming. */
+  const holding = () => {
+    const h = store.hold;
+    return !!h && tillCount() < h.n && (h.until > store.clock || (h.most > store.clock && tillComing()));
+  };
 
   /** A customer who can be sent somewhere now (not at the till, not trying something on, not already on an errand). */
   // (An errand of the store's own rhythm, the door or the window, gives way
@@ -2434,7 +2456,8 @@ export async function create(ctx) {
     const p = director.cast(people, (q) => castable(q) && insideStore(q), mid);
     if (!p) return false;
     const at = [spot('mirror'), ...stations().filter((q) => q.clip === 'browse')]
-      .filter((q) => q && b.crowd.free(q.key ?? 'mirror', p))
+      // (Staff folding while they wait hold no place, and stand there all the same.)
+      .filter((q) => q && b.crowd.free(q.key ?? 'mirror', p) && !people.some((o) => o !== p && o.visible && near(o, q, 0.6)))
       .sort((m, n) => Math.hypot(m.x - p.pos.x, m.z - p.pos.y) - Math.hypot(n.x - p.pos.x, n.z - p.pos.y))[0];
     if (!at) return false;
     at.face ??= at.look ? Math.atan2(at.look[0] - at.x, at.look[1] - at.z) : 0;
@@ -2444,26 +2467,36 @@ export async function create(ctx) {
       return [r, v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? 1 - Math.hypot(v.x, v.y) : -1];
     }).sort((x, y) => y[1] - x[1])[0];
     clip.start(cams[best?.[0] ?? 'floor']?.cam ?? null, p);
+    const claim = at.key ?? 'mirror';
+    // (A step or two off will do: asked to make way, they carry on from there.)
+    const here = { at, within: 1.2, claim };
+    let did = false;
     hire(director.redirect(p, (q) => {
       q.st.tasks.push(
-        { go: [at.x, at.z] },
-        act('browse', 2.5, at.face, { at }),
-        act('conceal', 6, at.face, { at }),
+        { go: [at.x, at.z], claim },
+        act('browse', 2.5, at.face, here),
+        { ...here, call: () => (did = true) },
+        act('conceal', 6, at.face, here),
         {
           call: () => {
+            // Never flagged for what they didn't do (they couldn't get there): someone else does it.
+            if (!did) {
+              concealWanted = director.time + 20;
+              return;
+            }
             q.flagged = true;
             clip.flagAt = director.time;
             alert('Concealment', nearestPlace(q.pos.x, q.pos.y), q);
           },
         },
-        act('idle', 1.5, at.face),
+        act('idle', 1.5, at.face, { claim }),
       );
     }), 'conceal', 30);
     return true;
   }
 
   function sendToTill(n) {
-    store.hold = n > 1 ? { n, until: store.clock + 30 * 6 } : null; // 30 s (in store time)
+    store.hold = n > 1 ? { n, until: store.clock + 30 * 6, most: store.clock + 60 * 6 } : null; // 30 s, 60 at most (in store time)
     // The shoppers nearest the queue head for the till until n are there
     // (through the director, so nobody is sent twice). Whoever has paid is as
     // good as gone, and whoever tries something on first isn't there yet.
@@ -2480,8 +2513,10 @@ export async function create(ctx) {
         q.st.buy = true;
       }), 'till', 30);
     }
-    // Not enough free inside: the next customers through the door go straight to the till.
+    // Not enough free inside: the next customers through the door go straight
+    // to the till, and come along now rather than in a while.
     store.tillWanted = Math.max(0, need);
+    if (store.tillWanted) store.nextArrival = 0;
   }
 
   // ---------------------------------------------------------------- frame
@@ -2661,6 +2696,7 @@ export async function create(ctx) {
         if (follower && !a.leader.visible) continue;
         // A leader comes back only once the whole party has left.
         if (!follower && a.party && people.some((p) => p.leader === a && p !== a && p.visible)) continue;
+        if (store.tillWanted > 0 && a.role === 'shopper' && !a.party) a.st.back = Math.min(a.st.back, 1);
         a.st.back -= dt;
         if (!follower && a.st.back > 0) continue;
         if (!follower && a.role === 'shopper' && !roomFor(a)) {

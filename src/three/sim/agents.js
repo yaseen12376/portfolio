@@ -1246,10 +1246,11 @@ export class Crowd {
    * `b`, standing, steps aside for `a`: to the nearest free spot clear of the
    * next few metres of `a`'s route (a step to the side in the open; in a
    * narrow aisle, out of its end), then goes back to what they were doing.
-   * Nobody fixed (behind a counter) or in the middle of paying moves.
+   * Nobody fixed (behind a counter), in the middle of paying or being filmed
+   * for an alert's clip moves.
    */
   makeWay(b, a) {
-    if (b.fixed || b.resume || b.detour || b.fadeDir || /^(pay|scan|tryon)$/.test(b.task?.act ?? '')) return false;
+    if (b.fixed || b.resume || b.detour || b.fadeDir || /^(pay|scan|tryon|conceal)$/.test(b.task?.act ?? '')) return false;
     const g = this.grid;
     const ux = b.pos.x - a.pos.x;
     const uz = b.pos.y - a.pos.y;
