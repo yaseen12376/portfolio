@@ -213,7 +213,8 @@ def held(piece, name, f, lo, hi, region, tris, stuff, h, **kw):
     c = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     w, axes = J['wr.L'], K._hand_space(np.eye(3) + J['wr.L'], 'L')         # rows: the world's axes, seen from the hand
     world = (c @ axes.T + w) * (V(1, 1, 1) if s == 'L' else MIRROR)
-    part(piece, name, lambda p: f(K._hand_space(p, s)), world.min(0) - .004, world.max(0) + .004, region, tris, stuff, h=h, shape=kw.pop('shape', 'box'), bones='rigid', **kw)
+    low = kw.pop('low', None)
+    part(piece, name, lambda p: f(K._hand_space(p, s)), world.min(0) - .004, world.max(0) + .004, region, tris, stuff, h=h, shape=kw.pop('shape', 'box'), bones='rigid', low=low and (lambda p: low(K._hand_space(p, s))), **kw)
 
 
 held('bag', 'bag', T.bag, (-.11, -.045, -.36), (.11, .05, -.14), 'accent', 420, 'paper', .0035)
@@ -225,7 +226,7 @@ held('card', 'card', T.card, (-.03, -.06, -.145), (.06, -.01, -.08), 'accent', 9
 held('garment', 'garment', T.garment, (-.16, -.06, -.40), (.16, .02, -.08), 'accent', 1000, 'weave', .0038, loose=lambda p: .55 * step(.44, .20, p[:, 2]))
 held('garment', 'hanger', T.hanger, (-.11, -.04, -.16), (.11, .00, -.04), 'belt', 260, 'gloss', .0022, hide=('garment',), bake=False)
 held('clipboard', 'board', T.clipboard, (-.08, -.05, -.24), (.08, -.01, -.03), 'accent', 110, 'gloss', .0024)
-held('clipboard', 'paper', T.paper, (-.08, -.05, -.24), (.08, -.01, -.03), 'white', 130, 'paper', .0020, hide=('board',))
+held('clipboard', 'paper', T.paper, (-.08, -.05, -.24), (.08, -.01, -.03), 'white', 130, 'paper', .0020, hide=('board',), low=T.sheets)
 held('clipboard', 'clip', T.clip, (-.04, -.05, -.08), (.04, .01, -.03), 'strip', 130, 'metal', .0018, hide=('board',), bake=False)
 held('hammer', 'handle', T.hammer, (-.08, -.04, -.14), (.18, .0, -.03), 'accent', 220, 'gloss', .0026)
 held('hammer', 'iron', T.hammer_head, (.10, -.05, -.20), (.21, .01, -.04), 'lens', 320, 'metal', .0020)

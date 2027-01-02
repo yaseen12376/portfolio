@@ -86,7 +86,7 @@ def build_rig(col, name='rig'):
             eb.parent = ad.edit_bones[p]
     bpy.ops.object.mode_set(mode='OBJECT')
     for pb in rig.pose.bones:
-        pb.rotation_mode = 'XYZ'
+        pb.rotation_mode = 'YXZ' if pb.name.startswith('hand.') else 'XYZ'        # (a hand turns about its own arm first: see _palm)
     return rig
 
 
@@ -192,6 +192,17 @@ def _c(ph):
 # raises them sideways; the spine's +X leans forward, +Y twists, +Z tilts.
 
 
+def _palm(P, left, right=None):
+    """Which way the palms face, by turning each hand about its own arm: 0 as it
+    hangs, the palm to the thigh and the thumb ahead; + the thumb goes in, so the
+    palm of a bent arm faces down, of a raised one ahead; - it faces up."""
+    P['hand.L'].rotation_euler.y = left
+    P['hand.R'].rotation_euler.y = -(left if right is None else right)
+
+
+EASY = 0.25         # a hand at ease: the thumb a little in
+
+
 @clip('walk', 32)
 def _walk(P, ph):
     s, c = _s(ph), _c(ph)
@@ -211,6 +222,7 @@ def _walk(P, ph):
     P['hips'].rotation_euler.y = 0.06 * s              # twist
     P['chest'].rotation_euler.y = -0.09 * s            # counter-twist
     P['head'].rotation_euler.y = 0.04 * s
+    _palm(P, EASY)
 
 
 @clip('idle', 120)
@@ -225,6 +237,7 @@ def _idle(P, ph):
     P['forearm.L'].rotation_euler.x = 0.14
     P['forearm.R'].rotation_euler.x = 0.14
     P['hips'].location.x = 0.012 * _s(ph * 0.5)
+    _palm(P, EASY)
 
 
 @clip('browse', 96)
@@ -239,7 +252,7 @@ def _browse(P, ph):
     P['upperarm.R'].rotation_euler.x = 0.95 + 0.25 * reach
     P['upperarm.R'].rotation_euler.z = -0.12
     P['forearm.R'].rotation_euler.x = 0.55 - 0.3 * reach
-    P['hand.R'].rotation_euler.y = 0.6 * _s(ph * 2)
+    _palm(P, EASY, 0.9 + 0.4 * _s(ph * 2))
     P['upperarm.L'].rotation_euler.z = 0.12
     P['forearm.L'].rotation_euler.x = 0.2
     P['chest'].rotation_euler.y = -0.1
@@ -256,6 +269,7 @@ def _rest_arms(P, s=0.0):
     P['upperarm.R'].rotation_euler.z = -0.1 - 0.02 * s
     P['forearm.L'].rotation_euler.x = 0.14
     P['forearm.R'].rotation_euler.x = 0.14
+    _palm(P, EASY)
 
 
 def _breathe(P, ph, k=1.0):
@@ -274,6 +288,7 @@ def _queue(P, ph):
         P[f'upperarm.{s_}'].rotation_euler.z = sgn * -0.08
         P[f'forearm.{s_}'].rotation_euler.x = 1.05
         P[f'forearm.{s_}'].rotation_euler.z = sgn * -0.35
+    _palm(P, 0.45)
 
 
 @clip('pay', 60)
@@ -285,6 +300,7 @@ def _pay(P, ph):
     P['upperarm.R'].rotation_euler.z = 0.1
     P['forearm.R'].rotation_euler.x = 0.45 + 0.08 * max(0.0, _s(ph * 2))
     P['hand.R'].rotation_euler.x = -0.3
+    _palm(P, EASY, 0.6)
     P['head'].rotation_euler.x = 0.22
     P['upperarm.L'].rotation_euler.z = 0.1
     P['forearm.L'].rotation_euler.x = 0.2
@@ -300,6 +316,7 @@ def _tryon(P, ph):
         P[f'upperarm.{s_}'].rotation_euler.x = 0.95
         P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.18
         P[f'forearm.{s_}'].rotation_euler.x = 0.9
+    _palm(P, 0.3)
 
 
 @clip('carry', 32)
@@ -308,9 +325,10 @@ def _carry(P, ph):
     _walk(P, ph)
     for s_, sgn in (('L', 1), ('R', -1)):
         P[f'upperarm.{s_}'].rotation_euler.x = 0.55
-        P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.2
+        P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.29
         P[f'forearm.{s_}'].rotation_euler.x = 1.25
         P[f'forearm.{s_}'].rotation_euler.z = sgn * -0.25
+    _palm(P, 0.0)                                      # flat to the carton's sides
     P['chest'].rotation_euler.y = 0.0
 
 
@@ -323,6 +341,7 @@ def _point(P, ph):
     P['forearm.R'].rotation_euler.x = 0.08
     P['spine'].rotation_euler.y = -0.12
     P['head'].rotation_euler.y = -0.35
+    _palm(P, EASY, -0.55)                              # an open hand, as one shows the way
     P['upperarm.L'].rotation_euler.z = 0.12
     P['forearm.L'].rotation_euler.x = 0.2
 
@@ -337,7 +356,7 @@ def _phone(P, ph):
     P['upperarm.R'].rotation_euler.z = 0.12
     P['forearm.R'].rotation_euler.x = 1.55
     P['hand.R'].rotation_euler.x = 0.25 + 0.06 * _s(ph * 6)
-    P['hand.R'].rotation_euler.y = -1.25              # palm up: the screen faces them
+    _palm(P, EASY, -1.25)                              # palm up: the screen faces them
     P['upperarm.L'].rotation_euler.z = 0.1
     P['forearm.L'].rotation_euler.x = 0.2
 
@@ -353,9 +372,10 @@ def _conceal(P, ph):
     P['head'].rotation_euler.x = 0.12
     P['head'].rotation_euler.y = 0.5 * _s(ph * 0.5)
     P['upperarm.R'].rotation_euler.x = -0.22
-    P['upperarm.R'].rotation_euler.z = 0.06
+    P['upperarm.R'].rotation_euler.z = -0.03
     P['forearm.R'].rotation_euler.x = 0.7 + 0.35 * tuck
-    P['hand.R'].rotation_euler.z = 0.35
+    P['hand.R'].rotation_euler.z = 0.15
+    _palm(P, 0.5, 0.1)
     P['upperarm.L'].rotation_euler.x = 0.35
     P['upperarm.L'].rotation_euler.z = 0.1
     P['forearm.L'].rotation_euler.x = 0.65
@@ -371,6 +391,7 @@ def _type(P, ph):
         P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.14
         P[f'forearm.{s_}'].rotation_euler.x = 1.3
         P[f'hand.{s_}'].rotation_euler.x = 0.12 * max(0.0, _s(ph * 3 + off))
+    _palm(P, 1.3)                                      # palms down
 
 
 @clip('scan', 40)
@@ -385,6 +406,7 @@ def _scan(P, ph):
     P['forearm.R'].rotation_euler.x = 1.0
     P['upperarm.L'].rotation_euler.x = 0.5
     P['forearm.L'].rotation_euler.x = 1.1
+    _palm(P, 1.1, 0.8)
 
 
 @clip('fold', 72)
@@ -397,7 +419,7 @@ def _fold(P, ph):
         P[f'upperarm.{s_}'].rotation_euler.x = 0.55 + 0.25 * k
         P[f'upperarm.{s_}'].rotation_euler.z = sgn * (0.35 - 0.25 * k)
         P[f'forearm.{s_}'].rotation_euler.x = 0.9 + 0.3 * (1 - k)
-        P[f'hand.{s_}'].rotation_euler.y = sgn * 0.6 * k
+    _palm(P, 0.5 + 0.7 * k)
 
 
 @clip('talk', 90)
@@ -411,7 +433,7 @@ def _talk(P, ph):
         P[f'upperarm.{s_}'].rotation_euler.x = 0.2 + 0.35 * up
         P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.12
         P[f'forearm.{s_}'].rotation_euler.x = 0.4 + 0.7 * up
-        P[f'hand.{s_}'].rotation_euler.y = sgn * 0.4 * up
+        P[f'hand.{s_}'].rotation_euler.y = sgn * (EASY - 1.0 * up)          # the palm opens as the arm comes up
 
 
 def _wave_with(P, ph, s_, sgn):
@@ -421,10 +443,12 @@ def _wave_with(P, ph, s_, sgn):
     _breathe(P, ph)
     _rest_arms(P)
     P[f'upperarm.{s_}'].rotation_euler.x = 1.25
-    P[f'upperarm.{s_}'].rotation_euler.z = sgn * 0.3
+    P[f'upperarm.{s_}'].rotation_euler.y = -sgn * 0.25        # (out a little: clear of the cheek, a hat and long hair)
+    P[f'upperarm.{s_}'].rotation_euler.z = -sgn * 0.05
     P[f'forearm.{s_}'].rotation_euler.x = 2.1
-    P[f'forearm.{s_}'].rotation_euler.z = -sgn * (0.78 + 0.33 * _s(ph * 2))
+    P[f'forearm.{s_}'].rotation_euler.z = -sgn * (0.95 + 0.33 * _s(ph * 2))
     P[f'hand.{s_}'].rotation_euler.z = -sgn * 0.3 * _s(ph * 2 - 0.12)
+    P[f'hand.{s_}'].rotation_euler.y = sgn * 2.3       # the palm to whoever is greeted (the arm, lifted so, has turned the hand 0.9 the other way)
     P['head'].rotation_euler.z = -sgn * 0.06
 
 
@@ -435,6 +459,7 @@ def _pole(P):
     P['forearm.R'].rotation_euler.x = 0.71
     P['forearm.R'].rotation_euler.z = 0.0
     P['hand.R'].rotation_euler.x = 0.76
+    P['hand.R'].rotation_euler.y = 0.0
 
 
 @clip('walk_pole', 32)
@@ -477,10 +502,14 @@ def _hammer(P, ph):
     P['head'].rotation_euler.x = 0.35
     P['thigh.L'].rotation_euler.x = 0.25
     P['shin.L'].rotation_euler.x = -0.35
-    P['upperarm.R'].rotation_euler.x = 0.6 + 1.6 * lift - 0.4 * strike
-    P['forearm.R'].rotation_euler.x = 0.4 + 1.0 * lift
+    # (Raised beside the head, not behind it: a big head and a hard hat are in the way.)
+    P['upperarm.R'].rotation_euler.x = 0.6 + 0.8 * lift - 0.4 * strike
+    P['upperarm.R'].rotation_euler.y = 0.9 * lift
+    P['forearm.R'].rotation_euler.x = 0.4 + 0.5 * lift
+    P['hand.R'].rotation_euler.x = -0.3 * lift
     P['upperarm.L'].rotation_euler.x = 0.7
     P['forearm.L'].rotation_euler.x = 1.0
+    _palm(P, 0.6, 0.0)
 
 
 @clip('weld', 90)
@@ -500,6 +529,7 @@ def _weld(P, ph):
     P['forearm.R'].rotation_euler.x = 0.6
     P['upperarm.L'].rotation_euler.x = 0.7
     P['forearm.L'].rotation_euler.x = 1.0
+    _palm(P, 0.8, 0.0)
 
 
 def _lying(P, k):
@@ -522,6 +552,7 @@ def _slip(P, ph):
     P['upperarm.R'].rotation_euler.z = -0.1 - 1.3 * fly
     P['forearm.L'].rotation_euler.x = 0.3
     P['forearm.R'].rotation_euler.x = 0.3
+    _palm(P, EASY)
     _lying(P, k)
 
 
@@ -532,6 +563,7 @@ def _down(P, ph):
     P['upperarm.L'].rotation_euler.z = 0.5 + 0.05 * _s(ph)
     P['upperarm.R'].rotation_euler.z = -0.4
     P['thigh.L'].rotation_euler.x = 0.2 + 0.1 * max(0.0, _s(ph))
+    _palm(P, EASY)
     P['head'].rotation_euler.y = 0.2 * _s(ph * 0.5)
 
 
@@ -543,6 +575,7 @@ def _getup(P, ph):
     P['thigh.L'].rotation_euler.x = 1.0 * math.sin(math.pi * ph)
     P['shin.L'].rotation_euler.x = -1.2 * math.sin(math.pi * ph)
     P['upperarm.R'].rotation_euler.x = 0.6 * math.sin(math.pi * ph)
+    _palm(P, EASY)
     _lying(P, k)
 
 
@@ -560,6 +593,7 @@ def _sweep(P, ph):
     P['upperarm.L'].rotation_euler.x = 0.7
     P['upperarm.L'].rotation_euler.z = 0.1 + 0.2 * sw
     P['forearm.L'].rotation_euler.x = 0.9
+    _palm(P, 0.6, 0.0)
 
 
 @clip('thumbs', 45)
@@ -567,7 +601,7 @@ def _thumbs(P, ph):
     _rest_arms(P)
     P['upperarm.R'].rotation_euler.x = 0.7
     P['forearm.R'].rotation_euler.x = 1.2
-    P['hand.R'].rotation_euler.y = 0.4
+    _palm(P, EASY, -0.1)
     P['head'].rotation_euler.x = -0.08 + 0.05 * _s(ph)
 
 

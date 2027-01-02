@@ -521,7 +521,7 @@ def _hand_space(p, s):
     u = unit(V(.05, -.03, -1.0))
     f = V(0, -1, 0.0)
     f = unit(f - u * (f @ u))
-    n = np.cross(u, f)
+    n = np.cross(f, u)        # (away from the body: a hand that hangs has its palm to the thigh)
     return q @ np.stack([f, n, -u], 1)       # toward the thumb, out of the back of the hand, up
 
 

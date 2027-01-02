@@ -96,10 +96,14 @@ def clipboard(a):
     return box(_board_space(a), V(0, 0, 0), V(.0680, .0030, .0900), .0024)
 
 
-def paper(a):
-    """Forms on both faces, a pencil beside."""
+def sheets(a):
     q = _board_space(a)
-    d = np.minimum(box(q, V(0, .0036, -.006), V(.0590, .0014, .0780), .0010), box(q, V(.001, -.0036, -.006), V(.0590, .0014, .0780), .0010))
+    return np.minimum(box(q, V(0, .0036, -.006), V(.0590, .0014, .0780), .0010), box(q, V(.001, -.0036, -.006), V(.0590, .0014, .0780), .0010))
+
+
+def paper(a):
+    """Forms on both faces. (Their lines are in the picture only: cut into so few triangles they let the board show through.)"""
+    q, d = _board_space(a), sheets(a)
     for i in range(6):
         line = np.maximum(np.abs(q[:, 2] - .050 + .021 * i) - .0016, np.maximum(-.046 - q[:, 0], q[:, 0] - (.044 - .016 * (i % 3))))
         d = d + .0008 * step(.0008, -.0008, line)
@@ -108,7 +112,7 @@ def paper(a):
 
 def clip(a):
     q = _board_space(a)
-    return np.minimum(box(q, V(0, .0046, .0790), V(.0240, .0030, .0095), .0026), segment(q, V(-.017, .0072, .0850), V(.017, .0072, .0850))[0] - .0040)
+    return np.minimum(box(q, V(0, -.0046, .0790), V(.0240, .0030, .0095), .0026), segment(q, V(-.017, -.0072, .0850), V(.017, -.0072, .0850))[0] - .0040)         # (on the face away from the palm: the one that is read)
 
 
 _T = np.radians(20)
